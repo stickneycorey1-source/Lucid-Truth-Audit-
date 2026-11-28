@@ -103,8 +103,8 @@ class SlidingWindowRateLimiter:
     def allow(
         self,
         key: str = "default",
-        *,
         limit: Optional[int] = None,
+        *,
         cost: int = 1,
     ) -> RateLimitResult:
         """Record a request if under the limit and return a RateLimitResult."""
@@ -164,10 +164,10 @@ class SlidingWindowRateLimiter:
                 limit=effective_limit,
             )
 
-    def check(self, key: str = "default", *, limit: Optional[int] = None) -> tuple[bool, int, float]:
-        """Tuple-returning wrapper: (allowed, remaining, retry_after)."""
+    def check(self, key: str = "default", limit: Optional[int] = None) -> tuple[bool, int]:
+        """Tuple-returning wrapper: (allowed, remaining)."""
         res = self.allow(key, limit=limit)
-        return res.allowed, res.remaining, res.retry_after
+        return res.allowed, res.remaining
 
     def is_allowed(self, key: str = "default", *, limit: Optional[int] = None) -> bool:
         return self.allow(key, limit=limit).allowed
