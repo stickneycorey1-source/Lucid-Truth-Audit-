@@ -240,7 +240,15 @@ def _unpack_verify_result(raw_result: Any) -> Tuple[bool, Optional[int], Optiona
     if isinstance(raw_result, tuple) and len(raw_result) >= 3:
         valid = bool(raw_result[0])
         total = int(raw_result[1]) if raw_result[1] is not None else None
-        broken = int(raw_result[2]) if raw_result[2] is not None else None
+        if raw_result[2] is None or isinstance(raw_result[2], bool):
+            broken = None
+        elif isinstance(raw_result[2], int):
+            broken = raw_result[2]
+        else:
+            try:
+                broken = int(str(raw_result[2]).strip())
+            except (TypeError, ValueError):
+                broken = None
         return valid, total, broken
     if isinstance(raw_result, dict):
         valid = bool(raw_result.get("valid", raw_result.get("chain_valid", False)))
