@@ -151,3 +151,31 @@ def _fallback_enabled(default: bool = True) -> bool:
         if raw is not None and raw.strip() != "":
             return raw.strip().lower() in {"1", "true", "yes", "on"}
     return bool(default)
+
+def _simulate_mock_response(
+    provider: str = "mock",
+    prompt: str = "",
+    *,
+    status_code: int = 200,
+    content: str | None = None,
+    latency_ms: float = 1.0,
+    headers: dict[str, str] | None = None,
+    extra: dict[str, _Any] | None = None,
+) -> ProviderResponse:
+    """Return a deterministic ProviderResponse for mock/simulated upstream calls."""
+    text = content if content is not None else f"[mock:{provider}] {prompt}".strip()
+    body: dict[str, _Any] = {
+        "provider": provider,
+        "output": text,
+        "text": text,
+        "choices": [{"message": {"role": "assistant", "content": text}}],
+        **(extra or {}),
+    }
+    return ProviderResponse(
+        status_code=int(status_code),
+        body=body,
+        headers=dict(headers or {"x-lta-mock": "1"}),
+        latency_ms=max(0.0, float(latency_ms)),
+        provider=provider,
+        raw_text=_json.dumps(body, ensure_ascii=False),
+    )
