@@ -58,3 +58,32 @@ class Settings:
             environment=os.getenv("LTA_ENV", "test"),
             tenants={default_key: default_tenant},
         )
+
+import hashlib as _hashlib
+import hmac as _hmac
+
+
+def hash_api_key(api_key: str, *, salt: str = "", iterations: int = 100_000) -> str:
+    """Return a deterministic hex digest for an API key without storing raw keys."""
+    if not isinstance(api_key, str) or not api_key:
+        raise ValueError("api_key must be a non-empty string")
+    if salt:
+        dk = _hashlib.pbkdf2_hmac(
+            "sha256",
+            api_key.encode("utf-8"),
+            salt.encode("utf-8"),
+            max(1, iterations),
+        )
+        return dk.hex()
+    return _hashlib.sha256(api_key.encode("utf-8")).hexdigest()
+
+
+def verify_api_key_hash(
+    api_key: str,
+    expected_hex: str,
+    *,
+    salt: str = "",
+    iterations: int = 100_000,
+) -> bool:
+    actual = hash_api_key(api_key, salt=salt, iterations=iterations)
+    return _hmac.compare_digest(actual, expected_hex)
