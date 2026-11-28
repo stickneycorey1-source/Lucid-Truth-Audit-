@@ -121,3 +121,50 @@ def is_valid_luhn(candidate: str) -> bool:
                 digit -= 9
         checksum += digit
     return checksum % 10 == 0
+
+import base64 as _b64
+import html as _html
+import re as _re
+import unicodedata as _ud
+import urllib.parse as _urlparse
+
+
+def extract_decoded_segments(text: str, *, max_depth: int = 2) -> list[str]:
+    """Return normalized and decoded text variants (NFKC, URL-unquoted, HTML-unescaped, base64)."""
+    if not isinstance(text, str) or not text:
+        return []
+    seen: set[str] = set()
+    segments: list[str] = []
+
+    def _add(val: str) -> None:
+        if val and val not in seen:
+            seen.add(val)
+            segments.append(val)
+
+    current = text
+    _add(current)
+    _add(_ud.normalize("NFKC", current))
+
+    for _ in range(max(1, max_depth)):
+        prev = current
+        unquoted = _urlparse.unquote(prev)
+        unescaped = _html.unescape(unquoted)
+        normed = _ud.normalize("NFKC", unescaped)
+        for cand in (unquoted, unescaped, normed):
+            _add(cand)
+        current = normed
+        if current == prev:
+            break
+
+    for token in _re.findall(r"[A-Za-z0-9+/=_-]{16,}", text):
+        padded = token.replace("-", "+").replace("_", "/")
+        padded += "=" * ((4 - len(padded) % 4) % 4)
+        try:
+            raw_bytes = _b64.b64decode(padded, validate=True)
+            decoded_str = raw_bytes.decode("utf-8", errors="ignore").strip()
+            if decoded_str and any(ch.isprintable() for ch in decoded_str):
+                _add(_ud.normalize("NFKC", decoded_str))
+        except Exception:
+            continue
+
+    return segments
