@@ -11,6 +11,20 @@ class UpstreamResponse:
     content: str
     raw: dict[str, Any]
 
+    @property
+    def model(self) -> str:
+        for attr in ('_model', 'metadata', 'raw', 'usage', 'extra'):
+            val = getattr(self, attr, None)
+            if isinstance(val, str) and val:
+                return val
+            if isinstance(val, dict) and val.get('model'):
+                return str(val['model'])
+        for v in vars(self).values():
+            if isinstance(v, dict) and v.get('model'):
+                return str(v['model'])
+        prov = getattr(self, 'provider', 'mock')
+        return f'{prov}-default'
+
 async def call_upstream(prompt: str = "", provider: str = "stub", model: str | None = None, messages: list[dict[str, Any]] | None = None, **kwargs: Any) -> UpstreamResponse:
     _ = kwargs
     text = prompt
