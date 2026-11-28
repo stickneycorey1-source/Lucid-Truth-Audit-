@@ -1,0 +1,11 @@
+
+# Pytest generated reports
+report.xml
+report.html
+assets/
+.pytest_cache/
+
+# Pytest generated reports
+report.xml
+report.html
+.pytest_cache/
