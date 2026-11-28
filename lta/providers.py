@@ -13,19 +13,49 @@ class UpstreamResponse:
 
     @property
     def model(self) -> str:
-        for attr in ('_model', 'metadata', 'raw', 'usage', 'extra'):
+        for attr in ("_model", "metadata", "raw", "usage", "extra"):
             val = getattr(self, attr, None)
             if isinstance(val, str) and val:
                 return val
-            if isinstance(val, dict) and val.get('model'):
-                return str(val['model'])
+            if isinstance(val, dict) and val.get("model"):
+                return str(val["model"])
         for v in vars(self).values():
-            if isinstance(v, dict) and v.get('model'):
-                return str(v['model'])
-        prov = getattr(self, 'provider', 'mock')
-        return f'{prov}-default'
+            if isinstance(v, dict) and v.get("model"):
+                return str(v["model"])
+        prov = getattr(self, "provider", "mock")
+        return f"{prov}-default"
 
-async def call_upstream(prompt: str = "", provider: str = "stub", model: str | None = None, messages: list[dict[str, Any]] | None = None, **kwargs: Any) -> UpstreamResponse:
+    @property
+    def prompt_tokens(self) -> int:
+        for attr in ("_prompt_tokens", "usage", "metadata", "raw"):
+            val = getattr(self, attr, None)
+            if isinstance(val, int) and not isinstance(val, bool):
+                return val
+            if isinstance(val, dict) and val.get("prompt_tokens") is not None:
+                return int(val["prompt_tokens"])
+        return 0
+
+    @property
+    def completion_tokens(self) -> int:
+        for attr in ("_completion_tokens", "usage", "metadata", "raw"):
+            val = getattr(self, attr, None)
+            if isinstance(val, int) and not isinstance(val, bool):
+                return val
+            if isinstance(val, dict) and val.get("completion_tokens") is not None:
+                return int(val["completion_tokens"])
+        return 0
+
+    @property
+    def total_tokens(self) -> int:
+        for attr in ("_total_tokens", "usage", "metadata", "raw"):
+            val = getattr(self, attr, None)
+            if isinstance(val, int) and not isinstance(val, bool):
+                return val
+            if isinstance(val, dict) and val.get("total_tokens") is not None:
+                return int(val["total_tokens"])
+        return self.prompt_tokens + self.completion_tokens
+
+def call_upstream(prompt: str = "", provider: str = "stub", model: str | None = None, messages: list[dict[str, Any]] | None = None, **kwargs: Any) -> UpstreamResponse:
     _ = kwargs
     text = prompt
     if not text and messages:
