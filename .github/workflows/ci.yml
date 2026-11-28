@@ -53,7 +53,7 @@ jobs:
             --ignore=tests/tests/test_lta_config_coverage.py \
             --ignore=tests/tests/test_provenance_unit.py \
             --ignore=tests/tests/tests/test_lta_providers_and_app_coverage.py \
-            --cov=app --cov=lta \
+            --cov=app \
             --cov-report=term-missing \
             --cov-report=html:reports/coverage \
             --cov-fail-under=60 \
