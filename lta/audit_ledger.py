@@ -170,12 +170,16 @@ class AuditLedger:
         provider: str = "mock",
         latency_ms: float = 0.0,
         policy_version: str = "1.0.0",
+        policy_pack: Optional[str] = None,
         payload: Optional[dict[str, Any]] = None,
         provenance_hash: str = "",
         prefix: str = "lta",
     ) -> AuditRecord:
         clean_latency = _clamp_latency(latency_ms)
         safe_payload = dict(payload or {})
+        effective_policy_version = str(policy_pack or policy_version or "1.0.0")
+        if policy_pack and "policy_pack" not in safe_payload:
+            safe_payload["policy_pack"] = str(policy_pack)
         ts = datetime.now(timezone.utc).isoformat()
 
         with self._lock:
@@ -198,7 +202,7 @@ class AuditLedger:
                     action=action,
                     provider=provider,
                     latency_ms=clean_latency,
-                    policy_version=policy_version,
+                    policy_version=effective_policy_version,
                     payload=safe_payload,
                     prev_hash=prev_hash,
                 )
@@ -250,7 +254,7 @@ class AuditLedger:
             action=action,
             provider=provider,
             latency_ms=clean_latency,
-            policy_version=policy_version,
+            policy_version=effective_policy_version,
             provenance_hash=prov_hash,
         )
 
