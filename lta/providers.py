@@ -97,3 +97,57 @@ def _post_json(
             headers=dict(exc.headers.items()) if getattr(exc, "headers", None) else {},
             raw_text=raw,
         )
+
+from urllib.parse import urlparse as _urlparse
+import ipaddress as _ipaddress
+import os as _os
+
+
+def validate_upstream_url(
+    url: str,
+    *,
+    allow_http: bool = False,
+    allowed_hosts: set[str] | tuple[str, ...] | list[str] | None = None,
+    block_private_ips: bool = True,
+) -> str:
+    """Validate an upstream HTTP/HTTPS URL and return the normalized string."""
+    if not isinstance(url, str) or not url.strip():
+        raise ValueError("Upstream URL must be a non-empty string")
+    parsed = _urlparse(url.strip())
+    schemes = {"https", "http"} if allow_http else {"https"}
+    if parsed.scheme.lower() not in schemes:
+        raise ValueError(f"Disallowed URL scheme '{parsed.scheme}' for upstream URL")
+    host = (parsed.hostname or "").strip().lower()
+    if not host:
+        raise ValueError("Upstream URL must include a valid hostname")
+    if allowed_hosts is not None:
+        normalized_allow = {h.strip().lower() for h in allowed_hosts if h and h.strip()}
+        if host not in normalized_allow:
+            raise ValueError(f"Upstream host '{host}' is not in allowlist")
+    if block_private_ips:
+        if host in {"localhost", "127.0.0.1", "::1", "0.0.0.0"} or host.endswith(".localhost"):
+            raise ValueError(f"Blocked loopback/local upstream host '{host}'")
+        try:
+            ip = _ipaddress.ip_address(host)
+            if (
+                ip.is_private
+                or ip.is_loopback
+                or ip.is_link_local
+                or ip.is_reserved
+                or ip.is_multicast
+                or ip.is_unspecified
+            ):
+                raise ValueError(f"Blocked non-public upstream IP '{host}'")
+        except ValueError as exc:
+            if "Blocked" in str(exc):
+                raise
+    return url.strip()
+
+
+def _fallback_enabled(default: bool = True) -> bool:
+    """Check environment flags to determine whether provider fallback is enabled."""
+    for var in ("LTA_PROVIDER_FALLBACK", "LTA_ENABLE_FALLBACK", "LTA_FALLBACK_ENABLED"):
+        raw = _os.environ.get(var)
+        if raw is not None and raw.strip() != "":
+            return raw.strip().lower() in {"1", "true", "yes", "on"}
+    return bool(default)
