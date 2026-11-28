@@ -102,3 +102,22 @@ class PolicyEngine:
     def evaluate_output(self, text: str, policy_name: str = "default", metadata: dict[str, Any] | None = None) -> PolicyDecision:
         self.get_pack(policy_name)
         return self.evaluate(text=text, context=metadata)
+
+import re as _re
+
+PAN_CANDIDATE_RE = _re.compile(r"\b(?:\d[ -]*?){13,19}\b")
+
+
+def is_valid_luhn(candidate: str) -> bool:
+    digits = [int(ch) for ch in candidate if ch.isdigit()]
+    if not (13 <= len(digits) <= 19):
+        return False
+    checksum = 0
+    parity = len(digits) % 2
+    for idx, digit in enumerate(digits):
+        if idx % 2 == parity:
+            digit *= 2
+            if digit > 9:
+                digit -= 9
+        checksum += digit
+    return checksum % 10 == 0
