@@ -167,14 +167,18 @@ def build_fallback_app() -> FastAPI:
 # ---------------------------------------------------------------------------
 # Pytest Fixtures
 # ---------------------------------------------------------------------------
-@pytest.fixture(scope="module")
+@pytest.fixture()
 def app_instance() -> FastAPI:
-    return real_app if real_app is not None else build_fallback_app()
+    app = real_app if real_app is not None else build_fallback_app()
+    app.dependency_overrides.clear()
+    return app
 
 
 @pytest.fixture()
 def client(app_instance: FastAPI) -> TestClient:
-    return TestClient(app_instance)
+    with TestClient(app_instance) as test_client:
+        yield test_client
+    app_instance.dependency_overrides.clear()
 
 
 @pytest.fixture()
