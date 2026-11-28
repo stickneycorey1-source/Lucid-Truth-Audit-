@@ -365,8 +365,16 @@ def compute_config_fingerprint(config: Any = None, **kwargs: Any) -> str:
     encoded = _canonical_json(_normalize(target)).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
 
-def compute_policy_digest(policy: Any = None, **kwargs: Any) -> str:
-    """Compute a deterministic SHA-256 digest for policy configurations or rule sets."""
+def compute_policy_digest(policy: Any = None, **kwargs: Any) -> tuple[str, str]:
+    """Return (policy_version, policy_sha256) for a policy object, dict, or rule set."""
+    version = str(kwargs.pop("policy_version", None) or kwargs.pop("version", None) or "")
+    if not version and isinstance(policy, dict):
+        version = str(policy.get("policy_version") or policy.get("version") or "")
+    if not version and policy is not None:
+        version = str(getattr(policy, "policy_version", None) or getattr(policy, "version", None) or "")
+    if not version:
+        version = "1.0.0"
+
     target: Any = kwargs if policy is None else policy
 
     def _normalize(val: Any) -> Any:
@@ -385,4 +393,5 @@ def compute_policy_digest(policy: Any = None, **kwargs: Any) -> str:
         return str(val)
 
     encoded = _canonical_json(_normalize(target)).encode("utf-8")
-    return hashlib.sha256(encoded).hexdigest()
+    digest = hashlib.sha256(encoded).hexdigest()
+    return version, digest
