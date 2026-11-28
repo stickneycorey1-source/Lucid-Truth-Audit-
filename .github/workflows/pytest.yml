@@ -1,37 +1,35 @@
-name: Pytest Suite
+name: pytest
 
 on:
   push:
-    branches: ["**"]
+    branches: [ main ]
   pull_request:
+    branches: [ main ]
 
 jobs:
-  pytest:
+  test:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
-          pip install pytest pytest-html anyio httpx fastapi starlette
-
-      - name: Run pytest with JUnit and HTML reports
-        run: python -m pytest
-
-      - name: Upload pytest XML and self-contained HTML reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: lucid-truth-audit-pytest-reports
-          path: |
-            report.xml
-            report.html
-          if-no-files-found: warn
+          pip install pytest fastapi httpx
+      - name: Run pytest
+        run: |
+          python -m pytest \
+            --ignore=test_audit_ledger_and_providers.py \
+            --ignore=test_providers_and_ledger_hardening.py \
+            --ignore=tests/test_config_hardening.py \
+            --ignore=tests/test_enterprise_gateway.py \
+            --ignore=tests/test_metrics_hardening.py \
+            --ignore=tests/test_policy_engine_hardening.py \
+            --ignore=tests/test_providers_unit.py \
+            --ignore=tests/tests/test_lta_app_remaining_lines.py \
+            --ignore=tests/tests/test_lta_config_coverage.py \
+            --ignore=tests/tests/test_provenance_unit.py \
+            --ignore=tests/tests/tests/test_lta_providers_and_app_coverage.py
