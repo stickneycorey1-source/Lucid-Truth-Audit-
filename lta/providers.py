@@ -55,7 +55,7 @@ class UpstreamResponse:
                 return int(val["total_tokens"])
         return self.prompt_tokens + self.completion_tokens
 
-def call_upstream(prompt: str = "", provider: str = "stub", model: str | None = None, messages: list[dict[str, Any]] | None = None, **kwargs: Any) -> UpstreamResponse:
+async def call_upstream(prompt: str = "", provider: str = "stub", model: str | None = None, messages: list[dict[str, Any]] | None = None, **kwargs: Any) -> UpstreamResponse:
     _ = kwargs
     text = prompt
     if not text and messages:
