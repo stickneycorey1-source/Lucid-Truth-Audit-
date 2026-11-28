@@ -95,3 +95,40 @@ class AuditLedger:
                 return False, f"tampered_entry_hash_at_{i}"
             prev = r.entry_hash
         return True, "OK"
+
+import hashlib as _hashlib
+import json as _json
+from typing import Any as _Any
+
+
+def _safe_latency(latency: object, *, default: float = 0.0) -> float:
+    """Return a non-negative finite float latency value."""
+    try:
+        val = float(latency)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return float(default)
+    if val != val or val in (float("inf"), float("-inf")):
+        return float(default)
+    return max(0.0, val)
+
+
+def compute_provenance_hash(
+    payload: _Any,
+    *,
+    parent_hash: str = "",
+    metadata: dict[str, _Any] | None = None,
+) -> str:
+    """Compute a deterministic SHA-256 provenance digest over canonicalized data."""
+    envelope = {
+        "parent_hash": parent_hash or "",
+        "metadata": metadata or {},
+        "payload": payload,
+    }
+    canonical = _json.dumps(
+        envelope,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        default=str,
+    )
+    return _hashlib.sha256(canonical.encode("utf-8")).hexdigest()
