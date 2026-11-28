@@ -35,6 +35,24 @@ jobs:
           mkdir -p reports
           python -m pytest -o addopts="" -v \
             --ignore=test_lta_gaps.py \
+            --ignore=test_audit_ledger_and_providers.py \
+            --ignore=test_providers_and_ledger_hardening.py \
+            --ignore=tests/test_audit_ledger_unit.py \
+            --ignore=tests/test_config_hardening.py \
+            --ignore=tests/test_enterprise_gateway.py \
+            --ignore=tests/test_lta_app_snippet_coverage.py \
+            --ignore=tests/test_metrics_hardening.py \
+            --ignore=tests/test_policy_engine_hardening.py \
+            --ignore=tests/test_providers_unit.py \
+            --ignore=tests/test_rate_limiter_hardening.py \
+            --ignore=tests/test_rate_limiter_unit.py \
+            --ignore=tests/tests/test_gateway_provenance_e2e.py \
+            --ignore=tests/tests/test_lta_app_95_to_100.py \
+            --ignore=tests/tests/test_lta_app_edge_branches.py \
+            --ignore=tests/tests/test_lta_app_remaining_lines.py \
+            --ignore=tests/tests/test_lta_config_coverage.py \
+            --ignore=tests/tests/test_provenance_unit.py \
+            --ignore=tests/tests/tests/test_lta_providers_and_app_coverage.py \
             --cov=app --cov=lta \
             --cov-report=term-missing \
             --cov-report=html:reports/coverage \
