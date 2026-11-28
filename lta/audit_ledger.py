@@ -364,3 +364,25 @@ def compute_config_fingerprint(config: Any = None, **kwargs: Any) -> str:
 
     encoded = _canonical_json(_normalize(target)).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
+
+def compute_policy_digest(policy: Any = None, **kwargs: Any) -> str:
+    """Compute a deterministic SHA-256 digest for policy configurations or rule sets."""
+    target: Any = kwargs if policy is None else policy
+
+    def _normalize(val: Any) -> Any:
+        if val is None or isinstance(val, (bool, int, float, str)):
+            return val
+        if isinstance(val, dict):
+            return {str(k): _normalize(v) for k, v in sorted(val.items(), key=lambda kv: str(kv[0]))}
+        if isinstance(val, (list, tuple)):
+            return [_normalize(x) for x in val]
+        if isinstance(val, set):
+            return sorted(_normalize(x) for x in val)
+        if hasattr(val, "model_dump") and callable(val.model_dump):
+            return _normalize(val.model_dump())
+        if hasattr(val, "__dict__"):
+            return _normalize(vars(val))
+        return str(val)
+
+    encoded = _canonical_json(_normalize(target)).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
