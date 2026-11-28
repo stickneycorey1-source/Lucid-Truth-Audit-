@@ -171,15 +171,22 @@ class AuditLedger:
         latency_ms: float = 0.0,
         policy_version: str = "1.0.0",
         policy_pack: Optional[str] = None,
+        http_status: Optional[int] = None,
         payload: Optional[dict[str, Any]] = None,
         provenance_hash: str = "",
         prefix: str = "lta",
+        **extra_fields: Any,
     ) -> AuditRecord:
         clean_latency = _clamp_latency(latency_ms)
         safe_payload = dict(payload or {})
         effective_policy_version = str(policy_pack or policy_version or "1.0.0")
-        if policy_pack and "policy_pack" not in safe_payload:
+        if policy_pack is not None and "policy_pack" not in safe_payload:
             safe_payload["policy_pack"] = str(policy_pack)
+        if http_status is not None and "http_status" not in safe_payload:
+            safe_payload["http_status"] = int(http_status)
+        for k, v in extra_fields.items():
+            if k not in safe_payload:
+                safe_payload[k] = v
         ts = datetime.now(timezone.utc).isoformat()
 
         with self._lock:
@@ -227,7 +234,7 @@ class AuditLedger:
                             action,
                             provider,
                             clean_latency,
-                            policy_version,
+                            effective_policy_version,
                             _canonical_json(safe_payload),
                             prev_hash,
                             entry_hash,
