@@ -1,7 +1,7 @@
 import importlib
 import re
+import sqlite3
 import time
-from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,7 +13,7 @@ TEST_AUTH_FAIL_LIMIT_RPM = "1000"
 
 @pytest.fixture
 def lta_client(monkeypatch, tmp_path):
-    """Configure valid auth keys, generous auth-fail limit, and fresh app state."""
+    """Configure valid auth keys, high auth-fail limit, and fresh app state."""
     monkeypatch.setenv("LTA_DEFAULT_API_KEY", TEST_API_KEY)
     monkeypatch.setenv("LTA_SHADOW_KEY", TEST_SHADOW_KEY)
     monkeypatch.setenv("LTA_AUTH_FAIL_LIMIT_RPM", TEST_AUTH_FAIL_LIMIT_RPM)
@@ -32,47 +32,18 @@ def lta_client(monkeypatch, tmp_path):
         yield client, headers, lta_app
 
 
-def _post_guard(client: TestClient, headers: dict[str, str], payload: Any):
-    """Send payload to the primary guard endpoint using valid auth headers."""
-    for path in ("/v1/guard", "/v1/audit/evaluate", "/guard"):
-        if isinstance(payload, dict):
-            resp = client.post(path, json=payload, headers=headers)
-        else:
-            resp = client.post(
-                path,
-                json={"text": payload, "prompt": payload, "model_input": payload},
-                headers=headers,
-            )
-        if resp.status_code != 404:
-            return resp
+def _post_guard(client: TestClient, headers: dict[str, str], model_input: str):
+    """Send a prompt to /api/v1/guard matching LegacyGuardRequest."""
     return client.post(
-        "/v1/guard",
-        json={"model_input": str(payload)},
+        "/api/v1/guard",
+        json={"model_input": model_input, "metadata": {}},
         headers=headers,
     )
 
 
 def _get_audit_verify(client: TestClient, headers: dict[str, str]):
-    """Call the audit verification endpoint using valid auth headers."""
-    for path in ("/v1/audit/verify", "/audit/verify"):
-        resp = client.get(path, headers=headers)
-        if resp.status_code != 404:
-            return resp
+    """Verify the audit chain via GET /v1/audit/verify."""
     return client.get("/v1/audit/verify", headers=headers)
-
-
-def _seed_and_tamper_ledger(client: TestClient, headers: dict[str, str], lta_app: Any):
-    """Write at least one ledger entry and tamper with seq_id=1 on disk."""
-    seed_resp = _post_guard(client, headers, "Initial benign audit event for chain integrity")
-    assert seed_resp.status_code in (200, 201, 400, 422), (
-        f"Unexpected seed status {seed_resp.status_code}: {seed_resp.text}"
-    )
-
-    ledger = getattr(lta_app, "ledger", None) or getattr(lta_app, "audit_ledger", None)
-    if ledger is not None and hasattr(ledger, "close"):
-        ledger.close()
-    if ledger is not None and hasattr(ledger, "reopen"):
-        ledger.reopen()
 
 
 @pytest.mark.parametrize(
@@ -169,18 +140,22 @@ def test_audit_verify_reports_something_meaningful(lta_client):
     assert len(body) > 0
 
 
-def test_tampering_breaks_verification_local(lta_client, monkeypatch, tmp_path):
+def test_tampering_breaks_verification_local(lta_client, tmp_path):
     client, headers, lta_app = lta_client
-    _seed_and_tamper_ledger(client, headers, lta_app)
+    seed_resp = _post_guard(client, headers, "Initial benign audit event for chain integrity")
+    assert seed_resp.status_code in (200, 201, 400, 422), (
+        f"Unexpected seed status {seed_resp.status_code}: {seed_resp.text}"
+    )
 
-    # Locate SQLite/ledger file in tmp_path or app attributes and alter row 1 hash/payload
-    db_candidates = list(tmp_path.glob("*.db")) + list(tmp_path.glob("*.sqlite*"))
-    assert db_candidates, "Expected local ledger database file in tmp_path"
+    for attr_name in ("ledger", "audit_ledger"):
+        ledger_obj = getattr(lta_app, attr_name, None)
+        if ledger_obj is not None and hasattr(ledger_obj, "close"):
+            ledger_obj.close()
 
-    import sqlite3
+    db_files = list(tmp_path.glob("*.db")) + list(tmp_path.glob("*.sqlite*"))
+    assert db_files, "Expected SQLite ledger file in tmp_path"
 
-    db_path = db_candidates[0]
-    conn = sqlite3.connect(str(db_path))
+    conn = sqlite3.connect(str(db_files[0]))
     try:
         tables = [
             row[0]
@@ -202,6 +177,11 @@ def test_tampering_breaks_verification_local(lta_client, monkeypatch, tmp_path):
         conn.commit()
     finally:
         conn.close()
+
+    for attr_name in ("ledger", "audit_ledger"):
+        ledger_obj = getattr(lta_app, attr_name, None)
+        if ledger_obj is not None and hasattr(ledger_obj, "reopen"):
+            ledger_obj.reopen()
 
     resp = _get_audit_verify(client, headers)
     assert resp.status_code in (200, 409, 422, 500), (
