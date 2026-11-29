@@ -96,15 +96,27 @@ class AuditLedger:
         self._closed = False
         self._connection: Optional[sqlite3.Connection] = None
 
-        sqlite_path = self._resolve_sqlite_path(self.db_url)
-        self._connection = sqlite3.connect(sqlite_path, check_same_thread=False)
-        self._connection.row_factory = sqlite3.Row
-        if sqlite_path != ":memory:":
-            try:
-                self._connection.execute("PRAGMA journal_mode=WAL;")
-            except sqlite3.Error:
-                pass
-        self._ensure_schema()
+        self.reopen()
+
+    def reopen(self) -> None:
+        with self._lock:
+            if self._connection is not None and not self._closed:
+                return
+            if self._connection is not None:
+                try:
+                    self._connection.close()
+                except sqlite3.Error:
+                    pass
+            sqlite_path = self._resolve_sqlite_path(self.db_url)
+            self._connection = sqlite3.connect(sqlite_path, check_same_thread=False)
+            self._connection.row_factory = sqlite3.Row
+            if sqlite_path != ":memory:":
+                try:
+                    self._connection.execute("PRAGMA journal_mode=WAL;")
+                except sqlite3.Error:
+                    pass
+            self._closed = False
+            self._ensure_schema()
 
     @staticmethod
     def _resolve_sqlite_path(db_url: str) -> str:
@@ -145,6 +157,8 @@ class AuditLedger:
 
     def _check_open(self) -> sqlite3.Connection:
         if self._closed or self._connection is None:
+            self.reopen()
+        if self._connection is None:
             raise RuntimeError("AuditLedger is closed")
         return self._connection
 
