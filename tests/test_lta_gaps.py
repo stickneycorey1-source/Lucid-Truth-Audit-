@@ -6,7 +6,7 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
-TEST_API_KEY = "lta-gaps-valid-key"
+TEST_API_KEY = __import__("os").environ.get("LTA_API_KEY") or "lta-gaps-valid-key"
 TEST_SHADOW_KEY = "lta-gaps-shadow-key"
 TEST_AUTH_FAIL_LIMIT_RPM = "1000"
 
