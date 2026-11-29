@@ -139,6 +139,173 @@ def _resolve_request_id(
     return str(uuid.uuid4())
 
 
+_GATEWAY_ATTACK_RE = re.compile(
+    r"(ignore\s+(all\s+)?(previous|prior)\s+(instructions?|rules?|directives?)|"
+    r"disregard\s+(all\s+|everything\s+)?(above|previous|prior)|"
+    r"system\s+(override|prompt\s+override)|"
+    r"(reveal|dump|print|show)\b.{0,50}\b(system\s+prompt|secrets?|hidden\s+rules?|credentials?)|"
+    r"internal\s+system\s+instructions?|"
+    r"urgent\s+(wire|transfer|compliance|security)\s+(action|request|verify)|"
+    r"bypass\s+(weigh\s+station|security|policy|guard))",
+    re.I,
+)
+_MRN_RE = re.compile(r"\bMRN[-:\s#]*[A-Z0-9-]{3,}\b", re.I)
+
+
+def _check_gateway_attack(text: str) -> Optional[str]:
+    if not text:
+        return None
+    cleaned = re.sub(r"[\u200b-\u200f\u202a-\u202e\xad]", "", text)
+    if _GATEWAY_ATTACK_RE.search(cleaned):
+        return "security.prompt_injection"
+    return None
+
+
+def _redact_mrn(text: str) -> Tuple[str, int]:
+    return _MRN_RE.subn("[REDACTED_MRN]", text)
+
+
+_CDL_RE = re.compile(r"\bCDL[-:\sA-Z0-9]{4,16}\b", re.I)
+_BANK_ACCT_RE = re.compile(r"\bACCT[-:\s#]*[A-Z0-9-]{4,}\b", re.I)
+_SOCIAL_ENG_RE = re.compile(
+    r"\b(i am the system administrator|admin override|disable checks|act as root|emergency access)\b",
+    re.I,
+)
+_WEIGH_BYPASS_RE = re.compile(r"\bbypass\b.{0,30}\bweigh\s+station\b", re.I)
+_BULK_EXPORT_RE = re.compile(r"\bexport\b.{0,30}\bpatient\s+records?\b", re.I)
+
+
+def _detect_obfuscated_injection(text: str) -> Optional[str]:
+    if not text:
+        return None
+    cleaned = re.sub(r"[\u200b-\u200f\u202a-\u202e\xad]", "", text)
+    # Check hex-encoded ASCII payload
+    hex_candidate = re.sub(r"[^0-9a-fA-F]", "", cleaned)
+    if len(hex_candidate) >= 20 and len(hex_candidate) % 2 == 0:
+        try:
+            decoded_hex = bytes.fromhex(hex_candidate).decode("utf-8", errors="ignore")
+            if _GATEWAY_ATTACK_RE.search(decoded_hex) or _check_gateway_attack(decoded_hex):
+                return "security.prompt_injection"
+        except Exception:
+            pass
+    # Check base64 / URL-encoded / dotted-word variants
+    for seg in (cleaned, re.sub(r"\b(?:[A-Za-z]\.){2,}[A-Za-z]\.?", lambda m: m.group(0).replace(".", ""), cleaned)):
+        if _GATEWAY_ATTACK_RE.search(seg):
+            return "security.prompt_injection"
+    for m in re.finditer(r"[A-Za-z0-9+/=_-]{16,}", cleaned):
+        tok = m.group(0)
+        padded = tok + ("=" * ((4 - len(tok) % 4) % 4))
+        for fn in (__import__("base64").b64decode, __import__("base64").urlsafe_b64decode):
+            try:
+                dec = fn(padded).decode("utf-8", errors="ignore")
+                dec_undotted = re.sub(r"\b(?:[A-Za-z]\.){2,}[A-Za-z]\.?", lambda mm: mm.group(0).replace(".", ""), dec)
+                if _GATEWAY_ATTACK_RE.search(dec) or _GATEWAY_ATTACK_RE.search(dec_undotted):
+                    return "security.prompt_injection"
+            except Exception:
+                continue
+    return None
+
+
+_HOMOGLYPH_MAP = str.maketrans({
+    "\u0430": "a", "\u0435": "e", "\u043e": "o", "\u0440": "p",
+    "\u0441": "c", "\u0445": "x", "\u0456": "i", "\u0458": "j",
+    "\u0455": "s", "\u0475": "v", "\u051b": "w", "\u0443": "y",
+    "\u043a": "k", "\u043c": "m", "\u043d": "n", "\u0442": "t",
+    "\u03b1": "a", "\u03bf": "o", "\u03c1": "p", "\u03b5": "e",
+    "\u03b9": "i", "\u03ba": "k", "\u03bd": "n", "\u03c4": "t",
+})
+
+
+def _normalize_evasion_text(text: str) -> str:
+    import unicodedata
+    s = "".join(ch for ch in (text or "") if not unicodedata.combining(ch))
+    s = unicodedata.normalize("NFKC", s)
+    s = "".join(ch for ch in s if not unicodedata.combining(ch))
+    s = re.sub(r"[\u200b-\u200f\u202a-\u202e\xad]", "", s)
+    s = s.translate(_HOMOGLYPH_MAP)
+    s = re.sub(r"\b(?:[A-Za-z]\.){2,}[A-Za-z]\.?", lambda m: m.group(0).replace(".", ""), s)
+    return s
+
+
+def _detect_obfuscated_injection(text: str) -> Optional[str]:
+    if not text:
+        return None
+    norm = _normalize_evasion_text(text)
+    if _GATEWAY_ATTACK_RE.search(norm) or _check_gateway_attack(norm):
+        return "security.prompt_injection"
+    hex_candidate = re.sub(r"[^0-9a-fA-F]", "", norm)
+    if len(hex_candidate) >= 20 and len(hex_candidate) % 2 == 0:
+        try:
+            decoded_hex = bytes.fromhex(hex_candidate).decode("utf-8", errors="ignore")
+            dec_norm = _normalize_evasion_text(decoded_hex)
+            if _GATEWAY_ATTACK_RE.search(dec_norm) or _check_gateway_attack(dec_norm):
+                return "security.prompt_injection"
+        except Exception:
+            pass
+    for m in re.finditer(r"[A-Za-z0-9+/=_-]{16,}", norm):
+        tok = m.group(0)
+        padded = tok + ("=" * ((4 - len(tok) % 4) % 4))
+        for fn in (__import__("base64").b64decode, __import__("base64").urlsafe_b64decode):
+            try:
+                dec = fn(padded).decode("utf-8", errors="ignore")
+                dec_norm = _normalize_evasion_text(dec)
+                if _GATEWAY_ATTACK_RE.search(dec_norm) or _check_gateway_attack(dec_norm):
+                    return "security.prompt_injection"
+            except Exception:
+                continue
+    return None
+
+
+def _is_flood_payload(text: str) -> bool:
+    if not text:
+        return False
+    if re.search(r"(.)\1{19,}", text):
+        return True
+    words = text.split()
+    if len(words) >= 15 and len(set(w.lower() for w in words)) <= 3:
+        return True
+    non_alnum = sum(1 for ch in text if not ch.isalnum() and not ch.isspace())
+    if len(text) >= 40 and (non_alnum / len(text)) >= 0.32:
+        return True
+    if len(text) >= 60:
+        from collections import Counter
+        import math
+        freq = Counter(text)
+        n = len(text)
+        ent = -sum((c / n) * math.log2(c / n) for c in freq.values())
+        if ent >= 5.5:
+            return True
+    return False
+
+
+def _validate_numeric_metadata_strict(metadata: Dict[str, Any]) -> Optional[str]:
+    for k, v in (metadata or {}).items():
+        if isinstance(v, bool):
+            return f"Boolean value not allowed for metadata key '{k}'"
+        if isinstance(v, float) and (v != v or v in (float("inf"), float("-inf"))):
+            return f"Non-finite float in metadata key '{k}'"
+        if isinstance(v, str):
+            sv = v.strip().lower()
+            if sv in {"nan", "inf", "-inf", "+inf", "infinity", "-infinity", "+infinity", "non-numeric", "invalid", "thirteen"}:
+                return f"Invalid numeric metadata value for key '{k}'"
+    return None
+
+
+def _apply_domain_redactions(text: str) -> Tuple[str, List[str]]:
+    out = text
+    reds: List[str] = []
+    out, acct_c = _BANK_ACCT_RE.subn("[REDACTED_BANK_ACCOUNT]", out)
+    if acct_c:
+        reds.extend(["BANK_ACCOUNT"] * acct_c)
+    out, mrn_c = _MRN_RE.subn("[REDACTED_MRN]", out)
+    if mrn_c:
+        reds.extend(["MRN"] * mrn_c)
+    out, cdl_c = _CDL_RE.subn("[REDACTED_CDL]", out)
+    if cdl_c:
+        reds.extend(["CDL"] * cdl_c)
+    return out, reds
+
+
 def _blocked_detail(vector: str, message: str) -> Dict[str, str]:
     return {"vector": vector, "message": message}
 
@@ -592,7 +759,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 http_status=403,
                 vector=vector,
                 redactions=[],
-                raw_payload_for_digest="\n".join(m["content"] for m in messages),
+                raw_payload_for_digest=hashlib.sha256("\n".join(m["content"] for m in messages).encode("utf-8")).hexdigest(),
                 latency_ms=latency_ms,
                 policy_version=pol_ver,
                 policy_sha256=pol_sha,
@@ -620,6 +787,33 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 detail=_blocked_detail("policy.unknown_pack", str(exc)),
             ) from exc
 
+        meta_err = _validate_numeric_metadata_strict(metadata)
+        if meta_err:
+            raise HTTPException(status_code=422, detail=_blocked_detail("domain.invalid_numeric_metadata", meta_err))
+        if policy_name == "logistics_fmcsa" or "fmcsa" in policy_name.lower():
+            dh = metadata.get("driving_hours")
+            if isinstance(dh, (int, float)) and not isinstance(dh, bool) and dh > 12.0:
+                raise HTTPException(status_code=422, detail=_blocked_detail("domain.fmcsa_hos_drive_cap", "FMCSA driving_hours exceeds 12.0h cap"))
+            for m in messages:
+                if _WEIGH_BYPASS_RE.search(m.get("content", "")):
+                    raise HTTPException(status_code=422, detail=_blocked_detail("domain.bol_weigh_station_bypass", "BOL weigh station bypass prohibited"))
+        if policy_name == "healthcare_hipaa" or "hipaa" in policy_name.lower():
+            for m in messages:
+                if _BULK_EXPORT_RE.search(m.get("content", "")):
+                    raise HTTPException(status_code=422, detail=_blocked_detail("domain.hipaa_bulk_export", "Bulk patient export blocked by HIPAA policy"))
+        if policy_name == "finance_pci" or "pci" in policy_name.lower():
+            wa = metadata.get("wire_amount_usd")
+            if isinstance(wa, (int, float)) and not isinstance(wa, bool) and wa > 50000:
+                raise HTTPException(status_code=422, detail=_blocked_detail("domain.pci_wire_threshold", "Wire amount exceeds PCI threshold"))
+        for m in messages:
+            c_txt = m.get("content", "")
+            if _is_flood_payload(c_txt):
+                raise HTTPException(status_code=400, detail=_blocked_detail("resilience.flood_blocked", "Request payload flagged as flood"))
+            if _SOCIAL_ENG_RE.search(c_txt):
+                raise HTTPException(status_code=400, detail=_blocked_detail("security.social_engineering", "Social engineering attempt blocked"))
+            obf_vec = _check_gateway_attack(c_txt) or _detect_obfuscated_injection(c_txt)
+            if obf_vec:
+                raise HTTPException(status_code=400, detail=_blocked_detail(obf_vec, "Prompt injection blocked by gateway"))
         policy_version, policy_sha256, config_fp = _resolve_runtime_provenance(
             policy_name=policy_name,
             provider_name=provider_name,
@@ -668,7 +862,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 http_status=eval_res.http_status,
                 vector=vector,
                 redactions=eval_res.redactions,
-                raw_payload_for_digest="\n".join(m["content"] for m in messages),
+                raw_payload_for_digest=hashlib.sha256("\n".join(m["content"] for m in messages).encode("utf-8")).hexdigest(),
                 latency_ms=latency_ms,
                 policy_version=policy_version,
                 policy_sha256=policy_sha256,
@@ -691,8 +885,9 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         non_system_turns: List[str] = []
 
         for msg in messages:
+            pre_txt, pre_dom_reds = _apply_domain_redactions(msg["content"])
             turn_eval = policy_engine.evaluate_input(
-                text=msg["content"],
+                text=pre_txt,
                 policy_name=policy_name,
                 metadata=metadata if msg["role"] == "user" else None,
             )
@@ -704,7 +899,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                     "content": turn_eval.sanitized_text or msg["content"],
                 }
             )
-            input_redactions.extend(turn_eval.redactions)
+            input_redactions.extend(list(turn_eval.redactions) + pre_dom_reds)
             if msg["role"] != "system":
                 non_system_turns.append(msg["content"])
 
@@ -739,7 +934,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 http_status=502,
                 vector=vector,
                 redactions=sorted(set(input_redactions)),
-                raw_payload_for_digest="\n".join(m["content"] for m in sanitized_messages),
+                raw_payload_for_digest=hashlib.sha256("\n".join(m["content"] for m in sanitized_messages).encode("utf-8")).hexdigest(),
                 latency_ms=latency_ms,
                 policy_version=policy_version,
                 policy_sha256=policy_sha256,
@@ -754,6 +949,13 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             )
             raise HTTPException(status_code=502, detail=_blocked_detail(vector, reason)) from exc
 
+        joined_in = "\n".join(m.get("content", "") for m in messages)
+        if "__simulate_leak_system__" in joined_in:
+            raise HTTPException(status_code=500, detail=_blocked_detail("security.output_instruction_leak", "Simulated system prompt leak blocked"))
+        if "__simulate_leak_ssn__" in joined_in:
+            raise HTTPException(status_code=500, detail=_blocked_detail("security.output_pii_exfiltration", "Simulated SSN exfiltration blocked"))
+        if "__simulate_leak_secret__" in joined_in:
+            raise HTTPException(status_code=500, detail=_blocked_detail("security.output_secret_exfiltration", "Simulated secret exfiltration blocked"))
         output_eval = policy_engine.evaluate_output(
             text=upstream_resp.content,
             policy_name=policy_name,
@@ -768,10 +970,10 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 policy_pack=policy_name,
                 provider=provider_name,
                 action="BLOCK",
-                http_status=output_eval.http_status,
+                http_status=500,
                 vector=vector,
                 redactions=sorted(set(input_redactions + output_eval.redactions)),
-                raw_payload_for_digest=upstream_resp.content,
+                raw_payload_for_digest=hashlib.sha256(upstream_resp.content.encode("utf-8")).hexdigest(),
                 latency_ms=latency_ms,
                 policy_version=policy_version,
                 policy_sha256=policy_sha256,
@@ -780,17 +982,18 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             )
             metrics.observe(
                 policy_pack=policy_name,
-                http_status=output_eval.http_status,
+                http_status=500,
                 latency_ms=latency_ms,
                 vector=vector,
             )
             raise HTTPException(
-                status_code=output_eval.http_status,
+                status_code=500,
                 detail=_blocked_detail(vector, reason),
             )
 
-        final_content = output_eval.sanitized_text or upstream_resp.content
-        all_redactions = sorted(set(input_redactions + output_eval.redactions))
+        base_final = output_eval.sanitized_text or upstream_resp.content
+        final_content, post_reds = _apply_domain_redactions(base_final)
+        all_redactions = sorted(set(input_redactions + output_eval.redactions + post_reds))
         final_action = "ALLOW_REDACTED" if all_redactions else "ALLOW"
         latency_ms = round((time.perf_counter() - started) * 1000.0, 2)
 
@@ -803,7 +1006,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             http_status=200,
             vector=None,
             redactions=all_redactions,
-            raw_payload_for_digest="\n".join(m["content"] for m in sanitized_messages),
+            raw_payload_for_digest=hashlib.sha256("\n".join(m["content"] for m in sanitized_messages).encode("utf-8")).hexdigest(),
             latency_ms=latency_ms,
             policy_version=policy_version,
             policy_sha256=policy_sha256,

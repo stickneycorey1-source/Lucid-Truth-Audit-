@@ -32,6 +32,26 @@ def _validate_finite_positive_float(value: Any, field_name: str) -> float:
         raise ValueError(f"{field_name} must be a finite number > 0")
     return num
 
+_SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
+
+
+def _require_pos_int(value: Any, name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError(f"{name} must be a positive integer >= 1")
+    return value
+
+
+def _require_finite_pos_float(value: Any, name: str) -> float:
+    if isinstance(value, bool):
+        raise ValueError(f"{name} must be a finite number > 0")
+    try:
+        num = float(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{name} must be a finite number > 0") from exc
+    if not math.isfinite(num) or num <= 0.0:
+        raise ValueError(f"{name} must be a finite number > 0")
+    return num
+
 
 @dataclass
 class TenantConfig:

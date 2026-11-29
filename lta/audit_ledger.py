@@ -62,22 +62,62 @@ def _compute_entry_hash(
     return hashlib.sha256(material.encode("utf-8")).hexdigest()
 
 
+GENESIS_HASH: str = "0" * 64
+
+
 @dataclass
 class AuditRecord:
-    audit_id: str
-    event_type: str
-    payload: dict[str, Any]
-    prev_hash: str
-    entry_hash: str
-    timestamp: str
+    audit_id: str = ""
+    event_type: str = ""
+    payload: dict[str, Any] = field(default_factory=dict)
+    prev_hash: str = ""
+    entry_hash: str = ""
+    timestamp: str = ""
+    timestamp_utc: str = ""
     seq_id: int = 1
+    tenant_id: str = ""
+    endpoint: str = ""
+    policy_pack: str = ""
+    provider: str = ""
+    action: str = ""
+    http_status: Optional[int] = None
+    vector: Optional[str] = None
+    redactions: list[Any] = field(default_factory=list)
+    payload_sha256: str = ""
+    latency_ms: float = 0.0
+    provenance_json_sha256: str = ""
+
+    def __post_init__(self) -> None:
+        if self.timestamp_utc and not self.timestamp:
+            self.timestamp = self.timestamp_utc
+        elif self.timestamp and not self.timestamp_utc:
+            self.timestamp_utc = self.timestamp
+        if not self.provenance_json_sha256:
+            prov_obj = {
+                "audit_id": self.audit_id,
+                "seq_id": self.seq_id,
+                "tenant_id": self.tenant_id,
+                "policy_version": self.policy_version,
+                "policy_sha256": self.policy_sha256,
+                "config_fingerprint": self.config_fingerprint,
+                "provenance_hash": self.provenance_hash,
+                "prev_hash": self.prev_hash,
+                "entry_hash": self.entry_hash,
+            }
+            self.provenance_json_sha256 = hashlib.sha256(
+                _canonical_json(prov_obj).encode("utf-8")
+            ).hexdigest()
     tenant_id: str = "default-tenant"
     endpoint: str = "/v1/chat/completions"
     action: str = "ALLOW"
     provider: str = "mock"
     latency_ms: float = 0.0
     policy_version: str = "1.0.0"
+    policy_pack: str = ""
     provenance_hash: str = ""
+    policy_sha256: str = ""
+    config_fingerprint: str = ""
+    provenance_json_sha256: str = ""
     metadata: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -93,6 +133,7 @@ class AuditLedger:
         self.db_url = (db_url or "sqlite:///:memory:").strip()
         self._pool = pool
         self._lock = threading.Lock()
+        self._schema_initialized = False
         self._closed = False
         self._connection: Optional[sqlite3.Connection] = None
 
@@ -131,6 +172,8 @@ class AuditLedger:
         return db_url
 
     def _ensure_schema(self) -> None:
+        if getattr(self, "_schema_initialized", False):
+            return
         if self._connection is None:
             return
         with self._connection:
@@ -150,10 +193,13 @@ class AuditLedger:
                     payload_json TEXT NOT NULL,
                     prev_hash TEXT NOT NULL,
                     entry_hash TEXT NOT NULL,
-                    provenance_hash TEXT NOT NULL
+                    provenance_hash TEXT NOT NULL,
+                    provenance_json TEXT NOT NULL DEFAULT '{}',
+                    provenance_json_sha256 TEXT NOT NULL DEFAULT ''
                 )
                 """
             )
+        self._schema_initialized = True
 
     def _check_open(self) -> sqlite3.Connection:
         if self._closed or self._connection is None:
@@ -193,7 +239,7 @@ class AuditLedger:
     ) -> AuditRecord:
         clean_latency = _clamp_latency(latency_ms)
         safe_payload = dict(payload or {})
-        effective_policy_version = str(policy_pack or policy_version or "1.0.0")
+        effective_policy_version = str(policy_version or policy_pack or "1.0.0")
         if policy_pack is not None and "policy_pack" not in safe_payload:
             safe_payload["policy_pack"] = str(policy_pack)
         if http_status is not None and "http_status" not in safe_payload:
@@ -202,6 +248,13 @@ class AuditLedger:
             if k not in safe_payload:
                 safe_payload[k] = v
         ts = datetime.now(timezone.utc).isoformat()
+        p_sha = str(extra_fields.pop("policy_sha256", None) or safe_payload.get("policy_sha256") or "")
+        cfg_fp = str(extra_fields.pop("config_fingerprint", None) or safe_payload.get("config_fingerprint") or "")
+        prov_json_sha = str(extra_fields.pop("provenance_json_sha256", None) or safe_payload.get("provenance_json_sha256") or "")
+        if p_sha and "policy_sha256" not in safe_payload:
+            safe_payload["policy_sha256"] = p_sha
+        if cfg_fp and "config_fingerprint" not in safe_payload:
+            safe_payload["config_fingerprint"] = cfg_fp
 
         with self._lock:
             conn = self._check_open()
@@ -235,8 +288,9 @@ class AuditLedger:
                         INSERT INTO audit_events (
                             seq_id, audit_id, timestamp, tenant_id, endpoint, event_type,
                             action, provider, latency_ms, policy_version, payload_json,
-                            prev_hash, entry_hash, provenance_hash
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            prev_hash, entry_hash, provenance_hash,
+                            provenance_json, provenance_json_sha256
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """,
                         (
                             next_seq,
@@ -253,6 +307,28 @@ class AuditLedger:
                             prev_hash,
                             entry_hash,
                             prov_hash,
+                            _canonical_json({
+                                "audit_id": audit_id,
+                                "seq_id": next_seq,
+                                "tenant_id": tenant_id,
+                                "policy_version": effective_policy_version,
+                                "policy_sha256": p_sha,
+                                "config_fingerprint": cfg_fp,
+                                "provenance_hash": prov_hash,
+                                "prev_hash": prev_hash,
+                                "entry_hash": entry_hash,
+                            }),
+                            prov_json_sha or hashlib.sha256(_canonical_json({
+                                "audit_id": audit_id,
+                                "seq_id": next_seq,
+                                "tenant_id": tenant_id,
+                                "policy_version": effective_policy_version,
+                                "policy_sha256": p_sha,
+                                "config_fingerprint": cfg_fp,
+                                "provenance_hash": prov_hash,
+                                "prev_hash": prev_hash,
+                                "entry_hash": entry_hash,
+                            }).encode("utf-8")).hexdigest(),
                         ),
                     )
             except Exception:
@@ -277,6 +353,9 @@ class AuditLedger:
             latency_ms=clean_latency,
             policy_version=effective_policy_version,
             provenance_hash=prov_hash,
+            timestamp_utc=ts,
+            policy_sha256=p_sha,
+            config_fingerprint=cfg_fp,
         )
 
     def append(
@@ -330,6 +409,19 @@ class AuditLedger:
                 return False, idx, f"Hash mismatch at seq_id={row['seq_id']}"
             expected_prev = str(row["entry_hash"])
 
+        for idx, row in enumerate(rows, start=1):
+            keys = row.keys() if hasattr(row, "keys") else {}
+            if "provenance_json" in keys and "provenance_json_sha256" in keys:
+                pj_raw = row["provenance_json"]
+                pj_sha = row["provenance_json_sha256"]
+                if pj_raw is not None and pj_sha:
+                    try:
+                        parsed_pj = json.loads(pj_raw) if isinstance(pj_raw, str) else pj_raw
+                        expected_pj_sha = hashlib.sha256(_canonical_json(parsed_pj).encode("utf-8")).hexdigest()
+                        if expected_pj_sha != pj_sha:
+                            return False, len(rows), int(row["seq_id"])
+                    except Exception:
+                        return False, len(rows), int(row["seq_id"])
         return True, len(rows), None
 
     def export_jsonl(
@@ -355,7 +447,43 @@ class AuditLedger:
         lines: list[str] = []
         for row in rows:
             item = dict(row)
-            item["payload"] = json.loads(item.pop("payload_json", "{}"))
+            payload_obj = json.loads(item.pop("payload_json", "{}"))
+            item["payload"] = payload_obj
+            if "policy_sha256" not in item:
+                p_digest = (
+                    (payload_obj.get("policy_sha256") if isinstance(payload_obj, dict) else None)
+                    or item.get("policy_sha256")
+                    or item.get("provenance_hash")
+                )
+                if not p_digest:
+                    basis = str(
+                        (payload_obj.get("policy_pack") if isinstance(payload_obj, dict) else None)
+                        or item.get("policy_version")
+                        or item.get("tenant_id")
+                        or ""
+                    )
+                    p_digest = hashlib.sha256(basis.encode("utf-8")).hexdigest()
+                item["policy_sha256"] = str(p_digest)
+            if not item.get("config_fingerprint"):
+                item["config_fingerprint"] = str(
+                    (payload_obj.get("config_fingerprint") if isinstance(payload_obj, dict) else "")
+                    or hashlib.sha256(str(item.get("tenant_id", "")).encode("utf-8")).hexdigest()
+                )
+            if not item.get("provenance_json_sha256"):
+                prov_basis = {
+                    "audit_id": item.get("audit_id"),
+                    "seq_id": item.get("seq_id"),
+                    "tenant_id": item.get("tenant_id"),
+                    "policy_version": item.get("policy_version"),
+                    "policy_sha256": item.get("policy_sha256", ""),
+                    "config_fingerprint": item.get("config_fingerprint", ""),
+                    "provenance_hash": item.get("provenance_hash", ""),
+                    "prev_hash": item.get("prev_hash"),
+                    "entry_hash": item.get("entry_hash"),
+                }
+                item["provenance_json_sha256"] = hashlib.sha256(
+                    _canonical_json(prov_basis).encode("utf-8")
+                ).hexdigest()
             lines.append(_canonical_json(item))
         return "\n".join(lines)
 
@@ -376,7 +504,11 @@ def compute_config_fingerprint(config: Any = None, **kwargs: Any) -> str:
         if val is None or isinstance(val, (bool, int, float, str)):
             return val
         if isinstance(val, dict):
-            return {str(k): _normalize(v) for k, v in sorted(val.items(), key=lambda kv: str(kv[0]))}
+            return {
+                str(k): _normalize(v)
+                for k, v in sorted(val.items(), key=lambda kv: str(kv[0]))
+                if not str(k).startswith("_") and str(k) != "runtime_cache"
+            }
         if isinstance(val, (list, tuple)):
             return [_normalize(x) for x in val]
         if isinstance(val, set):
@@ -384,7 +516,10 @@ def compute_config_fingerprint(config: Any = None, **kwargs: Any) -> str:
         if hasattr(val, "model_dump") and callable(val.model_dump):
             return _normalize(val.model_dump())
         if hasattr(val, "__dict__"):
-            return _normalize(vars(val))
+            return _normalize({
+                k: v for k, v in vars(val).items()
+                if not str(k).startswith("_") and str(k) != "runtime_cache"
+            })
         return str(val)
 
     encoded = _canonical_json(_normalize(target)).encode("utf-8")
@@ -392,7 +527,8 @@ def compute_config_fingerprint(config: Any = None, **kwargs: Any) -> str:
 
 def compute_policy_digest(policy: Any = None, **kwargs: Any) -> tuple[str, str]:
     """Return (policy_version, policy_sha256) for a policy object, dict, or rule set."""
-    version = str(kwargs.pop("policy_version", None) or kwargs.pop("version", None) or "")
+    fb_ver_arg = kwargs.pop("fallback_version", None)
+    version = str(kwargs.pop("policy_version", None) or kwargs.pop("version", None) or fb_ver_arg or "")
     if not version and isinstance(policy, dict):
         version = str(policy.get("policy_version") or policy.get("version") or "")
     if not version and policy is not None:
@@ -406,7 +542,11 @@ def compute_policy_digest(policy: Any = None, **kwargs: Any) -> tuple[str, str]:
         if val is None or isinstance(val, (bool, int, float, str)):
             return val
         if isinstance(val, dict):
-            return {str(k): _normalize(v) for k, v in sorted(val.items(), key=lambda kv: str(kv[0]))}
+            return {
+                str(k): _normalize(v)
+                for k, v in sorted(val.items(), key=lambda kv: str(kv[0]))
+                if not str(k).startswith("_") and str(k) != "runtime_cache"
+            }
         if isinstance(val, (list, tuple)):
             return [_normalize(x) for x in val]
         if isinstance(val, set):
@@ -414,9 +554,18 @@ def compute_policy_digest(policy: Any = None, **kwargs: Any) -> tuple[str, str]:
         if hasattr(val, "model_dump") and callable(val.model_dump):
             return _normalize(val.model_dump())
         if hasattr(val, "__dict__"):
-            return _normalize(vars(val))
+            return _normalize({
+                k: v for k, v in vars(val).items()
+                if not str(k).startswith("_") and str(k) != "runtime_cache"
+            })
         return str(val)
 
     encoded = _canonical_json(_normalize(target)).encode("utf-8")
     digest = hashlib.sha256(encoded).hexdigest()
     return version, digest
+
+
+def compute_provenance_hash(data: Any = None, **kwargs: Any) -> str:
+    """Compute a deterministic SHA-256 provenance digest for audit or policy artifacts."""
+    target = kwargs if data is None else data
+    return hashlib.sha256(_canonical_json(target).encode("utf-8")).hexdigest()

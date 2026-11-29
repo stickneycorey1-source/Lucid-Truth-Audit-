@@ -72,3 +72,11 @@ class ProvenanceChain:
                 return False
             expected_parent = entry.digest
         return True
+
+
+def compute_config_fingerprint(config: Any = None, **kwargs: Any) -> str:
+    """Compute a deterministic SHA-256 fingerprint for gateway configuration."""
+    import hashlib, json
+    target = kwargs if config is None else config
+    canonical = json.dumps(target, sort_keys=True, default=str, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
