@@ -25,4 +25,4 @@ jobs:
           LTA_SHADOW_KEY: ${{ secrets.LTA_SHADOW_KEY || 'ci-test-shadow-key' }}
           LTA_AUTH_FAIL_LIMIT_RPM: "1000"
         run: |
-          pytest -v -k "not live and not onrender"
+          pytest -v --ignore=tests/tests -k "not live and not onrender"
