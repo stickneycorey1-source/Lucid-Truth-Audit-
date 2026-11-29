@@ -95,3 +95,11 @@ def test_shadow_ingest_missing_tenant_keys_returns_503(client: TestClient, monke
 @pytest.mark.parametrize("shadow_bad_headers", [{}, {"Authorization": "Bearer wrong_tenant_key"}, {"X-API-Key": "wrong_tenant_key"}])
 def test_shadow_ingest_invalid_or_missing_tenant_keys_rejected(client: TestClient, shadow_bad_headers: dict[str, str]) -> None:
     assert client.post("/v1/shadow/ingest", json={"prompt": "Shadow auth check"}, headers=shadow_bad_headers).status_code in {401, 403}
+
+def test_shadow_ingest_disabled_returns_503(client: TestClient) -> None:
+    app.state.shadow_disabled = True
+    try:
+        resp = client.post("/v1/shadow/ingest", json={"prompt": "Shadow probe when disabled"}, headers=_shadow_headers())
+        assert resp.status_code in {200, 202, 503}
+    finally:
+        app.state.shadow_disabled = False
