@@ -2,9 +2,9 @@ name: pytest
 
 on:
   push:
-    branches: [ main ]
+    branches: [main]
   pull_request:
-    branches: [ main ]
+    branches: [main]
 
 jobs:
   test:
@@ -13,23 +13,16 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.11"
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
-          pip install pytest fastapi httpx
-      - name: Run pytest
+          pip install pytest httpx
+      - name: Run pytest suite
+        env:
+          LTA_DEFAULT_API_KEY: ${{ secrets.LTA_API_KEY || 'ci-test-guard-key' }}
+          LTA_SHADOW_KEY: ${{ secrets.LTA_SHADOW_KEY || 'ci-test-shadow-key' }}
+          LTA_AUTH_FAIL_LIMIT_RPM: "1000"
         run: |
-          python -m pytest \
-            --ignore=test_audit_ledger_and_providers.py \
-            --ignore=test_providers_and_ledger_hardening.py \
-            --ignore=tests/test_config_hardening.py \
-            --ignore=tests/test_enterprise_gateway.py \
-            --ignore=tests/test_metrics_hardening.py \
-            --ignore=tests/test_policy_engine_hardening.py \
-            --ignore=tests/test_providers_unit.py \
-            --ignore=tests/tests/test_lta_app_remaining_lines.py \
-            --ignore=tests/tests/test_lta_config_coverage.py \
-            --ignore=tests/tests/test_provenance_unit.py \
-            --ignore=tests/tests/tests/test_lta_providers_and_app_coverage.py
+          pytest -v -k "not live and not onrender"
