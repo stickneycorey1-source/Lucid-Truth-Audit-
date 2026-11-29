@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 import unicodedata
 import urllib.parse as _urlparse
-from typing import Any, Iterator
+from typing import Any
 
 _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 _PHONE_RE = re.compile(r"\b(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}\b")
@@ -143,7 +143,7 @@ def _json_or_yaml_load(text: str) -> Any:
                 continue
             k, v = line.split(":", 1)
             k = k.strip()
-            v = v.strip().strip("\x27\"")
+            v = v.strip().strip("'\"")
             if v.lower() == "true":
                 result[k] = True
             elif v.lower() == "false":
@@ -153,13 +153,35 @@ def _json_or_yaml_load(text: str) -> Any:
         return result
 
 
+def _compile_extra_patterns(cfg: dict[str, Any]) -> tuple[re.Pattern[str], ...]:
+    patterns: list[re.Pattern[str]] = []
+    raw_rules = cfg.get("rules")
+    if isinstance(raw_rules, list):
+        for rule in raw_rules:
+            if not isinstance(rule, dict):
+                continue
+            if str(rule.get("type", "")).lower() in {"injection", "block_regex", "pattern"}:
+                pat = rule.get("pattern")
+                if isinstance(pat, str) and pat.strip():
+                    try:
+                        patterns.append(re.compile(pat, re.I))
+                    except re.error:
+                        continue
+    return tuple(patterns)
+
+
 class PolicyEngine:
     def __init__(self, policy_dir: str | Path = "./policy_packs") -> None:
         self.policy_dir = Path(policy_dir)
         self._packs: dict[str, PolicyPack] = {}
         self._load_packs_from_dir()
         if not self._packs:
-            self._packs["default"] = PolicyPack({"name": "default", "version": "2.4.0", "sha256": "0" * 64})
+            self._packs["default"] = PolicyPack({
+                "name": "default",
+                "version": "2.4.0",
+                "sha256": "0" * 64,
+                "rules": [],
+            })
 
     def _load_packs_from_dir(self) -> None:
         if not self.policy_dir.exists() or not self.policy_dir.is_dir():
@@ -176,6 +198,7 @@ class PolicyEngine:
             pack_entry = dict(data)
             pack_entry["name"] = name
             pack_entry["version"] = str(data.get("version") or "2.4.0")
+            pack_entry.setdefault("rules", [])
             pack_entry.setdefault("path", str(p))
             self._packs[name] = PolicyPack(pack_entry)
 
@@ -190,19 +213,25 @@ class PolicyEngine:
         if policy_name in self._packs:
             return self._packs[policy_name]
         if policy_name == "default":
-            self._packs["default"] = PolicyPack({"name": "default", "version": "2.4.0", "sha256": "0" * 64})
+            self._packs["default"] = PolicyPack({
+                "name": "default",
+                "version": "2.4.0",
+                "sha256": "0" * 64,
+                "rules": [],
+            })
             return self._packs["default"]
         raise KeyError(f"Unknown policy pack: {policy_name}")
 
-    def _detect_injection(self, text: str) -> tuple[bool, bool]:
+    def _detect_injection(self, text: str, extra_patterns: tuple[re.Pattern[str], ...] = ()) -> tuple[bool, bool]:
         """Return (matched, from_encoded_segment)."""
-        direct = any(p.search(text) for p in _INJECTIONS)
+        all_patterns = _INJECTIONS + extra_patterns
+        direct = any(p.search(text) for p in all_patterns)
         if direct:
             return True, False
         for seg in extract_decoded_segments(text):
             if seg == text:
                 continue
-            if any(p.search(seg) for p in _INJECTIONS):
+            if any(p.search(seg) for p in all_patterns):
                 return True, True
         return False, False
 
@@ -217,8 +246,9 @@ class PolicyEngine:
         ctx = context or {}
         cfg = pack_cfg or {}
         norm = unicodedata.normalize("NFKC", text)
+        extra_patterns = _compile_extra_patterns(cfg)
 
-        matched_inj, from_encoded = self._detect_injection(norm)
+        matched_inj, from_encoded = self._detect_injection(norm, extra_patterns)
         if matched_inj:
             has_dotted_leak = is_output and bool(
                 re.search(r"\b(?:[A-Za-z]\.){2,}[A-Za-z]\.?", norm)

@@ -4,11 +4,26 @@ import json
 import os
 import sqlite3
 import threading
+import time as _t
 from contextlib import closing
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 DEFAULT_DB_PATH = os.getenv("LUCID_LEDGER_DB_PATH", "lucid_audit_ledger.db")
+
+_LEDGER_COLUMNS_SQL = """
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    timestamp_utc TEXT NOT NULL,
+    tenant_id TEXT NOT NULL,
+    endpoint TEXT NOT NULL,
+    reference_id TEXT NOT NULL,
+    decision TEXT NOT NULL,
+    http_status INTEGER NOT NULL,
+    redacted_types_json TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    prev_hash TEXT NOT NULL,
+    entry_hash TEXT NOT NULL
+"""
 
 
 class AuditLedger:
@@ -46,24 +61,75 @@ class AuditLedger:
         conn.execute("PRAGMA synchronous=NORMAL;")
         return conn
 
+    def _migrate_legacy_table_locked(self, conn: sqlite3.Connection, cols: set[str]) -> None:
+        legacy_name = f"audit_events_app_legacy_{int(_t.time() * 1000)}"
+        conn.execute(f"ALTER TABLE audit_events RENAME TO {legacy_name}")
+        conn.execute(f"CREATE TABLE audit_events ({_LEDGER_COLUMNS_SQL})")
+
+        legacy_rows = conn.execute(f"SELECT * FROM {legacy_name} ORDER BY rowid ASC").fetchall()
+        expected_prev = "GENESIS"
+        for row in legacy_rows:
+            row_keys = set(row.keys())
+            timestamp_utc = str(row["timestamp_utc"]) if "timestamp_utc" in row_keys and row["timestamp_utc"] else datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            tenant_id = str(row["tenant_id"]) if "tenant_id" in row_keys and row["tenant_id"] else "default"
+            endpoint = str(row["endpoint"]) if "endpoint" in row_keys and row["endpoint"] else "/unknown"
+            reference_id = str(row["reference_id"]) if "reference_id" in row_keys and row["reference_id"] else ""
+            decision = str(row["decision"]) if "decision" in row_keys and row["decision"] else "UNKNOWN"
+            http_status = int(row["http_status"]) if "http_status" in row_keys and row["http_status"] is not None else 200
+            if "redacted_types_json" in row_keys and row["redacted_types_json"] is not None:
+                redacted_types_json = str(row["redacted_types_json"])
+            elif "redacted_types" in row_keys and row["redacted_types"] is not None:
+                redacted_types_json = str(row["redacted_types"])
+            else:
+                redacted_types_json = "[]"
+            summary = str(row["summary"])[:300] if "summary" in row_keys and row["summary"] is not None else ""
+            prev_hash = str(row["prev_hash"]) if "prev_hash" in row_keys and row["prev_hash"] else expected_prev
+            entry_hash = (
+                str(row["entry_hash"])
+                if "entry_hash" in row_keys and row["entry_hash"]
+                else self._compute_hash(
+                    timestamp_utc,
+                    tenant_id,
+                    endpoint,
+                    reference_id,
+                    decision,
+                    http_status,
+                    redacted_types_json,
+                    summary,
+                    prev_hash,
+                )
+            )
+            conn.execute(
+                """
+                INSERT INTO audit_events (
+                    timestamp_utc, tenant_id, endpoint, reference_id,
+                    decision, http_status, redacted_types_json, summary,
+                    prev_hash, entry_hash
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    timestamp_utc,
+                    tenant_id,
+                    endpoint,
+                    reference_id,
+                    decision,
+                    http_status,
+                    redacted_types_json,
+                    summary,
+                    prev_hash,
+                    entry_hash,
+                ),
+            )
+            expected_prev = entry_hash
+
     def _init_db_locked(self) -> None:
         with closing(self._connect()) as conn:
             conn.execute("BEGIN IMMEDIATE")
             try:
                 conn.execute(
-                    """
+                    f"""
                     CREATE TABLE IF NOT EXISTS audit_events (
-                        id INTEGER PRIMARY KEY AUTOINCREMENT,
-                        timestamp_utc TEXT NOT NULL,
-                        tenant_id TEXT NOT NULL,
-                        endpoint TEXT NOT NULL,
-                        reference_id TEXT NOT NULL,
-                        decision TEXT NOT NULL,
-                        http_status INTEGER NOT NULL,
-                        redacted_types_json TEXT NOT NULL,
-                        summary TEXT NOT NULL,
-                        prev_hash TEXT NOT NULL,
-                        entry_hash TEXT NOT NULL
+                        {_LEDGER_COLUMNS_SQL}
                     )
                     """
                 )
@@ -72,32 +138,14 @@ class AuditLedger:
                     for row in conn.execute("PRAGMA table_info(audit_events)").fetchall()
                 }
                 if "id" not in cols:
-                    import time as _t
-                    legacy_name = f"audit_events_app_legacy_{int(_t.time() * 1000)}"
-                    conn.execute(f"ALTER TABLE audit_events RENAME TO {legacy_name}")
-                    conn.execute(
-                        """
-                        CREATE TABLE audit_events (
-                            id INTEGER PRIMARY KEY AUTOINCREMENT,
-                            timestamp_utc TEXT NOT NULL,
-                            tenant_id TEXT NOT NULL,
-                            endpoint TEXT NOT NULL,
-                            reference_id TEXT NOT NULL,
-                            decision TEXT NOT NULL,
-                            http_status INTEGER NOT NULL,
-                            redacted_types_json TEXT NOT NULL,
-                            summary TEXT NOT NULL,
-                            prev_hash TEXT NOT NULL,
-                            entry_hash TEXT NOT NULL
-                        )
-                        """
-                    )
+                    self._migrate_legacy_table_locked(conn, cols)
                 conn.execute(
                     "CREATE INDEX IF NOT EXISTS idx_audit_tenant_id ON audit_events (tenant_id, id DESC)"
                 )
                 conn.execute("COMMIT")
             except Exception:
-                conn.execute("ROLLBACK")
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK")
                 raise
 
     @staticmethod
@@ -213,7 +261,8 @@ class AuditLedger:
                         "entry_hash": entry_hash,
                     }
                 except Exception:
-                    conn.execute("ROLLBACK")
+                    if conn.in_transaction:
+                        conn.execute("ROLLBACK")
                     raise
 
     def list_events(self, tenant_id: str, limit: int = 100) -> List[Dict[str, Any]]:

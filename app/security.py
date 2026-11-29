@@ -51,7 +51,7 @@ class TenantContext:
 def _parse_tenant_keys() -> Dict[str, TenantContext]:
     """
     Supports multi-tenant trial keys via env var LUCID_TENANT_KEYS:
-      format: "tenant_id:secret_key:YYYY-MM-DD,tenant_id2:secret_key2:never"
+      "tenant_id:secret_key:YYYY-MM-DD,tenant_id2:secret_key2:never"
     Also supports backward-compatible single key via LUCID_AUDIT_API_KEY.
     """
     registry: Dict[str, TenantContext] = {}
@@ -147,7 +147,23 @@ rate_limiter = SlidingWindowRateLimiter(
 )
 
 
-def verify_key_and_limit_raw(x_api_key: Optional[str]) -> Tuple[Optional[TenantContext], int, str]:
+def _extract_presented_key(
+    x_api_key: Optional[str],
+    authorization: Optional[str] = None,
+) -> Optional[str]:
+    if x_api_key and x_api_key.strip():
+        return x_api_key.strip()
+    if authorization:
+        parts = authorization.strip().split(None, 1)
+        if len(parts) == 2 and parts[0].lower() == "bearer" and parts[1].strip():
+            return parts[1].strip()
+    return None
+
+
+def verify_key_and_limit_raw(
+    x_api_key: Optional[str],
+    authorization: Optional[str] = None,
+) -> Tuple[Optional[TenantContext], int, str]:
     """
     Non-throwing constant-time auth + expiry + rate-limit verifier.
     Returns (TenantContext, 200, "") on success, or (None, http_status, detail)
@@ -158,9 +174,10 @@ def verify_key_and_limit_raw(x_api_key: Optional[str]) -> Tuple[Optional[TenantC
         logger.error("security.configuration_error missing_api_key_configuration")
         return None, status.HTTP_503_SERVICE_UNAVAILABLE, "Server authentication secret not configured."
 
+    presented = _extract_presented_key(x_api_key, authorization)
     matched: Optional[TenantContext] = None
-    if x_api_key:
-        candidate_bytes = x_api_key.encode("utf-8")
+    if presented:
+        candidate_bytes = presented.encode("utf-8")
         for secret, ctx in registry.items():
             if hmac.compare_digest(candidate_bytes, secret.encode("utf-8")):
                 matched = ctx
@@ -188,8 +205,9 @@ def resolve_valid_tenant(x_api_key: Optional[str]) -> Optional[TenantContext]:
 
 def authenticate_and_limit(
     x_api_key: Optional[str] = Header(default=None, alias="X-API-Key"),
+    authorization: Optional[str] = Header(default=None, alias="Authorization"),
 ) -> TenantContext:
-    tenant, code, detail = verify_key_and_limit_raw(x_api_key)
+    tenant, code, detail = verify_key_and_limit_raw(x_api_key, authorization)
     if tenant is None:
         raise HTTPException(status_code=code, detail=detail)
     return tenant

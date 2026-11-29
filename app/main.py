@@ -488,8 +488,10 @@ async def create_evidence_record(
     store = _get_evidence_store()
     try:
         record = store.add(tenant.tenant_id, payload.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
     except DuplicateEvidenceError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     return record
 
 

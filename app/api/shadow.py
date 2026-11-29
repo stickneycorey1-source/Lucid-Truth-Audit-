@@ -10,7 +10,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Final
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.core.sanitizer import HomoglyphFinding, InputSanitizer
@@ -19,7 +19,6 @@ logger = logging.getLogger("lucid_truth_audit.shadow")
 
 router = APIRouter(prefix="/v1/shadow", tags=["shadow-mode"])
 
-# Singleton sanitizer instance (stateless & thread-safe)
 _sanitizer: Final[InputSanitizer] = InputSanitizer(preferred_aliases=["LATIN"])
 
 MAX_METADATA_KEYS: Final[int] = 20
@@ -27,19 +26,11 @@ MAX_METADATA_KEY_LEN: Final[int] = 64
 MAX_METADATA_VAL_LEN: Final[int] = 256
 
 
-# ---------------------------------------------------------------------------
-# Per-Tenant API Key Authentication (Hashed, Constant-Time Comparison)
-# ---------------------------------------------------------------------------
 def _hash_api_key(raw_key: str) -> str:
     return hashlib.sha256(raw_key.encode("utf-8")).hexdigest()
 
 
 def _load_tenant_key_map() -> dict[str, str]:
-    """
-    Maps SHA-256(api_key) -> tenant_id.
-    In production, load from KMS / Secrets Manager or an encrypted DB table.
-    Env format: LTA_TENANT_KEYS='{"pilot_acme": "raw-or-dev-key"}'
-    """
     raw_env = os.getenv("LTA_TENANT_KEYS", "").strip()
     if not raw_env:
         return {}
@@ -65,6 +56,16 @@ def _load_tenant_key_map() -> dict[str, str]:
     return key_map
 
 
+def extract_bearer_token(authorization: str | None) -> str | None:
+    if not authorization:
+        return None
+    parts = authorization.strip().split(None, 1)
+    if len(parts) != 2 or parts[0].lower() != "bearer":
+        return None
+    token = parts[1].strip()
+    return token or None
+
+
 def verify_tenant_api_key(
     authorization: str | None = Header(default=None),
 ) -> str:
@@ -76,13 +77,7 @@ def verify_tenant_api_key(
             detail="Shadow authentication is not configured.",
         )
 
-    if not authorization or not authorization[:7].lower() == "bearer ":
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Missing or malformed Bearer token.",
-        )
-
-    raw_token = authorization[7:].strip()
+    raw_token = extract_bearer_token(authorization)
     if not raw_token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -104,9 +99,6 @@ def verify_tenant_api_key(
     return matched_tenant
 
 
-# ---------------------------------------------------------------------------
-# Pydantic v2 Schemas
-# ---------------------------------------------------------------------------
 class ShadowIngestRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -172,66 +164,56 @@ class ZeroRetentionAuditRecord(BaseModel):
     metadata: dict[str, str]
 
 
-# ---------------------------------------------------------------------------
-# Audit Sink & Background Worker
-# ---------------------------------------------------------------------------
 def write_audit_record(record: ZeroRetentionAuditRecord) -> None:
-    """
-    Emits structured JSON to the audit logger.
-    Swap or extend this sink to write to append-only Postgres / S3 Object Lock.
-    """
     logger.info(record.model_dump_json())
 
 
-def _process_shadow_payload(
+def _process_shadow_digest(
     *,
     audit_id: str,
     tenant_id: str,
     input_sha256: str,
-    payload: ShadowIngestRequest,
-) -> None:
+    input_length: int,
+    prompt_text: str,
+    request_id: str | None,
+    model_target: str | None,
+    metadata: dict[str, str],
+) -> ZeroRetentionAuditRecord:
+    started = time.perf_counter()
     try:
-        started = time.perf_counter()
-        result = _sanitizer.sanitize(payload.prompt)
-        elapsed_ms = round((time.perf_counter() - started) * 1000, 3)
+        result = _sanitizer.sanitize(prompt_text)
+    finally:
+        prompt_text = ""
 
-        sanitized_sha256 = hashlib.sha256(
-            result.sanitized_text.encode("utf-8")
-        ).hexdigest()
+    elapsed_ms = round((time.perf_counter() - started) * 1000, 3)
+    sanitized_sha256 = hashlib.sha256(
+        result.sanitized_text.encode("utf-8")
+    ).hexdigest()
 
-        record = ZeroRetentionAuditRecord(
-            audit_id=audit_id,
-            tenant_id=tenant_id,
-            request_id=payload.request_id,
-            model_target=payload.model_target,
-            timestamp_utc=datetime.now(timezone.utc),
-            input_sha256=input_sha256,
-            sanitized_sha256=sanitized_sha256,
-            input_length=len(payload.prompt),
-            was_modified=result.was_modified,
-            stripped_cf_count=result.stripped_cf_count,
-            stripped_cc_count=result.stripped_cc_count,
-            bidi_override_detected=result.bidi_override_detected,
-            nfkc_changed=result.nfkc_changed,
-            homoglyphs_detected=result.homoglyphs_detected,
-            homoglyph_findings=result.homoglyph_findings,
-            risk_flags=result.risk_flags,
-            processing_ms=elapsed_ms,
-            metadata=payload.metadata,
-        )
-        write_audit_record(record)
-    except Exception as exc:
-        logger.error(
-            "shadow.worker_failed audit_id=%s tenant=%s error_type=%s",
-            audit_id,
-            tenant_id,
-            type(exc).__name__,
-        )
+    record = ZeroRetentionAuditRecord(
+        audit_id=audit_id,
+        tenant_id=tenant_id,
+        request_id=request_id,
+        model_target=model_target,
+        timestamp_utc=datetime.now(timezone.utc),
+        input_sha256=input_sha256,
+        sanitized_sha256=sanitized_sha256,
+        input_length=input_length,
+        was_modified=result.was_modified,
+        stripped_cf_count=result.stripped_cf_count,
+        stripped_cc_count=result.stripped_cc_count,
+        bidi_override_detected=result.bidi_override_detected,
+        nfkc_changed=result.nfkc_changed,
+        homoglyphs_detected=result.homoglyphs_detected,
+        homoglyph_findings=result.homoglyph_findings,
+        risk_flags=result.risk_flags,
+        processing_ms=elapsed_ms,
+        metadata=dict(metadata),
+    )
+    write_audit_record(record)
+    return record
 
 
-# ---------------------------------------------------------------------------
-# Non-Blocking 202 Accepted Endpoint
-# ---------------------------------------------------------------------------
 @router.post(
     "/ingest",
     response_model=ShadowIngestResponse,
@@ -239,25 +221,39 @@ def _process_shadow_payload(
 )
 async def shadow_ingest(
     payload: ShadowIngestRequest,
-    background_tasks: BackgroundTasks,
     tenant_id: str = Depends(verify_tenant_api_key),
 ) -> ShadowIngestResponse:
     audit_id = f"aud_{uuid.uuid4().hex}"
-    input_sha256 = hashlib.sha256(payload.prompt.encode("utf-8")).hexdigest()
+    raw_prompt = payload.prompt
+    input_sha256 = hashlib.sha256(raw_prompt.encode("utf-8")).hexdigest()
+    input_length = len(raw_prompt)
 
-    # FastAPI runs sync background functions in a worker threadpool automatically,
-    # keeping the main async event loop unblocked.
-    background_tasks.add_task(
-        _process_shadow_payload,
-        audit_id=audit_id,
-        tenant_id=tenant_id,
-        input_sha256=input_sha256,
-        payload=payload,
-    )
+    try:
+        record = _process_shadow_digest(
+            audit_id=audit_id,
+            tenant_id=tenant_id,
+            input_sha256=input_sha256,
+            input_length=input_length,
+            prompt_text=raw_prompt,
+            request_id=payload.request_id,
+            model_target=payload.model_target,
+            metadata=payload.metadata,
+        )
+    except Exception as exc:
+        logger.error(
+            "shadow.ingest_failed audit_id=%s tenant=%s error_type=%s",
+            audit_id,
+            tenant_id,
+            type(exc).__name__,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Shadow evaluation or audit write failed; request rejected.",
+        ) from exc
 
     return ShadowIngestResponse(
-        audit_id=audit_id,
-        tenant_id=tenant_id,
-        input_sha256=input_sha256,
-        received_at=datetime.now(timezone.utc),
+        audit_id=record.audit_id,
+        tenant_id=record.tenant_id,
+        input_sha256=record.input_sha256,
+        received_at=record.timestamp_utc,
     )
