@@ -65,13 +65,8 @@ jobs:
       - name: Build Docker Image
         run: docker build -t lucid-truth-audit:ci .
 
-      - name: Run Live Endpoint Gap Tests
-        if: env.LTA_API_KEY != ''
-        env:
-          LTA_BASE_URL: https://lucid-truth-audit.onrender.com
-          LTA_API_KEY: ${{ secrets.LTA_API_KEY }}
-          LTA_SHADOW_KEY: ${{ secrets.LTA_SHADOW_KEY }}
-        run: python -m pytest -o addopts="" -v --tb=short -rA tests/test_lta_gaps.py
+      - name: Run Endpoint Gap Tests (Local TestClient)
+        run: env -u LTA_BASE_URL -u LTA_API_KEY python -m pytest -o addopts="" -v --tb=short -rA tests/test_lta_gaps.py
 
       - name: Upload Validation & Coverage Artifacts
         if: always()
