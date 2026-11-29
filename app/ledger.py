@@ -67,6 +67,31 @@ class AuditLedger:
                     )
                     """
                 )
+                cols = {
+                    row[1]
+                    for row in conn.execute("PRAGMA table_info(audit_events)").fetchall()
+                }
+                if "id" not in cols:
+                    import time as _t
+                    legacy_name = f"audit_events_app_legacy_{int(_t.time() * 1000)}"
+                    conn.execute(f"ALTER TABLE audit_events RENAME TO {legacy_name}")
+                    conn.execute(
+                        """
+                        CREATE TABLE audit_events (
+                            id INTEGER PRIMARY KEY AUTOINCREMENT,
+                            timestamp_utc TEXT NOT NULL,
+                            tenant_id TEXT NOT NULL,
+                            endpoint TEXT NOT NULL,
+                            reference_id TEXT NOT NULL,
+                            decision TEXT NOT NULL,
+                            http_status INTEGER NOT NULL,
+                            redacted_types_json TEXT NOT NULL,
+                            summary TEXT NOT NULL,
+                            prev_hash TEXT NOT NULL,
+                            entry_hash TEXT NOT NULL
+                        )
+                        """
+                    )
                 conn.execute(
                     "CREATE INDEX IF NOT EXISTS idx_audit_tenant_id ON audit_events (tenant_id, id DESC)"
                 )
