@@ -71,7 +71,7 @@ jobs:
           LTA_BASE_URL: https://lucid-truth-audit.onrender.com
           LTA_API_KEY: ${{ secrets.LTA_API_KEY }}
           LTA_SHADOW_KEY: ${{ secrets.LTA_SHADOW_KEY }}
-        run: python -m pytest -o addopts="" -v tests/test_lta_gaps.py
+        run: python -m pytest -o addopts="" -v --tb=short -rA tests/test_lta_gaps.py
 
       - name: Upload Validation & Coverage Artifacts
         if: always()
