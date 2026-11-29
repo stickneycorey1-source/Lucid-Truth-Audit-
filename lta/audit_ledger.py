@@ -199,6 +199,42 @@ class AuditLedger:
                 )
                 """
             )
+            required_cols = {
+                "seq_id", "audit_id", "timestamp", "tenant_id", "endpoint",
+                "event_type", "action", "provider", "latency_ms",
+                "policy_version", "payload_json", "prev_hash", "entry_hash",
+                "provenance_hash", "provenance_json", "provenance_json_sha256",
+            }
+            cols = {
+                row[1]
+                for row in self._connection.execute("PRAGMA table_info(audit_events)").fetchall()
+            }
+            if not required_cols.issubset(cols):
+                import time as _t
+                legacy_name = f"audit_events_legacy_{int(_t.time() * 1000)}"
+                self._connection.execute(f"ALTER TABLE audit_events RENAME TO {legacy_name}")
+                self._connection.execute(
+                    """
+                    CREATE TABLE audit_events (
+                        seq_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        audit_id TEXT NOT NULL UNIQUE,
+                        timestamp TEXT NOT NULL,
+                        tenant_id TEXT NOT NULL,
+                        endpoint TEXT NOT NULL,
+                        event_type TEXT NOT NULL,
+                        action TEXT NOT NULL,
+                        provider TEXT NOT NULL,
+                        latency_ms REAL NOT NULL,
+                        policy_version TEXT NOT NULL,
+                        payload_json TEXT NOT NULL,
+                        prev_hash TEXT NOT NULL,
+                        entry_hash TEXT NOT NULL,
+                        provenance_hash TEXT NOT NULL,
+                        provenance_json TEXT NOT NULL DEFAULT '{}',
+                        provenance_json_sha256 TEXT NOT NULL DEFAULT ''
+                    )
+                    """
+                )
         self._schema_initialized = True
 
     def _check_open(self) -> sqlite3.Connection:

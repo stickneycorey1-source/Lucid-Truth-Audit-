@@ -70,6 +70,7 @@ class TenantConfig:
         if not isinstance(self.tenant_id, str) or not self.tenant_id.strip():
             raise ValueError("tenant_id must be a non-empty string")
         self.tenant_id = self.tenant_id.strip()
+        self.role = str(self.role or "client").strip().lower()
 
         if (not self.key_hash) and isinstance(self.api_key, str) and self.api_key.strip():
             self.key_hash = hash_api_key(self.api_key)
@@ -125,11 +126,14 @@ class Settings:
         environment = os.environ.get("LTA_ENV", "production")
         default_provider = os.environ.get("LTA_DEFAULT_PROVIDER", "mock")
         timeout_raw = os.environ.get("LTA_UPSTREAM_TIMEOUT_S", "10.0")
-        upstream_timeout_s = _validate_finite_positive_float(timeout_raw, "upstream_timeout_s")
+        try:
+            upstream_timeout_s = _validate_finite_positive_float(timeout_raw, "upstream_timeout_s")
+        except ValueError as exc:
+            raise ValueError(f"Invalid LTA_UPSTREAM_TIMEOUT_S: {exc}") from exc
 
         tenants: Dict[str, TenantConfig] = {}
         tenants_json = os.environ.get("LTA_TENANTS_JSON", "").strip()
-        single_key = os.environ.get("LTA_API_KEY", "").strip()
+        single_key = (os.environ.get("LTA_API_KEY") or os.environ.get("LTA_DEFAULT_API_KEY") or "").strip()
 
         if tenants_json:
             try:
@@ -169,10 +173,13 @@ class Settings:
                 try:
                     rpm_val: Any = int(rpm_raw.strip())
                 except ValueError as exc:
-                    raise ValueError("rate_limit_rpm must be a positive integer >= 1") from exc
+                    raise ValueError(f"Invalid LTA_RATE_LIMIT_RPM: {exc}") from exc
             else:
                 rpm_val = rpm_raw
-            rpm = _validate_positive_int(rpm_val, "rate_limit_rpm")
+            try:
+                rpm = _validate_positive_int(rpm_val, "rate_limit_rpm")
+            except ValueError as exc:
+                raise ValueError(f"Invalid LTA_RATE_LIMIT_RPM: {exc}") from exc
             kh = hash_api_key(single_key)
             tenant = TenantConfig(
                 tenant_id=os.environ.get("LTA_DEFAULT_TENANT", "default-tenant"),
