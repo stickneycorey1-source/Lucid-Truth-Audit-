@@ -4,6 +4,8 @@ import sqlite3
 import time
 
 import pytest
+import os
+import httpx
 from fastapi.testclient import TestClient
 
 TEST_API_KEY = __import__("os").environ.get("LTA_API_KEY") or "lta-gaps-valid-key"
@@ -13,21 +15,23 @@ TEST_AUTH_FAIL_LIMIT_RPM = "1000"
 
 @pytest.fixture
 def lta_client(monkeypatch, tmp_path):
-    """Configure valid auth keys, high auth-fail limit, and file-backed SQLite ledger."""
+    """Configure live HTTP client when LTA_BASE_URL is set, else local TestClient + SQLite ledger."""
+    base_url = os.environ.get("LTA_BASE_URL", "").strip().rstrip("/")
+    live_key = os.environ.get("LTA_API_KEY", "").strip()
+    if base_url:
+        active_key = live_key or TEST_API_KEY
+        headers = {"X-API-Key": active_key, "Authorization": f"Bearer {active_key}"}
+        with httpx.Client(base_url=base_url, timeout=45.0) as client:
+            yield client, headers, None, None
+        return
     db_file = tmp_path / "gaps_audit_ledger.db"
     monkeypatch.setenv("LTA_DEFAULT_API_KEY", TEST_API_KEY)
     monkeypatch.setenv("LTA_SHADOW_KEY", TEST_SHADOW_KEY)
     monkeypatch.setenv("LTA_AUTH_FAIL_LIMIT_RPM", TEST_AUTH_FAIL_LIMIT_RPM)
     monkeypatch.setenv("LTA_AUDIT_DB_URL", f"sqlite:///{db_file}")
-
     import lta_app
-
     importlib.reload(lta_app)
-
-    headers = {
-        "X-API-Key": TEST_API_KEY,
-        "Authorization": f"Bearer {TEST_API_KEY}",
-    }
+    headers = {"X-API-Key": TEST_API_KEY, "Authorization": f"Bearer {TEST_API_KEY}"}
     try:
         with TestClient(lta_app.app, raise_server_exceptions=False) as client:
             yield client, headers, lta_app, db_file
@@ -151,6 +155,8 @@ def test_audit_verify_reports_something_meaningful(lta_client):
 
 
 def test_tampering_breaks_verification_local(lta_client):
+    if os.environ.get("LTA_BASE_URL", "").strip():
+        pytest.skip("Local SQLite tampering check is only applicable to local TestClient")
     client, headers, lta_app, db_file = lta_client
     seed_resp = _post_guard(client, headers, "Initial benign audit event for chain integrity")
     assert seed_resp.status_code in (200, 201, 400, 422), (
