@@ -238,11 +238,18 @@ def _unpack_verify_result(raw_result: Any) -> Tuple[bool, Optional[int], Optiona
     if isinstance(raw_result, tuple) and len(raw_result) >= 3:
         valid = bool(raw_result[0])
         total = int(raw_result[1]) if raw_result[1] is not None else None
-        broken = int(raw_result[2]) if raw_result[2] is not None else None
+        reason = raw_result[2]
+        broken: Optional[int] = None
+        if isinstance(reason, int):
+            broken = reason
+        elif isinstance(reason, str) and reason.strip():
+            match = re.search(r"seq_id=(\d+)", reason) or re.search(r"\b(\d+)\b", reason)
+            if match:
+                broken = int(match.group(1))
         return valid, total, broken
     if isinstance(raw_result, dict):
-        valid = bool(raw_result.get("valid", raw_result.get("chain_valid", False)))
-        total_raw = raw_result.get("total_entries", raw_result.get("count"))
+        valid = bool(raw_result.get("chain_valid", raw_result.get("valid", False)))
+        total_raw = raw_result.get("total_entries", raw_result.get("checked_count"))
         broken_raw = raw_result.get("first_broken_seq_id", raw_result.get("broken_seq_id"))
         total = int(total_raw) if total_raw is not None else None
         broken = int(broken_raw) if broken_raw is not None else None
