@@ -9,3 +9,6 @@ assets/
 report.xml
 report.html
 .pytest_cache/
+__pycache__/
+*.py[cod]
+*.db*
