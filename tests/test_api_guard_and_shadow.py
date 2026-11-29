@@ -91,3 +91,7 @@ def test_shadow_ingest_accepts_payload_and_metadata(client: TestClient) -> None:
 def test_shadow_ingest_missing_tenant_keys_returns_503(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("LTA_TENANT_KEYS", raising=False)
     assert client.post("/v1/shadow/ingest", json={"prompt": "Shadow probe without keys"}, headers=_shadow_headers()).status_code == 503
+
+@pytest.mark.parametrize("shadow_bad_headers", [{}, {"Authorization": "Bearer wrong_tenant_key"}, {"X-API-Key": "wrong_tenant_key"}])
+def test_shadow_ingest_invalid_or_missing_tenant_keys_rejected(client: TestClient, shadow_bad_headers: dict[str, str]) -> None:
+    assert client.post("/v1/shadow/ingest", json={"prompt": "Shadow auth check"}, headers=shadow_bad_headers).status_code in {401, 403}
