@@ -1,174 +1,176 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-import hashlib as _hashlib
-import hmac as _hmac
+import hashlib
 import json
+import math
 import os
-from typing import Any
+import re
+from typing import Any, Dict, Optional
+
+_HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
+
+
+def hash_api_key(api_key: str) -> str:
+    return hashlib.sha256(api_key.strip().encode("utf-8")).hexdigest()
+
+
+def _validate_positive_int(value: Any, field_name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError(f"{field_name} must be a positive integer >= 1")
+    return value
+
+
+def _validate_finite_positive_float(value: Any, field_name: str) -> float:
+    if isinstance(value, bool):
+        raise ValueError(f"{field_name} must be a finite number > 0")
+    try:
+        num = float(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{field_name} must be a finite number > 0") from exc
+    if not math.isfinite(num) or num <= 0.0:
+        raise ValueError(f"{field_name} must be a finite number > 0")
+    return num
 
 
 @dataclass
 class TenantConfig:
     tenant_id: str = "default-tenant"
-    api_key: str = "test-guard-key"
-    role: str = "admin"
-    policy_pack: str = "default"
-    provider: str = "stub"
+    key_hash: str = field(default="", repr=False)
+    api_key: Optional[str] = field(default=None, repr=False)
+    role: str = "client"
+    policy_pack: str = "general_enterprise"
+    provider: str = "mock"
+    upstream_model: str = "gpt-4o-mini"
     rate_limit_rpm: int = 60
-    rate_limit_per_minute: int = 60
-    metadata: dict[str, str] = field(default_factory=dict)
+    rate_limit_per_minute: Optional[int] = None
+    metadata: Dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        if self.rate_limit_rpm != 60 and self.rate_limit_per_minute == 60:
-            self.rate_limit_per_minute = self.rate_limit_rpm
-        elif self.rate_limit_per_minute != 60 and self.rate_limit_rpm == 60:
+        if not isinstance(self.tenant_id, str) or not self.tenant_id.strip():
+            raise ValueError("tenant_id must be a non-empty string")
+        self.tenant_id = self.tenant_id.strip()
+
+        if (not self.key_hash) and isinstance(self.api_key, str) and self.api_key.strip():
+            self.key_hash = hash_api_key(self.api_key)
+
+        if not isinstance(self.key_hash, str):
+            raise ValueError("key_hash must be a 64-character lowercase hex SHA-256 digest")
+        normalized_hash = self.key_hash.strip().lower()
+        if not _HEX64_RE.match(normalized_hash):
+            raise ValueError("key_hash must be a 64-character hex SHA-256 digest")
+        self.key_hash = normalized_hash
+
+        if self.rate_limit_per_minute is not None and self.rate_limit_rpm == 60:
             self.rate_limit_rpm = self.rate_limit_per_minute
-
-
-def _parse_tenants_json(raw_json: str, *, default_policy: str, default_provider: str) -> dict[str, TenantConfig]:
-    tenants: dict[str, TenantConfig] = {}
-    raw = (raw_json or "").strip()
-    if not raw:
-        return tenants
-
-    try:
-        parsed = json.loads(raw)
-    except Exception:
-        return tenants
-
-    def _entry_to_config(entry: Any, fallback_id: str = "default-tenant", fallback_key: str = "") -> TenantConfig | None:
-        if isinstance(entry, str):
-            key = entry.strip()
-            if not key:
-                return None
-            return TenantConfig(
-                tenant_id=fallback_id,
-                api_key=key,
-                role="admin",
-                policy_pack=default_policy,
-                provider=default_provider,
-                rate_limit_rpm=60,
-            )
-        if not isinstance(entry, dict):
-            return None
-
-        key = str(entry.get("api_key") or entry.get("key") or fallback_key or "").strip()
-        if not key:
-            return None
-        tid = str(entry.get("tenant_id") or entry.get("id") or fallback_id or "default-tenant").strip()
-        role = str(entry.get("role") or "admin").strip()
-        pack = str(entry.get("policy_pack") or entry.get("policy") or default_policy).strip()
-        prov = str(entry.get("provider") or default_provider).strip()
-        rpm_raw = entry.get("rate_limit_rpm", entry.get("rate_limit_per_minute", 60))
-        try:
-            rpm = int(rpm_raw)
-        except (TypeError, ValueError):
-            rpm = 60
-        meta = entry.get("metadata") if isinstance(entry.get("metadata"), dict) else {}
-        return TenantConfig(
-            tenant_id=tid,
-            api_key=key,
-            role=role,
-            policy_pack=pack,
-            provider=prov,
-            rate_limit_rpm=rpm,
-            rate_limit_per_minute=rpm,
-            metadata={str(k): str(v) for k, v in meta.items()},
-        )
-
-    if isinstance(parsed, list):
-        for idx, item in enumerate(parsed):
-            cfg = _entry_to_config(item, fallback_id=f"tenant-{idx}")
-            if cfg is not None:
-                tenants[cfg.api_key] = cfg
-    elif isinstance(parsed, dict):
-        for k, v in parsed.items():
-            key_str = str(k).strip()
-            cfg = _entry_to_config(v, fallback_id=key_str, fallback_key=key_str)
-            if cfg is not None:
-                tenants[cfg.api_key] = cfg
-
-    return tenants
+        self.rate_limit_rpm = _validate_positive_int(self.rate_limit_rpm, "rate_limit_rpm")
+        self.rate_limit_per_minute = self.rate_limit_rpm
 
 
 @dataclass
 class Settings:
     policy_dir: str = "./policy_packs"
-    audit_db_url: str = "sqlite:///:memory:"
-    redis_url: str = ""
+    audit_db_url: str = "sqlite:///./lucid_audit_ledger.db"
+    redis_url: Optional[str] = ""
     upstream_timeout_s: float = 10.0
-    environment: str = "test"
-    default_provider: str = "stub"
-    default_api_key: str = "test-guard-key"
-    tenants: dict[str, TenantConfig] = field(default_factory=dict)
+    environment: str = "production"
+    default_provider: str = "mock"
+    tenants: Dict[str, TenantConfig] = field(default_factory=dict)
 
-    def authenticate(self, token: str) -> TenantConfig | None:
-        if not token:
+    def __post_init__(self) -> None:
+        self.upstream_timeout_s = _validate_finite_positive_float(
+            self.upstream_timeout_s, "upstream_timeout_s"
+        )
+        normalized_tenants: Dict[str, TenantConfig] = {}
+        for k, tenant in (self.tenants or {}).items():
+            norm_k = k.strip().lower() if isinstance(k, str) else k
+            normalized_tenants[norm_k] = tenant
+        self.tenants = normalized_tenants
+
+    def authenticate(self, raw_api_key: Optional[str]) -> Optional[TenantConfig]:
+        if not isinstance(raw_api_key, str) or not raw_api_key.strip() or not self.tenants:
             return None
-        clean_token = token.strip()
-        if clean_token in self.tenants:
-            return self.tenants[clean_token]
-        for tenant in self.tenants.values():
-            if tenant.api_key == clean_token:
-                return tenant
-        return None
+        digest = hash_api_key(raw_api_key)
+        tenant = self.tenants.get(digest)
+        if tenant is not None:
+            return tenant
+        # Backwards compatibility if a test manually keyed cfg.tenants by raw key
+        return self.tenants.get(raw_api_key.strip())
 
     @classmethod
-    def from_env(cls) -> Settings:
-        default_key = os.getenv("LTA_DEFAULT_API_KEY", "test-guard-key").strip()
-        default_policy = os.getenv("LTA_DEFAULT_POLICY", "default").strip()
-        default_provider = os.getenv("LTA_DEFAULT_PROVIDER", "stub").strip()
+    def from_env(cls) -> "Settings":
+        policy_dir = os.environ.get("LTA_POLICY_DIR", "./policy_packs")
+        audit_db_url = os.environ.get("LTA_AUDIT_DB_URL", "sqlite:///./lucid_audit_ledger.db")
+        redis_url = os.environ.get("LTA_REDIS_URL", "")
+        environment = os.environ.get("LTA_ENV", "production")
+        default_provider = os.environ.get("LTA_DEFAULT_PROVIDER", "mock")
+        timeout_raw = os.environ.get("LTA_UPSTREAM_TIMEOUT_S", "10.0")
+        upstream_timeout_s = _validate_finite_positive_float(timeout_raw, "upstream_timeout_s")
 
-        tenants = _parse_tenants_json(
-            os.getenv("LTA_TENANTS_JSON", ""),
-            default_policy=default_policy,
-            default_provider=default_provider,
-        )
+        tenants: Dict[str, TenantConfig] = {}
+        tenants_json = os.environ.get("LTA_TENANTS_JSON", "").strip()
+        single_key = os.environ.get("LTA_API_KEY", "").strip()
 
-        if not tenants and default_key:
-            default_tenant = TenantConfig(
-                tenant_id="default-tenant",
-                api_key=default_key,
-                role="admin",
-                policy_pack=default_policy,
+        if tenants_json:
+            try:
+                parsed = json.loads(tenants_json)
+            except json.JSONDecodeError as exc:
+                raise ValueError("LTA_TENANTS_JSON must be a valid JSON array") from exc
+            if not isinstance(parsed, list):
+                raise ValueError("LTA_TENANTS_JSON must be a JSON array of tenant objects")
+
+            for item in parsed:
+                if not isinstance(item, dict):
+                    raise ValueError("Each entry in LTA_TENANTS_JSON must be a JSON object")
+                raw_kh = item.get("key_hash")
+                raw_ak = item.get("api_key")
+                has_kh = isinstance(raw_kh, str) and bool(raw_kh.strip())
+                has_ak = isinstance(raw_ak, str) and bool(raw_ak.strip())
+                if not (has_kh or has_ak):
+                    raise ValueError(
+                        "Each tenant in LTA_TENANTS_JSON must provide a non-empty 'key_hash' or 'api_key'"
+                    )
+                kh = raw_kh.strip().lower() if has_kh else hash_api_key(raw_ak)
+                rpm = _validate_positive_int(item.get("rate_limit_rpm", 60), "rate_limit_rpm")
+                tenant = TenantConfig(
+                    tenant_id=item.get("tenant_id", ""),
+                    key_hash=kh,
+                    role=item.get("role", "client"),
+                    policy_pack=item.get("policy_pack", "general_enterprise"),
+                    provider=item.get("provider", default_provider),
+                    upstream_model=item.get("upstream_model", "gpt-4o-mini"),
+                    rate_limit_rpm=rpm,
+                    metadata=dict(item.get("metadata") or {}),
+                )
+                tenants[tenant.key_hash] = tenant
+        elif single_key:
+            rpm_raw = os.environ.get("LTA_RATE_LIMIT_RPM", "60")
+            if isinstance(rpm_raw, str):
+                try:
+                    rpm_val: Any = int(rpm_raw.strip())
+                except ValueError as exc:
+                    raise ValueError("rate_limit_rpm must be a positive integer >= 1") from exc
+            else:
+                rpm_val = rpm_raw
+            rpm = _validate_positive_int(rpm_val, "rate_limit_rpm")
+            kh = hash_api_key(single_key)
+            tenant = TenantConfig(
+                tenant_id=os.environ.get("LTA_DEFAULT_TENANT", "default-tenant"),
+                key_hash=kh,
+                role=os.environ.get("LTA_DEFAULT_ROLE", "admin"),
+                policy_pack=os.environ.get("LTA_DEFAULT_POLICY", "general_enterprise"),
                 provider=default_provider,
-                rate_limit_rpm=60,
+                upstream_model=os.environ.get("LTA_UPSTREAM_MODEL", "gpt-4o-mini"),
+                rate_limit_rpm=rpm,
             )
-            tenants[default_key] = default_tenant
+            tenants[kh] = tenant
 
         return cls(
-            policy_dir=os.getenv("LTA_POLICY_DIR", "./policy_packs"),
-            audit_db_url=os.getenv("LTA_AUDIT_DB_URL", "sqlite:///:memory:"),
-            redis_url=os.getenv("LTA_REDIS_URL", ""),
-            environment=os.getenv("LTA_ENV", "test"),
+            policy_dir=policy_dir,
+            audit_db_url=audit_db_url,
+            redis_url=redis_url,
+            upstream_timeout_s=upstream_timeout_s,
+            environment=environment,
             default_provider=default_provider,
-            default_api_key=default_key,
             tenants=tenants,
         )
-
-
-def hash_api_key(api_key: str, *, salt: str = "", iterations: int = 100_000) -> str:
-    """Return a deterministic hex digest for an API key without storing raw keys."""
-    if not isinstance(api_key, str) or not api_key:
-        raise ValueError("api_key must be a non-empty string")
-    if salt:
-        dk = _hashlib.pbkdf2_hmac(
-            "sha256",
-            api_key.encode("utf-8"),
-            salt.encode("utf-8"),
-            max(1, iterations),
-        )
-        return dk.hex()
-    return _hashlib.sha256(api_key.encode("utf-8")).hexdigest()
-
-
-def verify_api_key_hash(
-    api_key: str,
-    expected_hex: str,
-    *,
-    salt: str = "",
-    iterations: int = 100_000,
-) -> bool:
-    actual = hash_api_key(api_key, salt=salt, iterations=iterations)
-    return _hmac.compare_digest(actual, expected_hex)
