@@ -9,7 +9,7 @@ from contextlib import closing
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
-DEFAULT_DB_PATH = os.getenv("LUCID_LEDGER_DB_PATH", "lucid_audit_ledger.db")
+DEFAULT_DB_PATH = os.getenv("LUCID_LEDGER_DB_PATH", "app_audit_ledger.db")
 
 _LEDGER_COLUMNS_SQL = """
     id INTEGER PRIMARY KEY AUTOINCREMENT,

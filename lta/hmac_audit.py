@@ -1,0 +1,169 @@
+"""Tamper-evident, append-only HMAC audit log (SQLite, WAL) with signed tenant checkpoints."""
+import hashlib
+import hmac
+import json
+import os
+import re
+import sqlite3
+import threading
+import time
+from contextlib import closing
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional
+
+GENESIS = "GENESIS"
+MIN_KEY_BYTES = 32
+_EVENT_RE = re.compile(r"^[a-z0-9_.:-]{1,64}$")
+_CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS audit_events (
+    id        INTEGER PRIMARY KEY,
+    ts        TEXT NOT NULL,
+    tenant_id TEXT NOT NULL,
+    event     TEXT NOT NULL,
+    ref       TEXT NOT NULL,
+    detail    TEXT NOT NULL,
+    prev_mac  TEXT NOT NULL,
+    mac       TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_audit_tenant ON audit_events (tenant_id, id);
+"""
+
+
+def _clean(text: str, limit: int) -> str:
+    return _CONTROL_RE.sub(" ", str(text))[:limit]
+
+
+class HmacAuditLog:
+    def __init__(self, db_path: str, key: bytes):
+        if len(key) < MIN_KEY_BYTES:
+            raise ValueError(f"audit key must be at least {MIN_KEY_BYTES} bytes")
+        if db_path == ":memory:":
+            raise ValueError("audit log needs a file path (connections are per call)")
+        self.db_path = db_path
+        self._key = key
+        self._lock = threading.Lock()
+        self._cache: Optional[tuple] = None
+        parent = os.path.dirname(os.path.abspath(db_path))
+        os.makedirs(parent, exist_ok=True)
+        with closing(self._connect()) as conn:
+            conn.executescript(_SCHEMA)
+        try:
+            os.chmod(db_path, 0o600)
+        except OSError:
+            pass
+
+    def _connect(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(self.db_path, timeout=5.0, isolation_level=None, check_same_thread=False)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA busy_timeout=5000")
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA synchronous=FULL")
+        return conn
+
+    def _mac(self, row_id: int, prev: str, ts: str, tenant: str, event: str, ref: str, detail: str) -> str:
+        body = json.dumps([row_id, prev, ts, tenant, event, ref, detail], separators=(",", ":"), ensure_ascii=True)
+        return hmac.new(self._key, b"event\x00" + body.encode(), hashlib.sha256).hexdigest()
+
+    def _sign_checkpoint(self, row_id: int, tenant: str, mac: str, issued_at: str) -> str:
+        body = json.dumps([row_id, tenant, mac, issued_at], separators=(",", ":"), ensure_ascii=True)
+        return hmac.new(self._key, b"checkpoint\x00" + body.encode(), hashlib.sha256).hexdigest()
+
+    def record(self, tenant_id: str, event: str, ref: str = "", detail: str = "") -> Dict[str, Any]:
+        if not _EVENT_RE.match(event):
+            raise ValueError("event must match [a-z0-9_.:-]{1,64}")
+        tenant_id, ref, detail = _clean(tenant_id, 64), _clean(ref, 64), _clean(detail, 300)
+        ts = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+        with self._lock, closing(self._connect()) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                last = conn.execute("SELECT id, mac FROM audit_events ORDER BY id DESC LIMIT 1").fetchone()
+                new_id = last["id"] + 1 if last else 1
+                prev = last["mac"] if last else GENESIS
+                mac = self._mac(new_id, prev, ts, tenant_id, event, ref, detail)
+                conn.execute(
+                    "INSERT INTO audit_events (id, ts, tenant_id, event, ref, detail, prev_mac, mac) VALUES (?,?,?,?,?,?,?,?)",
+                    (new_id, ts, tenant_id, event, ref, detail, prev, mac),
+                )
+                conn.execute("COMMIT")
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK")
+                raise
+        self._cache = None
+        return {"id": new_id, "ts": ts, "tenant_id": tenant_id, "event": event, "ref": ref, "detail": detail, "mac": mac}
+
+    def list_events(self, tenant_id: str, limit: int = 100) -> List[Dict[str, Any]]:
+        limit = max(1, min(int(limit), 500))
+        with closing(self._connect()) as conn:
+            rows = conn.execute(
+                "SELECT id, ts, event, ref, detail, mac FROM audit_events WHERE tenant_id=? ORDER BY id DESC LIMIT ?",
+                (tenant_id, limit),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def verify(self, upto_id: Optional[int] = None, batch: int = 1000) -> Dict[str, Any]:
+        checked, last_id, prev = 0, 0, GENESIS
+        with closing(self._connect()) as conn:
+            while True:
+                sql = "SELECT * FROM audit_events WHERE id>?"
+                args: list = [last_id]
+                if upto_id is not None:
+                    sql += " AND id<=?"
+                    args.append(upto_id)
+                rows = conn.execute(sql + " ORDER BY id LIMIT ?", (*args, batch)).fetchall()
+                if not rows:
+                    break
+                for r in rows:
+                    if r["id"] != last_id + 1 or r["prev_mac"] != prev:
+                        return {"ok": False, "checked": checked, "broken_at": r["id"], "reason": "sequence_or_link"}
+                    expected = self._mac(r["id"], r["prev_mac"], r["ts"], r["tenant_id"], r["event"], r["ref"], r["detail"])
+                    if not hmac.compare_digest(expected, r["mac"]):
+                        return {"ok": False, "checked": checked, "broken_at": r["id"], "reason": "mac_mismatch"}
+                    last_id, prev, checked = r["id"], r["mac"], checked + 1
+        return {"ok": True, "checked": checked, "broken_at": None, "reason": None}
+
+    def verify_cached(self, ttl_sec: float = 30.0) -> Dict[str, Any]:
+        cached = self._cache
+        if cached and cached[0] > time.monotonic():
+            return cached[1]
+        result = self.verify()
+        self._cache = (time.monotonic() + ttl_sec, result)
+        return result
+
+    def checkpoint(self, tenant_id: str) -> Optional[Dict[str, Any]]:
+        with closing(self._connect()) as conn:
+            row = conn.execute(
+                "SELECT id, mac FROM audit_events WHERE tenant_id=? ORDER BY id DESC LIMIT 1", (tenant_id,)
+            ).fetchone()
+        if row is None:
+            return None
+        issued_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        return {
+            "id": row["id"], "tenant_id": tenant_id, "mac": row["mac"], "issued_at": issued_at,
+            "sig": self._sign_checkpoint(row["id"], tenant_id, row["mac"], issued_at),
+        }
+
+    def check_checkpoint(self, cp: Dict[str, Any], tenant_id: str) -> Dict[str, Any]:
+        def result(ok: bool, reason: Optional[str], **extra):
+            return {"ok": ok, "reason": reason, **extra}
+
+        try:
+            row_id, cp_tenant, mac, issued_at, sig = int(cp["id"]), str(cp["tenant_id"]), str(cp["mac"]), str(cp["issued_at"]), str(cp["sig"])
+        except (KeyError, TypeError, ValueError):
+            return result(False, "malformed_checkpoint")
+        if cp_tenant != tenant_id:
+            return result(False, "tenant_mismatch")
+        if not hmac.compare_digest(self._sign_checkpoint(row_id, cp_tenant, mac, issued_at), sig):
+            return result(False, "bad_signature")
+        with closing(self._connect()) as conn:
+            row = conn.execute("SELECT tenant_id, mac FROM audit_events WHERE id=?", (row_id,)).fetchone()
+        if row is None:
+            return result(False, "event_missing")
+        if row["tenant_id"] != tenant_id or not hmac.compare_digest(row["mac"], mac):
+            return result(False, "event_changed")
+        chain = self.verify(upto_id=row_id)
+        if not chain["ok"]:
+            return result(False, "chain_broken", broken_at=chain["broken_at"])
+        return result(True, None, verified_through=row_id)

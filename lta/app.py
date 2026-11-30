@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from lta.hmac_audit import HmacAuditLog
+
 import hashlib
 import hmac
 import json
@@ -117,12 +119,14 @@ def _extract_api_key(
     return None
 
 
-def _client_ip(request: Request) -> str:
+def _client_ip(request: Request, trusted_hops: int = 0) -> str:
     forwarded = request.headers.get("x-forwarded-for", "")
     if forwarded:
-        first_hop = forwarded.split(",", 1)[0].strip()
-        if first_hop:
-            return first_hop
+        parts = [p.strip() for p in forwarded.split(",") if p.strip()]
+        if trusted_hops > 0 and len(parts) >= trusted_hops:
+            return parts[-trusted_hops]
+        if parts:
+            return parts[0]
     if request.client and request.client.host:
         return request.client.host
     return "unknown"
@@ -597,6 +601,13 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     fastapi_app.state.ledger = audit_ledger
     fastapi_app.state.rate_limiter = rate_limiter
     fastapi_app.state.auth_fail_limiter = auth_fail_limiter
+    hmac_audit = None
+    if cfg.audit_hmac_key:
+        try:
+            hmac_audit = HmacAuditLog(cfg.hmac_audit_db_path, cfg.audit_hmac_key)
+        except Exception as exc:
+            logger.error("Failed to initialize HMAC audit log: %s", type(exc).__name__)
+    fastapi_app.state.hmac_audit = hmac_audit
 
     def _resolve_runtime_provenance(
         policy_name: str,
@@ -657,7 +668,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             )
 
         def _reject_auth(vector: str, message: str) -> None:
-            ip = _client_ip(request)
+            ip = _client_ip(request, cfg.trusted_proxy_hops)
             allowed_auth, rem_auth = auth_fail_limiter.check(f"auth_fail:{ip}", auth_fail_limit_rpm)
             if not allowed_auth:
                 raise HTTPException(
@@ -1293,6 +1304,40 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         rows = audit_ledger.export_jsonl(tenant_id=tenant_id)
         payload = _format_jsonl_rows(rows)
         return PlainTextResponse(content=payload, media_type="application/x-ndjson")
+
+
+    @fastapi_app.get("/version")
+    async def get_version() -> Dict[str, Any]:
+        return {"commit": (cfg.commit or "unknown")[:7], "environment": cfg.environment}
+
+    @fastapi_app.get("/v1/audit/events")
+    async def list_hmac_audit_events(
+        limit: int = Query(default=100, ge=1, le=500),
+        tenant: TenantConfig = Depends(_authenticate_tenant),
+    ) -> Dict[str, Any]:
+        if hmac_audit is None:
+            raise HTTPException(status_code=503, detail=_blocked_detail("audit.hmac_disabled", "HMAC audit log is not configured"))
+        return {"events": hmac_audit.list_events(tenant.tenant_id, limit=limit)}
+
+    @fastapi_app.post("/v1/audit/checkpoint")
+    async def create_hmac_audit_checkpoint(
+        tenant: TenantConfig = Depends(_authenticate_tenant),
+    ) -> Dict[str, Any]:
+        if hmac_audit is None:
+            raise HTTPException(status_code=503, detail=_blocked_detail("audit.hmac_disabled", "HMAC audit log is not configured"))
+        hmac_audit.record(tenant.tenant_id, "audit.checkpoint", detail="tenant_checkpoint_issued")
+        cp = hmac_audit.checkpoint(tenant.tenant_id)
+        return {"checkpoint": cp}
+
+    @fastapi_app.post("/v1/audit/checkpoint/verify")
+    async def verify_hmac_audit_checkpoint(
+        body: Dict[str, Any],
+        tenant: TenantConfig = Depends(_authenticate_tenant),
+    ) -> Dict[str, Any]:
+        if hmac_audit is None:
+            raise HTTPException(status_code=503, detail=_blocked_detail("audit.hmac_disabled", "HMAC audit log is not configured"))
+        cp = body.get("checkpoint") if isinstance(body.get("checkpoint"), dict) else body
+        return hmac_audit.check_checkpoint(cp, tenant.tenant_id)
 
     @fastapi_app.get("/metrics")
     async def get_metrics(

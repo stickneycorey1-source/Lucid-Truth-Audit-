@@ -312,6 +312,8 @@ async def call_upstream(
         )
 
     if prov == "gemini":
+        if (model or "").strip().lower() in {"", "gpt-4o-mini"}:
+            model = os.environ.get("LTA_GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
         api_key = (
             os.environ.get("GEMINI_API_KEY", "").strip()
             or os.environ.get("LTA_GEMINI_API_KEY", "").strip()

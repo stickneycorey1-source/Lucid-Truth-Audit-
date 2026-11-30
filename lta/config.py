@@ -84,6 +84,8 @@ class TenantConfig:
 
         if self.rate_limit_per_minute is not None and self.rate_limit_rpm == 60:
             self.rate_limit_rpm = self.rate_limit_per_minute
+        if self.provider.strip().lower() == "gemini" and (self.upstream_model or "").strip().lower() in {"", "gpt-4o-mini"}:
+            self.upstream_model = os.environ.get("LTA_GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
         self.rate_limit_rpm = _validate_positive_int(self.rate_limit_rpm, "rate_limit_rpm")
         self.rate_limit_per_minute = self.rate_limit_rpm
 
@@ -97,6 +99,11 @@ class Settings:
     environment: str = "production"
     default_provider: str = "mock"
     tenants: Dict[str, TenantConfig] = field(default_factory=dict)
+    trusted_proxy_hops: int = 0
+    hmac_audit_db_path: str = ""
+    audit_hmac_key: Optional[bytes] = None
+    audit_verify_ttl_sec: float = 30.0
+    commit: str = "unknown"
 
     def __post_init__(self) -> None:
         self.upstream_timeout_s = _validate_finite_positive_float(
@@ -192,6 +199,40 @@ class Settings:
             )
             tenants[kh] = tenant
 
+        api_keys_csv = os.environ.get("API_KEYS", "").strip()
+        if not tenants and api_keys_csv:
+            rpm = _validate_positive_int(int(os.environ.get("RATE_LIMIT_MAX", os.environ.get("LTA_RATE_LIMIT_RPM", "60"))), "rate_limit_rpm")
+            for entry in api_keys_csv.split(","):
+                entry = entry.strip()
+                if not entry or ":" not in entry:
+                    continue
+                t_id, _, secret = entry.partition(":")
+                t_id, secret = t_id.strip(), secret.strip()
+                if t_id and len(secret) >= 24:
+                    kh = hash_api_key(secret)
+                    tenants[kh] = TenantConfig(
+                        tenant_id=t_id,
+                        key_hash=kh,
+                        role="admin",
+                        policy_pack=os.environ.get("LTA_DEFAULT_POLICY", "general_enterprise"),
+                        provider=default_provider,
+                        upstream_model=os.environ.get("LTA_UPSTREAM_MODEL", "gpt-4o-mini"),
+                        rate_limit_rpm=rpm,
+                    )
+
+        raw_hmac = (os.environ.get("AUDIT_HMAC_KEY") or os.environ.get("LTA_AUDIT_HMAC_KEY") or "").strip()
+        hmac_bytes = raw_hmac.encode("utf-8") if len(raw_hmac) >= 32 else None
+        default_hmac_db = "/var/data/lta_hmac_audit.db" if os.path.isdir("/var/data") else "./lta_hmac_audit.db"
+        hmac_db_path = (os.environ.get("AUDIT_DB_PATH") or os.environ.get("LTA_HMAC_AUDIT_DB_PATH") or default_hmac_db).strip()
+        try:
+            proxy_hops = max(0, int(os.environ.get("TRUSTED_PROXY_HOPS", os.environ.get("LTA_TRUSTED_PROXY_HOPS", "0"))))
+        except ValueError:
+            proxy_hops = 0
+        try:
+            verify_ttl = max(1.0, float(os.environ.get("AUDIT_VERIFY_TTL_SEC", "30.0")))
+        except ValueError:
+            verify_ttl = 30.0
+
         return cls(
             policy_dir=policy_dir,
             audit_db_url=audit_db_url,
@@ -200,4 +241,9 @@ class Settings:
             environment=environment,
             default_provider=default_provider,
             tenants=tenants,
+            trusted_proxy_hops=proxy_hops,
+            hmac_audit_db_path=hmac_db_path,
+            audit_hmac_key=hmac_bytes,
+            audit_verify_ttl_sec=verify_ttl,
+            commit=os.environ.get("RENDER_GIT_COMMIT", "unknown"),
         )
