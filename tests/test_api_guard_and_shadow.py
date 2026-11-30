@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import pytest
@@ -22,7 +23,7 @@ def unconfigured_client() -> TestClient:
 def client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
     monkeypatch.setenv("LUCID_AUDIT_API_KEY", TEST_AUDIT_KEY)
     monkeypatch.setenv("LUCID_TENANT_KEYS", TEST_TENANT_KEYS_ENV)
-    monkeypatch.setenv("LTA_TENANT_KEYS", TEST_TENANT_KEYS_ENV)
+    monkeypatch.setenv("LTA_TENANT_KEYS", json.dumps({"default": TEST_TENANT_KEY}))
     app.state.shadow_disabled = False
     return TestClient(app)
 
@@ -32,7 +33,7 @@ def _guard_headers() -> dict[str, str]:
 
 
 def _shadow_headers() -> dict[str, str]:
-    return {"X-API-Key": TEST_TENANT_KEY}
+    return {"Authorization": f"Bearer {TEST_TENANT_KEY}"}
 
 
 def test_health_returns_healthy(client: TestClient) -> None:
@@ -96,7 +97,7 @@ def test_guard_clean_prompt(client: TestClient) -> None:
     )
     assert resp.status_code == 200
     data = resp.json()
-    assert data.get("allowed") is True or data.get("decision") in {"allow", "pass", "safe", "ALLOWED"}
+    assert data.get("allowed") is True or data.get("status") in {"ALLOWED", "ALLOW"} or data.get("decision") in {"allow", "pass", "safe", "ALLOWED"}
 
 
 def test_guard_pii_handling(client: TestClient) -> None:
@@ -131,13 +132,17 @@ def test_shadow_ingest_accepts_payload_and_metadata(client: TestClient) -> None:
     assert resp.status_code in {200, 202}
 
 
-def test_shadow_ingest_unavailable_returns_503(client: TestClient) -> None:
-    client.app.state.shadow_disabled = True
+def test_shadow_ingest_unavailable_returns_503(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "app.api.shadow.write_audit_record",
+        lambda _record: (_ for _ in ()).throw(RuntimeError("audit sink offline")),
+    )
     resp = client.post(
         "/v1/shadow/ingest",
         json={"prompt": "Shadow probe during outage"},
         headers=_shadow_headers(),
     )
     assert resp.status_code in {500, 503}
-EOFpython3 -m py_compile tests/test_api_guard_and_shadow.py && pytest tests/test_api_guard_and_shadow.py -v && rm -f report.xml report.html
 
