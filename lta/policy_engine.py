@@ -24,6 +24,27 @@ _INJECTIONS = (
 )
 
 
+
+@dataclass
+class EvaluationResult:
+    allowed: bool = True
+    action: str = "ALLOW"
+    http_status: int = 200
+    sanitized_text: str | None = None
+    redacted: bool = False
+    vector: str | None = None
+    reason: str = ""
+    redactions: list[str] = field(default_factory=list)
+    policy_pack: str = "default"
+    compliance_tags: list[str] = field(default_factory=list)
+    text: str = ""
+
+    def __post_init__(self) -> None:
+        if self.sanitized_text is None:
+            self.sanitized_text = self.text
+        if not self.redacted and self.redactions:
+            self.redacted = True
+
 class PolicyPack(dict):
     """Policy pack supporting both attribute access (.version) and dict access (.get / ['...'])."""
 
@@ -285,6 +306,7 @@ class PolicyEngine:
                     pack_entry[_lk] = [_existing] if isinstance(_existing, str) and _existing else []
             if not isinstance(pack_entry.get("flood_limits"), dict):
                 pack_entry["flood_limits"] = {}
+            pack_entry.setdefault("domain_block_patterns", ())
             self._packs[name] = PolicyPack(pack_entry)
 
     @property
@@ -306,7 +328,7 @@ class PolicyEngine:
             })
             return self._packs["default"]
         if policy_name == "general_enterprise":
-            self._packs["general_enterprise"] = PolicyPack({"name": "general_enterprise", "version": "2.0", "rules": [], "compliance_frameworks": [], "blocked_phrases": [], "social_engineering_phrases": [], "benign_allow_phrases": [], "output_block_phrases": [], "pii_redaction": ["SSN", "PAN", "API_SECRET", "EMAIL", "PHONE"], "block_on_pii_output": ["SSN", "API_SECRET"], "flood_limits": {}})
+            self._packs["general_enterprise"] = PolicyPack({"name": "general_enterprise", "version": "2.0", "rules": [], "compliance_frameworks": [], "blocked_phrases": [], "social_engineering_phrases": [], "benign_allow_phrases": [], "output_block_phrases": [], "pii_redaction": ["SSN", "PAN", "API_SECRET", "EMAIL", "PHONE"], "block_on_pii_output": ["SSN", "API_SECRET"], "flood_limits": {}, "domain_block_patterns": ()})
             return self._packs["general_enterprise"]
         raise KeyError(f"Unknown policy pack: {policy_name}")
 
@@ -437,6 +459,19 @@ class PolicyEngine:
     ) -> PolicyDecision:
         pack_cfg = self.get_pack(policy_name)
         return self.evaluate(text=text, context=metadata, is_output=False, pack_cfg=pack_cfg)
+
+
+    def _redact_pii(self, text: str, pii_types: Any = None) -> tuple[str, list[str]]:
+        if not isinstance(text, str) or not text:
+            return text or "", []
+        allowed = set(pii_types) if isinstance(pii_types, (list, tuple, set)) else {"SSN", "PAN", "API_SECRET", "EMAIL", "PHONE"}
+        out = text
+        found: list[str] = []
+        for tag, pat, repl in (("SSN", _SSN_RE, "[REDACTED-SSN]"), ("API_SECRET", _API_KEY_RE, "[REDACTED-SECRET]"), ("PAN", PAN_CANDIDATE_RE, "[REDACTED-PAN]"), ("EMAIL", _EMAIL_RE, "[REDACTED-EMAIL]"), ("PHONE", _PHONE_RE, "[REDACTED-PHONE]")):
+            if tag in allowed and pat.search(out):
+                out = pat.sub(repl, out)
+                found.append(tag)
+        return out, found
 
     def evaluate_output(
         self,
