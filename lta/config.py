@@ -3,12 +3,16 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import hashlib
 import json
+import logging
 import math
 import os
 import re
 from typing import Any, Dict, Optional
 
+logger = logging.getLogger("lta.config")
+
 _HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
+_MIN_RECOMMENDED_KEY_LEN = 24
 
 
 def hash_api_key(api_key: str) -> str:
@@ -30,26 +34,6 @@ def _validate_finite_positive_float(value: Any, field_name: str) -> float:
         raise ValueError(f"{field_name} must be a finite number > 0") from exc
     if not math.isfinite(num) or num <= 0.0:
         raise ValueError(f"{field_name} must be a finite number > 0")
-    return num
-
-_SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
-
-
-def _require_pos_int(value: Any, name: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-        raise ValueError(f"{name} must be a positive integer >= 1")
-    return value
-
-
-def _require_finite_pos_float(value: Any, name: str) -> float:
-    if isinstance(value, bool):
-        raise ValueError(f"{name} must be a finite number > 0")
-    try:
-        num = float(value)
-    except (TypeError, ValueError) as exc:
-        raise ValueError(f"{name} must be a finite number > 0") from exc
-    if not math.isfinite(num) or num <= 0.0:
-        raise ValueError(f"{name} must be a finite number > 0")
     return num
 
 
@@ -109,21 +93,24 @@ class Settings:
         self.upstream_timeout_s = _validate_finite_positive_float(
             self.upstream_timeout_s, "upstream_timeout_s"
         )
+        # Tenants are always indexed by SHA-256 key hash. A dict key that is not a
+        # 64-char hex digest is treated as a raw API key and hashed here, so callers
+        # (and tests) may still pass raw keys, but authenticate() only ever looks up
+        # by digest. Presenting a stored hash as an API key therefore does NOT work.
         normalized_tenants: Dict[str, TenantConfig] = {}
         for k, tenant in (self.tenants or {}).items():
-            norm_k = k.strip().lower() if isinstance(k, str) else k
+            if isinstance(k, str):
+                k_norm = k.strip().lower()
+                norm_k = k_norm if _HEX64_RE.match(k_norm) else hash_api_key(k)
+            else:
+                norm_k = k
             normalized_tenants[norm_k] = tenant
         self.tenants = normalized_tenants
 
     def authenticate(self, raw_api_key: Optional[str]) -> Optional[TenantConfig]:
         if not isinstance(raw_api_key, str) or not raw_api_key.strip() or not self.tenants:
             return None
-        digest = hash_api_key(raw_api_key)
-        tenant = self.tenants.get(digest)
-        if tenant is not None:
-            return tenant
-        # Backwards compatibility if a test manually keyed cfg.tenants by raw key
-        return self.tenants.get(raw_api_key.strip())
+        return self.tenants.get(hash_api_key(raw_api_key))
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -139,10 +126,17 @@ class Settings:
             raise ValueError(f"Invalid LTA_UPSTREAM_TIMEOUT_S: {exc}") from exc
 
         tenants: Dict[str, TenantConfig] = {}
+        tenant_source = "none"
         tenants_json = os.environ.get("LTA_TENANTS_JSON", "").strip()
         single_key = (os.environ.get("LTA_API_KEY") or os.environ.get("LTA_DEFAULT_API_KEY") or "").strip()
 
         if tenants_json:
+            tenant_source = "LTA_TENANTS_JSON"
+            if single_key:
+                logger.warning(
+                    "LTA_API_KEY / LTA_DEFAULT_API_KEY is set but IGNORED because "
+                    "LTA_TENANTS_JSON is set. Remove one of them."
+                )
             try:
                 parsed = json.loads(tenants_json)
             except json.JSONDecodeError as exc:
@@ -173,8 +167,24 @@ class Settings:
                     rate_limit_rpm=rpm,
                     metadata=dict(item.get("metadata") or {}),
                 )
+                if tenant.key_hash in tenants:
+                    logger.warning(
+                        "Tenants '%s' and '%s' share the same key; the later one overwrites the earlier.",
+                        tenants[tenant.key_hash].tenant_id,
+                        tenant.tenant_id,
+                    )
                 tenants[tenant.key_hash] = tenant
         elif single_key:
+            tenant_source = "LTA_API_KEY" if os.environ.get("LTA_API_KEY") else "LTA_DEFAULT_API_KEY"
+            if os.environ.get("LTA_API_KEY") and os.environ.get("LTA_DEFAULT_API_KEY"):
+                logger.warning("Both LTA_API_KEY and LTA_DEFAULT_API_KEY are set; LTA_DEFAULT_API_KEY is ignored.")
+            if len(single_key) < _MIN_RECOMMENDED_KEY_LEN:
+                logger.warning(
+                    "%s is shorter than %d characters. Use a random key, e.g. "
+                    "python -c \"import secrets; print(secrets.token_urlsafe(32))\"",
+                    tenant_source,
+                    _MIN_RECOMMENDED_KEY_LEN,
+                )
             rpm_raw = os.environ.get("LTA_RATE_LIMIT_RPM", "60")
             if isinstance(rpm_raw, str):
                 try:
@@ -201,10 +211,14 @@ class Settings:
 
         api_keys_csv = os.environ.get("API_KEYS", "").strip()
         if not tenants and api_keys_csv:
+            tenant_source = "API_KEYS"
             rpm = _validate_positive_int(int(os.environ.get("RATE_LIMIT_MAX", os.environ.get("LTA_RATE_LIMIT_RPM", "60"))), "rate_limit_rpm")
-            for entry in api_keys_csv.split(","):
+            for position, entry in enumerate(api_keys_csv.split(","), start=1):
                 entry = entry.strip()
-                if not entry or ":" not in entry:
+                if not entry:
+                    continue
+                if ":" not in entry:
+                    logger.warning("API_KEYS entry %d skipped: expected 'tenant_id:secret'.", position)
                     continue
                 t_id, _, secret = entry.partition(":")
                 t_id, secret = t_id.strip(), secret.strip()
@@ -219,15 +233,45 @@ class Settings:
                         upstream_model=os.environ.get("LTA_UPSTREAM_MODEL", "gpt-4o-mini"),
                         rate_limit_rpm=rpm,
                     )
+                else:
+                    logger.warning("API_KEYS entry %d skipped: empty tenant_id or secret under 24 characters.", position)
+
+        if not tenants:
+            logger.error(
+                "No tenants loaded. Set LTA_API_KEY, LTA_TENANTS_JSON or API_KEYS. "
+                "Every authenticated request will fail with 500 auth.unconfigured."
+            )
+        else:
+            for t in tenants.values():
+                # key_fp is the first 8 hex chars of SHA-256(key): compare it against
+                # `printf %s "$KEY" | sha256sum | cut -c1-8` to confirm which key is loaded.
+                logger.info(
+                    "Tenant loaded: id=%s role=%s source=%s key_fp=%s",
+                    t.tenant_id, t.role, tenant_source, t.key_hash[:8],
+                )
 
         raw_hmac = (os.environ.get("AUDIT_HMAC_KEY") or os.environ.get("LTA_AUDIT_HMAC_KEY") or "").strip()
         hmac_bytes = raw_hmac.encode("utf-8") if len(raw_hmac) >= 32 else None
+        if raw_hmac and hmac_bytes is None:
+            logger.warning("HMAC audit log DISABLED: AUDIT_HMAC_KEY / LTA_AUDIT_HMAC_KEY is shorter than 32 characters.")
         default_hmac_db = "/var/data/lta_hmac_audit.db" if os.path.isdir("/var/data") else "./lta_hmac_audit.db"
         hmac_db_path = (os.environ.get("AUDIT_DB_PATH") or os.environ.get("LTA_HMAC_AUDIT_DB_PATH") or default_hmac_db).strip()
+        if os.environ.get("AUDIT_DB_PATH"):
+            logger.warning(
+                "AUDIT_DB_PATH is set and is used as the HMAC audit DB path (%s). "
+                "This was the SQLite ledger path in older versions; remove it if it is stale.",
+                hmac_db_path,
+            )
         try:
             proxy_hops = max(0, int(os.environ.get("TRUSTED_PROXY_HOPS", os.environ.get("LTA_TRUSTED_PROXY_HOPS", "0"))))
         except ValueError:
+            logger.warning("TRUSTED_PROXY_HOPS is not an integer; using 0.")
             proxy_hops = 0
+        if proxy_hops == 0:
+            logger.warning(
+                "TRUSTED_PROXY_HOPS is 0: client IP is taken from the first X-Forwarded-For value, "
+                "which callers can spoof, weakening IP-based rate limits."
+            )
         try:
             verify_ttl = max(1.0, float(os.environ.get("AUDIT_VERIFY_TTL_SEC", "30.0")))
         except ValueError:
