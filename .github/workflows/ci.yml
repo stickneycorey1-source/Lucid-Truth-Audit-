@@ -1,77 +1,49 @@
 name: Lucid-Truth-Audit CI
-
 on:
   push:
-    branches: [main]
+    branches:
+    - main
   pull_request:
-    branches: [main]
-  workflow_dispatch:
-
+    branches:
+    - main
+  workflow_dispatch: null
 permissions:
   contents: read
-
 jobs:
   test-and-coverage:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+    - name: Checkout repository
+      uses: actions/checkout@v4
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+    - name: Install dependencies
+      run: 'python -m pip install --upgrade pip "setuptools>=84.1.0"
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
+        pip install -r requirements.txt pytest pytest-cov pytest-html pytest-json-report
+        requests pip-audit
 
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip "setuptools>=84.1.0"
-          pip install -r requirements.txt pytest pytest-cov pytest-html pytest-json-report requests pip-audit
+        '
+    - name: Run Dependency Audit (pip_audit)
+      run: python -m pip_audit
+    - name: Run Full Unit & Hardening Suite
+      run: 'mkdir -p reports
 
-      - name: Run Dependency Audit (pip_audit)
-        run: python -m pip_audit
-
-      - name: Run Offline Unit & Coverage Suite
-        run: |
-          mkdir -p reports
-          python -m pytest -o addopts="" -v \
-            --ignore=test_lta_gaps.py \
-            --ignore=test_audit_ledger_and_providers.py \
-            --ignore=test_providers_and_ledger_hardening.py \
-            --ignore=tests/test_audit_ledger_unit.py \
-            --ignore=tests/test_config_hardening.py \
-            --ignore=tests/test_enterprise_gateway.py \
-            --ignore=tests/test_lta_app_snippet_coverage.py \
-            --ignore=tests/test_metrics_hardening.py \
-            --ignore=tests/test_policy_engine_hardening.py \
-            --ignore=tests/test_providers_unit.py \
-            --ignore=tests/test_rate_limiter_hardening.py \
-            --ignore=tests/test_rate_limiter_unit.py \
-            --ignore=tests/tests/test_gateway_provenance_e2e.py \
-            --ignore=tests/tests/test_lta_app_95_to_100.py \
-            --ignore=tests/tests/test_lta_app_edge_branches.py \
-            --ignore=tests/tests/test_lta_app_remaining_lines.py \
-            --ignore=tests/tests/test_lta_config_coverage.py \
-            --ignore=tests/tests/test_provenance_unit.py \
-            --ignore=tests/tests/tests/test_lta_providers_and_app_coverage.py \
-            --cov=app \
-            --cov-report=term-missing \
-            --cov-report=html:reports/coverage \
-            --cov-fail-under=60 \
-            --html=reports/compliance_audit.html \
-            --self-contained-html \
-            --json-report \
-            --json-report-file=reports/audit_ledger.json
-
-      - name: Build Docker Image
-        run: docker build -t lucid-truth-audit:ci .
-
-      - name: Run Endpoint Gap Tests (Local TestClient)
-        run: env -u LTA_BASE_URL -u LTA_API_KEY python -m pytest -o addopts="" -v --tb=short -rA tests/test_lta_gaps.py
-
-      - name: Upload Validation & Coverage Artifacts
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: lucid-truth-audit-3.11-validation
-          path: reports/
-          retention-days: 14
+        python -m pytest -o addopts="" -v --tb=short --ignore=test_lta_gaps.py --ignore=test_audit_ledger_and_providers.py
+        --ignore=test_providers_and_ledger_hardening.py --cov=app --cov=lta --cov-report=term-missing
+        --cov-report=html:reports/coverage --cov-fail-under=60 --html=reports/compliance_audit.html
+        --self-contained-html --json-report --json-report-file=reports/audit_ledger.json'
+    - name: Build Docker Image
+      run: docker build -t lucid-truth-audit:ci .
+    - name: Run Endpoint Gap Tests (Local TestClient)
+      run: env -u LTA_BASE_URL -u LTA_API_KEY -u LTA_SHADOW_KEY python -m pytest -o
+        addopts="" -v --tb=short -rA tests/test_lta_gaps.py
+    - name: Upload Validation & Coverage Artifacts
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: lucid-truth-audit-3.11-validation
+        path: reports/
+        retention-days: 14
