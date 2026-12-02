@@ -1,5 +1,3 @@
-Add the following to your GitHub profile README:
-
 ```markdown
 <div align="center">
 
