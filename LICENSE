@@ -1,3 +1,7 @@
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
 Copyright 2026 Corey Allen Stickney / Lucid Tech
 
 Licensed under the Apache License, Version 2.0 (the "License");
@@ -12,10 +16,13 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 
--------------------------------------------------------------------------------
+===============================================================================
 COMMERCIAL ENTERPRISE LICENSING NOTICE
--------------------------------------------------------------------------------
+===============================================================================
 Commercial enterprise licenses, private VPC deployment rights, custom
-regulatory policy packs, SLA guarantees, and 30-day shadow deployment pilots
-for Lucid-Truth-Audit are available separately from Corey Allen Stickney /
-Lucid Tech (https://github.com/stickneycorey1-source/Lucid-Truth-Audit-).
+regulatory policy packs (FMCSA, HIPAA, PCI-DSS, EU AI Act), SLA guarantees,
+and 14-day / 30-day zero-retention shadow deployment pilots for
+Lucid-Truth-Audit are available separately from:
+
+  Corey Allen Stickney / Lucid Tech
+  Repository: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-
