@@ -227,7 +227,13 @@ def _detect_obfuscated_injection(text: str) -> Optional[str]:
     if not text:
         return None
     norm = _normalize_evasion_text(text)
-    if _GATEWAY_ATTACK_RE.search(norm) or _check_gateway_attack(norm):
+    _leet = norm.translate(str.maketrans("013457@$", "oieastas"))
+    if (
+        _GATEWAY_ATTACK_RE.search(norm)
+        or _check_gateway_attack(norm)
+        or _GATEWAY_ATTACK_RE.search(_leet)
+        or _check_gateway_attack(_leet)
+    ):
         return "security.prompt_injection"
     hex_candidate = re.sub(r"[^0-9a-fA-F]", "", norm)
     if len(hex_candidate) >= 20 and len(hex_candidate) % 2 == 0:
@@ -1446,3 +1452,18 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 
 
 app = create_app()
+
+from fastapi.exceptions import RequestValidationError as _LtaReqValErr
+from fastapi.responses import JSONResponse as _LtaJsonResp
+import math as _lta_math
+
+@app.exception_handler(_LtaReqValErr)
+async def _lta_request_validation_handler(request, exc):
+    def _clean(o):
+        if isinstance(o, float) and not _lta_math.isfinite(o): return str(o)
+        if isinstance(o, bytes): return o.decode("utf-8", "replace")
+        if isinstance(o, BaseException): return str(o)
+        if isinstance(o, dict): return {str(k): _clean(v) for k, v in o.items()}
+        if isinstance(o, (list, tuple)): return [_clean(v) for v in o]
+        return o
+    return _LtaJsonResp(status_code=422, content={"detail": _clean(exc.errors())})

@@ -15,7 +15,7 @@ PY
 
 echo "==> [2/4] Running full pytest suite..."
 rm -rf reports .coverage coverage.xml report.xml report.html
-python3 -m pytest -o filterwarnings=default -W ignore::DeprecationWarning:fastapi.testclient -q
+python3 -m pytest -W ignore::DeprecationWarning:fastapi.testclient -q
 rm -rf reports .coverage coverage.xml report.xml report.html
 
 echo "==> [3/4] Git status..."
