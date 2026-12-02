@@ -1,66 +1,66 @@
-# Lucid-Truth-Audit (LTA) — Enterprise Gateway v2.3 Hardened
+# Lucid-Truth-Audit (LTA)
 
-[![Lucid Truth Audit CI](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/ci.yml/badge.svg)](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions)
-![Pytest Suite](https://img.shields.io/badge/Pytest_Suite-93%2F93_Passing-10b981?style=flat&logo=pytest&logoColor=white)
-![Coverage](https://img.shields.io/badge/Coverage-80.25%25-10b981?style=flat&logo=codecov&logoColor=white)
-![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12-3776ab?style=flat&logo=python&logoColor=white)
-![Docker](https://img.shields.io/badge/Docker-Validated-2496ed?style=flat&logo=docker&logoColor=white)
-![Pydantic](https://img.shields.io/badge/Pydantic-v2_Strict-e92063?style=flat&logo=pydantic&logoColor=white)
-![Compliance](https://img.shields.io/badge/Compliance-EU_AI_Act_%7C_ISO%2FIEC_42001_%7C_FMCSA-6366f1?style=flat)
-![License](https://img.shields.io/badge/License-Proprietary_Evaluation_Only-amber?style=flat)
+[![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-Enterprise%20Gateway-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![Pydantic](https://img.shields.io/badge/Pydantic-v2%20Strict%20Schemas-E92063?style=flat-square&logo=pydantic&logoColor=white)](https://docs.pydantic.dev/)
+[![Live Smoke Test](https://img.shields.io/badge/Live%20Smoke%20Test-9%2F9%20(100.0%25)-2EA44F?style=flat-square&logo=render&logoColor=white)](https://lucid-truth-audit.onrender.com)
+[![Local Test Suite](https://img.shields.io/badge/Local%20Suite-297%20Passed-2EA44F?style=flat-square&logo=pytest&logoColor=white)](#verification--test-suite-reports)
+[![CI Validation](https://img.shields.io/badge/CI%20Validation%20(Py%203.11)-171%20Passed-2EA44F?style=flat-square&logo=githubactions&logoColor=white)](#ci-validation--coverage-reports)
+[![Core Statement Coverage](https://img.shields.io/badge/Core%20Statement%20Cov.-94.0%25%20(957%2F1018)-brightgreen?style=flat-square)](#ci-validation--coverage-reports)
+[![Audit Ledger](https://img.shields.io/badge/Audit%20Ledger-SHA--256%20Hash--Chained-6E40C9?style=flat-square)](#cryptographic-audit-ledger--evidence-chain)
 
-**Deterministic AI Security, Schema Guardrails, Hash-Chained Audit Logging, and Pre-Emptive Policy Enforcement for LLM APIs.**
+**Enterprise AI Governance, Deterministic Guardrail Gateway, Zero-Retention Shadow Ingestion, Rules-Driven Policy Evaluation, and Tamper-Evident Cryptographic Audit Ledger.**
 
-Lucid-Truth-Audit (LTA) / Stickney-Audit-Mandate is a pre-emptive FastAPI and Pydantic v2 (`extra="forbid"`) security and compliance gateway. It sits ahead of LLM calls through an OpenAI-compatible proxy and policy-enforcement API.
+Lucid-Truth-Audit (`LTA`) sits between enterprise clients and upstream LLM providers—enforcing NFKC normalization, PII/secret sanitization, rule-driven policy packs, per-tenant token-bucket rate limiting, zero-retention shadow ingestion, immutable provenance snapshots, and an append-only SHA-256 hash-chained SQLite audit ledger.
 
-* **Live Interactive API & Swagger Docs:** https://lucid-truth-audit.onrender.com/docs
-* **GitHub Repository:** https://github.com/stickneycorey1-source/Lucid-Truth-Audit-
-* **License:** Proprietary (All Rights Reserved — Evaluation Only)
-
----
-
-## Validation Status
-
-| Check | Result |
-|---|---|
-| Test suite | **93/93 passing** |
-| Coverage | **80.25%** |
-| Python | **3.11 and 3.12** |
-| Docker build | **Passing** |
-| Docker Compose | **Passing** |
-| Dependency audit | **Passing** |
-| Container health check | **Passing** |
-| Audit-chain, PII, RBAC, injection, resilience, and policy tests | **Passing** |
-
-The GitHub Actions workflow verifies tests, branch coverage, dependency security, Docker Compose configuration, Docker image building, and application health after startup.
+* **GitHub Repository:** [`stickneycorey1-source/Lucid-Truth-Audit`](https://github.com/stickneycorey1-source/Lucid-Truth-Audit)
+* **Live Production Gateway:** [`https://lucid-truth-audit.onrender.com`](https://lucid-truth-audit.onrender.com)
 
 ---
 
-## Verified Metrics & Benchmark Snapshot
+## Security & Evidence Foundation
 
-* **Current CI Suite:** **93/93 tests passing** on Python 3.11 and 3.12, with **0 failures** and **0 errors**.
-* **Coverage:** **80.25%** across `app` and `lta`.
-* **Security Coverage:** prompt injection, obfuscation, PII redaction, social engineering, resilience, tenant isolation, RBAC, strict schemas, evidence-chain integrity, and policy packs.
-* **Deployment Coverage:** Docker build, Docker Compose rendering, persistent storage configuration, health checks, and container startup validation.
-* **Local Gateway Benchmark:** retain only benchmark values verified from the current host environment.
+* **Zero Raw Prompt Retention:** Shadow audit records (`ZeroRetentionAuditRecord` in `app/api/shadow.py`) store digests, lengths, normalization/sanitization flags, and metadata rather than raw or sanitized prompt text, clearing prompt strings immediately after sanitization.
+* **Fail-Closed Shadow & Evidence Handling:** Shadow ingestion (`app/api/shadow.py`) executes evaluation and audit recording before issuing a receipt and raises `HTTPException(503)` on failures; `POST /api/v1/evidence` (`app/main.py`) rejects invalid/non-canonical payloads with `HTTP 422` and duplicates with `HTTP 409`.
+* **Unified Constant-Time Authentication:** `app/security.py` verifies `X-API-Key` and `Authorization: Bearer` tokens using `hmac.compare_digest`, enforces trial expiration (`403`) and sliding-window rate limits (`429`), and supports both `LUCID_TENANT_KEYS` and `LUCID_AUDIT_API_KEY`.
+* **Row-Preserving Ledger Migrations & Rollbacks:** `app/ledger.py` guards `ROLLBACK` statements with `conn.in_transaction` and migrates legacy `audit_events` tables missing `id` forward into the hash-chained schema while preserving the original table under `audit_events_app_legacy_<ms>`.
+* **Provenance Snapshots & Rules-Driven Policy Packs:** `lta/provenance.py` provides immutable `ProvenanceSnapshot` / `build_provenance_snapshot` digests, and `lta/policy_engine.py` compiles pack-defined `rules` alongside built-in injection and PII/secret controls.
 
 ---
 
-## Defense-in-Depth Architecture
+## Verification & Test Suite Reports
 
-```text
-Incoming Request
-  ├─► [1] Authentication and tenant isolation
-  │     └─► Missing / invalid credentials ─► Reject
-  │
-  ├─► [2] Strict Pydantic payload validation
-  │     └─► Unexpected fields / invalid shape ─► 422
-  │
-  ├─► [3] Canonicalization and anomaly detection
-  │     └─► Injection / obfuscation / flood ─► 400 or 429
-  │
-  ├─► [4] YAML policy enforcement
-  │     └─► Enterprise / FMCSA / HIPAA / PCI policies
-  │
-  ├─► [5] Output validation and audit chain
-        └─► PII / secret / instruction leakage ─► Block or redact
+### 1. Multi-Environment Test Execution
+
+| Environment | Suite Scope | Runtime | Result | Wall Time |
+| :--- | :--- | :--- | :--- | :---: |
+| **Local Full Suite** | All unit, hardening, integration, provenance & policy tests | Python `3.12.16` / pytest `9.2.0` | **297 passed** (`0` failed) | `18.01s` |
+| **GitHub Actions CI** | Core gateway & hardening validation (`audit_ledger.json`, Run `15309996477`) | Python `3.11` | **171 passed** (`exitcode: 0`) | `5.13s` |
+| **Live Production Smoke Test** | `https://lucid-truth-audit.onrender.com` (`2026-11-29 13:28:24 UTC`) | 9 live HTTP checks | **9/9 passed (100.0%)** | `44.0 ms–92.5 ms` (`73.78 ms` mean) |
+
+### 2. Core Module Coverage (`coverage/status.json` — Python 3.11 CI Run `15309996477`)
+
+| Module | Statements | Missing | Statement Cov. | Branches | Partial | Missing Br. |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| `app/core/sanitizer.py` | 103 | 0 | **100.0%** | 46 | 1 | 1 |
+| `app/security.py` | 131 | 1 | **99.2%** | 50 | 2 | 2 |
+| `app/schemas/logistics_guard.py` | 110 | 2 | **98.2%** | 28 | 2 | 2 |
+| `app/normalizer.py` | 81 | 3 | **96.3%** | 34 | 6 | 6 |
+| `app/main.py` | 297 | 24 | **91.9%** | 72 | 9 | 11 |
+| `app/api/shadow.py` | 116 | 10 | **91.4%** | 28 | 5 | 5 |
+| `app/evidence_chain.py` | 85 | 9 | **89.4%** | 18 | 4 | 8 |
+| `app/ledger.py` | 95 | 12 | **87.4%** | 12 | 5 | 5 |
+| **Total Core App (`8` modules)** | **1,018** | **61** | **94.0%** | **288** | **34** | **40** |
+
+---
+
+## Cryptographic Audit Ledger & Evidence Chain
+
+Every ledger entry in `audit_events` chains `prev_hash` into `entry_hash` via deterministic SHA-256 over canonicalized event fields, and `verify_chain()` validates sequence linkage and recomputed hashes across all records.
+
+---
+
+## Quickstart & Verification Commands
+
+```bash
+cd /root/Lucid-Truth-Audit- && pytest -q && rm -f lucid_audit_ledger.db* report.xml report.html && git status -sb

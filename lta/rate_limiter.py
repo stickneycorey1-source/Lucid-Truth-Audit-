@@ -1,94 +1,162 @@
-"""Sliding-window per-tenant rate limiter (Hardened v2.4 — Redis timeouts + resilient fallback)."""
-
 from __future__ import annotations
 
-import os
-import threading
+from collections import OrderedDict, deque
+from dataclasses import dataclass
+import logging
+import math
 import time
-from collections import deque
-from typing import Deque, Dict, Optional, Tuple
+from typing import Callable, Deque, Iterator, Optional
+
+logger = logging.getLogger("lta.rate_limiter")
 
 
-_REDIS_SLIDING_WINDOW_LUA = """
-local key = KEYS[1]
-local now = tonumber(ARGV[1])
-local window = tonumber(ARGV[2])
-local limit = tonumber(ARGV[3])
-local member = ARGV[4]
+def _require_pos_int(value: object, name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError(f"{name} must be a positive integer >= 1")
+    return value
 
-redis.call('ZREMRANGEBYSCORE', key, 0, now - window)
-local count = redis.call('ZCARD', key)
-if count >= limit then
-    return {0, 0}
-end
-redis.call('ZADD', key, now, member)
-redis.call('EXPIRE', key, math.ceil(window) + 5)
-return {1, limit - count - 1}
-"""
+
+def _require_finite_pos_float(value: object, name: str) -> float:
+    if isinstance(value, bool):
+        raise ValueError(f"{name} must be a finite number > 0")
+    try:
+        val = float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{name} must be a finite number > 0") from exc
+    if not math.isfinite(val) or val <= 0.0:
+        raise ValueError(f"{name} must be a finite number > 0")
+    return val
+
+
+@dataclass(frozen=True)
+class RateLimitDecision:
+    allowed: bool
+    remaining: int
+    limit: int
+    retry_after_seconds: float = 0.0
+    retry_after: int = 0
+
+    def __iter__(self) -> Iterator[object]:
+        yield self.allowed
+        yield self.remaining
 
 
 class SlidingWindowRateLimiter:
-    """Thread-safe sliding-window rate limiter with atomic Redis Lua backend and fallback."""
-
     def __init__(
         self,
+        max_requests: int = 60,
+        window_seconds: float = 60.0,
+        *,
+        max_keys: int = 10000,
+        prune_interval_seconds: float = 60.0,
         redis_url: Optional[str] = None,
-        window_seconds: int = 60,
-        fail_mode: Optional[str] = None,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
-        self.window_seconds = window_seconds
-        self.fail_mode = (
-            fail_mode or os.getenv("LTA_REDIS_FAIL_MODE", "memory")
-        ).lower().strip()
-        self._lock = threading.Lock()
-        self._buckets: Dict[str, Deque[float]] = {}
-        self._redis = None
-        self._lua = None
-        if redis_url:
-            import redis  # type: ignore
+        self.max_requests = _require_pos_int(max_requests, "max_requests")
+        self.max_keys = _require_pos_int(max_keys, "max_keys")
+        self.window_seconds = _require_finite_pos_float(window_seconds, "window_seconds")
+        self.prune_interval_seconds = _require_finite_pos_float(
+            prune_interval_seconds, "prune_interval_seconds"
+        )
+        self.redis_url = redis_url or ""
+        self._clock = clock
+        self._buckets: OrderedDict[str, Deque[float]] = OrderedDict()
+        self._last_prune: float = float(self._clock())
 
-            self._redis = redis.Redis.from_url(
-                redis_url,
-                decode_responses=True,
-                socket_connect_timeout=1.5,
-                socket_timeout=1.5,
+        if self.redis_url:
+            logger.warning(
+                "SlidingWindowRateLimiter configured with redis_url=%s, but using local process memory storage.",
+                self.redis_url,
             )
-            self._lua = self._redis.register_script(_REDIS_SLIDING_WINDOW_LUA)
 
-    def _check_memory(self, tenant_id: str, limit_rpm: int, now: float) -> Tuple[bool, int]:
-        with self._lock:
-            bucket = self._buckets.setdefault(tenant_id, deque())
-            cutoff = now - self.window_seconds
-            while bucket and bucket[0] < cutoff:
-                bucket.popleft()
-            if len(bucket) >= limit_rpm:
-                return False, 0
-            bucket.append(now)
-            return True, max(0, limit_rpm - len(bucket))
+    def _prune_at(self, now: float) -> int:
+        cutoff = now - self.window_seconds
+        removed_count = 0
+        stale_keys = []
+        for k, dq in self._buckets.items():
+            while dq and dq[0] <= cutoff:
+                dq.popleft()
+                removed_count += 1
+            if not dq:
+                stale_keys.append(k)
+        for k in stale_keys:
+            del self._buckets[k]
+        self._last_prune = now
+        return removed_count
 
-    def check(self, tenant_id: str, limit_rpm: int) -> Tuple[bool, int]:
-        """Return (allowed, remaining_requests) for the tenant in the active window."""
-        now = time.time()
-        if self._lua is not None:
-            try:
-                key = f"lta:rl:{tenant_id}"
-                allowed, remaining = self._lua(
-                    keys=[key],
-                    args=[
-                        now,
-                        self.window_seconds,
-                        limit_rpm,
-                        f"{now:.6f}:{time.perf_counter_ns()}",
-                    ],
-                )
-                return bool(int(allowed)), int(remaining)
-            except Exception:
-                if self.fail_mode == "closed":
-                    return False, 0
-                return self._check_memory(tenant_id, limit_rpm, now)
+    def prune_expired(self) -> int:
+        return self._prune_at(float(self._clock()))
 
-        return self._check_memory(tenant_id, limit_rpm, now)
+    def tracked_keys(self) -> int:
+        self._prune_at(float(self._clock()))
+        return len(self._buckets)
 
-    def reset(self) -> None:
-        with self._lock:
+    def check(self, key: str = "default", limit: Optional[int] = None) -> RateLimitDecision:
+        now = float(self._clock())
+        effective_limit = self.max_requests if limit is None else int(limit)
+
+        if (now - self._last_prune) >= self.prune_interval_seconds:
+            self._prune_at(now)
+
+        if effective_limit <= 0:
+            retry_s = self.window_seconds
+            return RateLimitDecision(
+                allowed=False,
+                remaining=0,
+                limit=effective_limit,
+                retry_after_seconds=retry_s,
+                retry_after=retry_s,
+            )
+
+        cutoff = now - self.window_seconds
+        dq = self._buckets.get(key)
+        if dq is not None:
+            while dq and dq[0] <= cutoff:
+                dq.popleft()
+            if not dq:
+                del self._buckets[key]
+                dq = None
+            else:
+                self._buckets.move_to_end(key)
+
+        if dq is None:
+            while len(self._buckets) >= self.max_keys:
+                self._buckets.popitem(last=False)
+            dq = deque()
+            self._buckets[key] = dq
+
+        if len(dq) >= effective_limit:
+            blocking_idx = max(0, len(dq) - effective_limit)
+            blocking_ts = dq[blocking_idx]
+            wait_s = max(0.0, (blocking_ts + self.window_seconds) - now)
+            return RateLimitDecision(
+                allowed=False,
+                remaining=0,
+                limit=effective_limit,
+                retry_after_seconds=wait_s,
+                retry_after=wait_s,
+            )
+
+        dq.append(now)
+        self._buckets.move_to_end(key)
+        rem = max(0, effective_limit - len(dq))
+        return RateLimitDecision(
+            allowed=True,
+            remaining=rem,
+            limit=effective_limit,
+            retry_after_seconds=0.0,
+            retry_after=0.0,
+        )
+
+    def allow(self, key: str = "default", limit: Optional[int] = None) -> tuple[bool, int, float]:
+        res = self.check(key=key, limit=limit)
+        return (res.allowed, res.remaining, res.retry_after_seconds)
+
+    def is_allowed(self, key: str = "default", limit: Optional[int] = None) -> bool:
+        return self.check(key=key, limit=limit).allowed
+
+    def reset(self, key: Optional[str] = None) -> None:
+        if key is None:
             self._buckets.clear()
+        else:
+            self._buckets.pop(key, None)
