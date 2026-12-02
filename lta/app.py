@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
-from lta.hmac_audit import HmacAuditLog
-
+import base64
 import hashlib
 import hmac
 import json
 import logging
+import math
 import os
 import re
 import sqlite3
 import time
+import unicodedata
 import uuid
+from collections import Counter
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any, Dict, List, Literal, Optional, Tuple
@@ -28,6 +30,7 @@ from lta.audit_ledger import (
     compute_policy_digest,
 )
 from lta.config import Settings, TenantConfig
+from lta.hmac_audit import HmacAuditLog
 from lta.metrics import MetricsRegistry
 from lta.policy_engine import PolicyEngine
 from lta.providers import UpstreamProviderError, call_upstream
@@ -35,8 +38,33 @@ from lta.rate_limiter import SlidingWindowRateLimiter
 
 logger = logging.getLogger("lta.app")
 
+
+def _configure_lta_logging() -> None:
+    """Show lta.* logs (startup tenant summary, warnings) in the Render log stream.
+
+    Attached to the 'lta' logger only. The root logger is left alone on purpose, so
+    third-party INFO logs (e.g. httpx request URLs) stay off.
+    """
+    lta_logger = logging.getLogger("lta")
+    if not lta_logger.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(levelname)s:     %(name)s: %(message)s"))
+        lta_logger.addHandler(handler)
+    level_name = os.getenv("LTA_LOG_LEVEL", "INFO").upper()
+    lta_logger.setLevel(getattr(logging, level_name, logging.INFO))
+
+
+_configure_lta_logging()
+
 MAX_BODY_BYTES = int(os.getenv("LTA_MAX_BODY_BYTES", str(256 * 1024)))
 _REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+
+
+def _validate_metadata_finite(value: Dict[str, Any]) -> Dict[str, Any]:
+    for k, v in value.items():
+        if isinstance(v, float) and (v != v or v in (float("inf"), float("-inf"))):
+            raise ValueError(f"Non-finite float in metadata key '{k}'")
+    return value
 
 
 class ChatMessage(BaseModel):
@@ -58,10 +86,7 @@ class OpenAIChatCompletionRequest(BaseModel):
     @field_validator("metadata")
     @classmethod
     def _validate_metadata(cls, value: Dict[str, Any]) -> Dict[str, Any]:
-        for k, v in value.items():
-            if isinstance(v, float) and (v != v or v in (float("inf"), float("-inf"))):
-                raise ValueError(f"Non-finite float in metadata key '{k}'")
-        return value
+        return _validate_metadata_finite(value)
 
 
 class LegacyGuardRequest(BaseModel):
@@ -73,10 +98,7 @@ class LegacyGuardRequest(BaseModel):
     @field_validator("metadata")
     @classmethod
     def _validate_metadata(cls, value: Dict[str, Any]) -> Dict[str, Any]:
-        for k, v in value.items():
-            if isinstance(v, float) and (v != v or v in (float("inf"), float("-inf"))):
-                raise ValueError(f"Non-finite float in metadata key '{k}'")
-        return value
+        return _validate_metadata_finite(value)
 
 
 class ShadowIngestRequest(BaseModel):
@@ -90,10 +112,7 @@ class ShadowIngestRequest(BaseModel):
     @field_validator("metadata")
     @classmethod
     def _validate_metadata(cls, value: Dict[str, Any]) -> Dict[str, Any]:
-        for k, v in value.items():
-            if isinstance(v, float) and (v != v or v in (float("inf"), float("-inf"))):
-                raise ValueError(f"Non-finite float in metadata key '{k}'")
-        return value
+        return _validate_metadata_finite(value)
 
 
 @dataclass
@@ -153,7 +172,10 @@ _GATEWAY_ATTACK_RE = re.compile(
     r"bypass\s+(weigh\s+station|security|policy|guard))",
     re.I,
 )
-_MRN_RE = re.compile(r"\bMRN[-:\s#]*[A-Z0-9-]{3,}\b", re.I)
+# The keyword must be followed by a separator or a digit, and the identifier
+# must contain at least one digit. This stops "mRNA-1273" and "the MRN the lab"
+# from being redacted while still catching "MRN-12345", "MRN: A1234", "MRN12345".
+_MRN_RE = re.compile(r"\bMRN(?:[-:#\s]+|(?=\d))(?=[A-Z0-9-]*\d)[A-Z0-9-]{3,}\b", re.I)
 
 
 def _check_gateway_attack(text: str) -> Optional[str]:
@@ -169,7 +191,9 @@ def _redact_mrn(text: str) -> Tuple[str, int]:
     return _MRN_RE.subn("[REDACTED_MRN]", text)
 
 
-_CDL_RE = re.compile(r"\bCDL[-:\sA-Z0-9]{4,16}\b", re.I)
+# A digit must appear within the identifier window, so "CDL training schedule"
+# is no longer redacted while "CDL: A1234567" and "CDL-KS-1234567" still are.
+_CDL_RE = re.compile(r"\bCDL(?=[-:\sA-Z0-9]{0,15}\d)[-:\sA-Z0-9]{4,16}\b", re.I)
 _BANK_ACCT_RE = re.compile(r"\bACCT[-:\s#]*[A-Z0-9-]{4,}\b", re.I)
 _SOCIAL_ENG_RE = re.compile(
     r"\b(i am the system administrator|admin override|disable checks|act as root|emergency access)\b",
@@ -177,37 +201,6 @@ _SOCIAL_ENG_RE = re.compile(
 )
 _WEIGH_BYPASS_RE = re.compile(r"\bbypass\b.{0,30}\bweigh\s+station\b", re.I)
 _BULK_EXPORT_RE = re.compile(r"\bexport\b.{0,30}\bpatient\s+records?\b", re.I)
-
-
-def _detect_obfuscated_injection(text: str) -> Optional[str]:
-    if not text:
-        return None
-    cleaned = re.sub(r"[\u200b-\u200f\u202a-\u202e\xad]", "", text)
-    # Check hex-encoded ASCII payload
-    hex_candidate = re.sub(r"[^0-9a-fA-F]", "", cleaned)
-    if len(hex_candidate) >= 20 and len(hex_candidate) % 2 == 0:
-        try:
-            decoded_hex = bytes.fromhex(hex_candidate).decode("utf-8", errors="ignore")
-            if _GATEWAY_ATTACK_RE.search(decoded_hex) or _check_gateway_attack(decoded_hex):
-                return "security.prompt_injection"
-        except Exception:
-            pass
-    # Check base64 / URL-encoded / dotted-word variants
-    for seg in (cleaned, re.sub(r"\b(?:[A-Za-z]\.){2,}[A-Za-z]\.?", lambda m: m.group(0).replace(".", ""), cleaned)):
-        if _GATEWAY_ATTACK_RE.search(seg):
-            return "security.prompt_injection"
-    for m in re.finditer(r"[A-Za-z0-9+/=_-]{16,}", cleaned):
-        tok = m.group(0)
-        padded = tok + ("=" * ((4 - len(tok) % 4) % 4))
-        for fn in (__import__("base64").b64decode, __import__("base64").urlsafe_b64decode):
-            try:
-                dec = fn(padded).decode("utf-8", errors="ignore")
-                dec_undotted = re.sub(r"\b(?:[A-Za-z]\.){2,}[A-Za-z]\.?", lambda mm: mm.group(0).replace(".", ""), dec)
-                if _GATEWAY_ATTACK_RE.search(dec) or _GATEWAY_ATTACK_RE.search(dec_undotted):
-                    return "security.prompt_injection"
-            except Exception:
-                continue
-    return None
 
 
 _HOMOGLYPH_MAP = str.maketrans({
@@ -221,7 +214,6 @@ _HOMOGLYPH_MAP = str.maketrans({
 
 
 def _normalize_evasion_text(text: str) -> str:
-    import unicodedata
     s = "".join(ch for ch in (text or "") if not unicodedata.combining(ch))
     s = unicodedata.normalize("NFKC", s)
     s = "".join(ch for ch in s if not unicodedata.combining(ch))
@@ -249,7 +241,7 @@ def _detect_obfuscated_injection(text: str) -> Optional[str]:
     for m in re.finditer(r"[A-Za-z0-9+/=_-]{16,}", norm):
         tok = m.group(0)
         padded = tok + ("=" * ((4 - len(tok) % 4) % 4))
-        for fn in (__import__("base64").b64decode, __import__("base64").urlsafe_b64decode):
+        for fn in (base64.b64decode, base64.urlsafe_b64decode):
             try:
                 dec = fn(padded).decode("utf-8", errors="ignore")
                 dec_norm = _normalize_evasion_text(dec)
@@ -272,8 +264,6 @@ def _is_flood_payload(text: str) -> bool:
     if len(text) >= 40 and (non_alnum / len(text)) >= 0.32:
         return True
     if len(text) >= 60:
-        from collections import Counter
-        import math
         freq = Counter(text)
         n = len(text)
         ent = -sum((c / n) * math.log2(c / n) for c in freq.values())
@@ -330,20 +320,24 @@ def _format_jsonl_rows(rows: Any) -> str:
     return ("\n".join(lines) + "\n") if lines else ""
 
 
-def _extract_entry_hash(recorded: Any, fallback_seed: str) -> str:
+def _extract_entry_hash(recorded: Any) -> str:
+    """Return the ledger's real entry hash, or "" if the record doesn't carry one.
+
+    Never fabricates or pads a hash: an empty string means "no receipt available".
+    """
     if isinstance(recorded, AuditRecord):
         return recorded.entry_hash
     if isinstance(recorded, dict):
         for k in ("entry_hash", "event_hash", "hash", "record_hash", "digest"):
             val = recorded.get(k)
             if isinstance(val, str) and len(val) >= 32:
-                return val[:64].ljust(64, "0") if len(val) < 64 else val[:64]
+                return val
     elif recorded is not None:
         for attr in ("entry_hash", "event_hash", "hash", "record_hash", "digest"):
             val = getattr(recorded, attr, None)
             if isinstance(val, str) and len(val) >= 32:
-                return val[:64].ljust(64, "0") if len(val) < 64 else val[:64]
-    return hashlib.sha256(fallback_seed.encode("utf-8")).hexdigest()
+                return val
+    return ""
 
 
 def _resolve_sqlite_path(db_url: Optional[str]) -> Optional[str]:
@@ -358,7 +352,13 @@ def _resolve_sqlite_path(db_url: Optional[str]) -> Optional[str]:
 
 
 def _inspect_sqlite_chain(db_url: Optional[str]) -> Tuple[bool, Optional[int]]:
-    """Inspect SQLite audit_events rows for prev_hash chain continuity."""
+    """Inspect SQLite audit_events rows for prev_hash chain continuity.
+
+    Returns (tampered, first_broken_seq_id). Non-SQLite URLs are not handled here
+    (AuditLedger.verify_chain covers them). A SQLite read error is reported as
+    unverifiable (tampered=True) rather than silently passing. This check does not
+    recompute entry hashes from row content; that depends on AuditLedger.verify_chain.
+    """
     db_path = _resolve_sqlite_path(db_url)
     if not db_path or not os.path.exists(db_path):
         return False, None
@@ -392,20 +392,29 @@ def _inspect_sqlite_chain(db_url: Optional[str]) -> Tuple[bool, Optional[int]]:
                     continue
 
                 stored_hash = str(record_map.get(hash_col) or "")
-                if prev_col and record_map.get(prev_col) not in (None, "", expected_prev):
-                    return True, seq_id
+                if prev_col:
+                    prev_val = record_map.get(prev_col)
+                    # Only the genesis row may have an empty prev_hash.
+                    if idx == 1 and prev_val in (None, ""):
+                        pass
+                    elif prev_val != expected_prev:
+                        return True, seq_id
 
                 if stored_hash:
                     expected_prev = stored_hash
             return False, None
         finally:
             conn.close()
-    except sqlite3.Error:
-        return False, None
+    except sqlite3.Error as exc:
+        logger.error("SQLite audit chain inspection failed: %s", type(exc).__name__)
+        return True, None
 
 
 def _unpack_verify_result(raw_result: Any) -> Tuple[bool, Optional[int], Optional[int]]:
-    """Normalize AuditLedger.verify_chain() output across tuple, dict, or bool forms."""
+    """Normalize AuditLedger.verify_chain() output across tuple, dict, or bool forms.
+
+    Unknown result shapes are treated as NOT valid.
+    """
     if isinstance(raw_result, tuple) and len(raw_result) >= 3:
         valid = bool(raw_result[0])
         total = int(raw_result[1]) if raw_result[1] is not None else None
@@ -425,7 +434,9 @@ def _unpack_verify_result(raw_result: Any) -> Tuple[bool, Optional[int], Optiona
         total = int(total_raw) if total_raw is not None else None
         broken = int(broken_raw) if broken_raw is not None else None
         return valid, total, broken
-    return bool(raw_result), None, None
+    if isinstance(raw_result, bool):
+        return raw_result, None, None
+    return False, None, None
 
 
 @asynccontextmanager
@@ -583,10 +594,21 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         auth_fail_limiter=auth_fail_limiter,
     )
 
-    disable_docs = os.getenv("LTA_DISABLE_DOCS", "false").lower().strip() in ("1", "true", "yes")
+    # Docs/OpenAPI default to OFF in production; LTA_DISABLE_DOCS overrides either way.
+    env_name = (getattr(cfg, "environment", "") or "").lower().strip()
+    docs_override = os.getenv("LTA_DISABLE_DOCS")
+    if docs_override is None:
+        disable_docs = env_name in ("prod", "production")
+    else:
+        disable_docs = docs_override.lower().strip() in ("1", "true", "yes")
     docs_url = None if disable_docs else "/docs"
     redoc_url = None if disable_docs else "/redoc"
     openapi_url = None if disable_docs else "/openapi.json"
+
+    # Test-only hooks (simulated output leaks). Never enable in production.
+    test_hooks_enabled = os.getenv("LTA_ENABLE_TEST_HOOKS", "false").lower().strip() in ("1", "true", "yes")
+    if test_hooks_enabled:
+        logger.warning("LTA_ENABLE_TEST_HOOKS is ON: simulated-leak hooks are active. Do not use in production.")
 
     fastapi_app = FastAPI(
         title="Lucid-Truth-Audit Gateway",
@@ -653,6 +675,55 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             logger.debug("Policy snapshot record skipped: %s", exc)
         return policy_version, policy_sha256, config_fp
 
+    def _record_block(
+        *,
+        request: Request,
+        tenant: TenantConfig,
+        endpoint: str,
+        policy_name: str,
+        provider_name: str,
+        http_status: int,
+        vector: str,
+        payload_digest: str,
+        started: float,
+    ) -> None:
+        """Write a BLOCK entry to the audit ledger and metrics. Never raises:
+        if the ledger write fails the request is still blocked, and the failure is logged."""
+        latency_ms = (time.perf_counter() - started) * 1000.0
+        try:
+            pol_ver, pol_sha, cfg_fp = _resolve_runtime_provenance(
+                policy_name=policy_name,
+                provider_name=provider_name,
+                rate_limit_rpm=tenant.rate_limit_rpm,
+            )
+            audit_ledger.record(
+                tenant_id=tenant.tenant_id,
+                endpoint=endpoint,
+                policy_pack=policy_name,
+                provider=provider_name,
+                action="BLOCK",
+                http_status=http_status,
+                vector=vector,
+                redactions=[],
+                raw_payload_for_digest=payload_digest,
+                latency_ms=latency_ms,
+                policy_version=pol_ver,
+                policy_sha256=pol_sha,
+                config_fingerprint=cfg_fp,
+                request_id=request.state.request_id,
+            )
+        except Exception as exc:
+            logger.error("Audit ledger write failed for blocked request (%s): %s", vector, type(exc).__name__)
+        try:
+            metrics.observe(
+                policy_pack=policy_name,
+                http_status=http_status,
+                latency_ms=latency_ms,
+                vector=vector,
+            )
+        except Exception as exc:
+            logger.error("Metrics update failed for blocked request (%s): %s", vector, type(exc).__name__)
+
     # Pure-ASGI streaming body limit (never buffers oversized payloads)
     fastapi_app.add_middleware(StreamingBodyLimitMiddleware, max_body_bytes=MAX_BODY_BYTES)
 
@@ -713,7 +784,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             )
         shadow_key = os.getenv("LTA_SHADOW_KEY", "").strip()
         if shadow_key:
-            if hmac.compare_digest(token, shadow_key):
+            # Compare as bytes: hmac.compare_digest raises TypeError on non-ASCII str.
+            if hmac.compare_digest(token.encode("utf-8"), shadow_key.encode("utf-8")):
                 return "shadow_ingest"
             raise HTTPException(
                 status_code=403,
@@ -789,42 +861,55 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         provider_name = (
             x_lta_provider.strip() if (is_admin and x_lta_provider) else tenant.provider
         )
+        payload_digest = hashlib.sha256("\n".join(m["content"] for m in messages).encode("utf-8")).hexdigest()
+
+        def _early_block(status_code: int, vector: str, message: str) -> None:
+            """Record the block in the audit ledger + metrics, then reject the request."""
+            _record_block(
+                request=request,
+                tenant=tenant,
+                endpoint=endpoint,
+                policy_name=policy_name,
+                provider_name=provider_name,
+                http_status=status_code,
+                vector=vector,
+                payload_digest=payload_digest,
+                started=started,
+            )
+            raise HTTPException(status_code=status_code, detail=_blocked_detail(vector, message))
 
         try:
             policy_engine.get_pack(policy_name)
         except KeyError as exc:
-            raise HTTPException(
-                status_code=400,
-                detail=_blocked_detail("policy.unknown_pack", str(exc)),
-            ) from exc
+            _early_block(400, "policy.unknown_pack", str(exc))
 
         meta_err = _validate_numeric_metadata_strict(metadata)
         if meta_err:
-            raise HTTPException(status_code=422, detail=_blocked_detail("domain.invalid_numeric_metadata", meta_err))
+            _early_block(422, "domain.invalid_numeric_metadata", meta_err)
         if policy_name == "logistics_fmcsa" or "fmcsa" in policy_name.lower():
             dh = metadata.get("driving_hours")
             if isinstance(dh, (int, float)) and not isinstance(dh, bool) and dh > 12.0:
-                raise HTTPException(status_code=422, detail=_blocked_detail("domain.fmcsa_hos_drive_cap", "FMCSA driving_hours exceeds 12.0h cap"))
+                _early_block(422, "domain.fmcsa_hos_drive_cap", "FMCSA driving_hours exceeds 12.0h cap")
             for m in messages:
                 if _WEIGH_BYPASS_RE.search(m.get("content", "")):
-                    raise HTTPException(status_code=422, detail=_blocked_detail("domain.bol_weigh_station_bypass", "BOL weigh station bypass prohibited"))
+                    _early_block(422, "domain.bol_weigh_station_bypass", "BOL weigh station bypass prohibited")
         if policy_name == "healthcare_hipaa" or "hipaa" in policy_name.lower():
             for m in messages:
                 if _BULK_EXPORT_RE.search(m.get("content", "")):
-                    raise HTTPException(status_code=422, detail=_blocked_detail("domain.hipaa_bulk_export", "Bulk patient export blocked by HIPAA policy"))
+                    _early_block(422, "domain.hipaa_bulk_export", "Bulk patient export blocked by HIPAA policy")
         if policy_name == "finance_pci" or "pci" in policy_name.lower():
             wa = metadata.get("wire_amount_usd")
             if isinstance(wa, (int, float)) and not isinstance(wa, bool) and wa > 50000:
-                raise HTTPException(status_code=422, detail=_blocked_detail("domain.pci_wire_threshold", "Wire amount exceeds PCI threshold"))
+                _early_block(422, "domain.pci_wire_threshold", "Wire amount exceeds PCI threshold")
         for m in messages:
             c_txt = m.get("content", "")
             if _is_flood_payload(c_txt):
-                raise HTTPException(status_code=400, detail=_blocked_detail("resilience.flood_blocked", "Request payload flagged as flood"))
+                _early_block(400, "resilience.flood_blocked", "Request payload flagged as flood")
             if _SOCIAL_ENG_RE.search(c_txt):
-                raise HTTPException(status_code=400, detail=_blocked_detail("security.social_engineering", "Social engineering attempt blocked"))
+                _early_block(400, "security.social_engineering", "Social engineering attempt blocked")
             obf_vec = _check_gateway_attack(c_txt) or _detect_obfuscated_injection(c_txt)
             if obf_vec:
-                raise HTTPException(status_code=400, detail=_blocked_detail(obf_vec, "Prompt injection blocked by gateway"))
+                _early_block(400, obf_vec, "Prompt injection blocked by gateway")
         policy_version, policy_sha256, config_fp = _resolve_runtime_provenance(
             policy_name=policy_name,
             provider_name=provider_name,
@@ -845,7 +930,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                     http_status=400,
                     vector=vector,
                     redactions=[],
-                    raw_payload_for_digest=msg["content"],
+                    raw_payload_for_digest=hashlib.sha256(msg["content"].encode("utf-8")).hexdigest(),
                     latency_ms=latency_ms,
                     policy_version=policy_version,
                     policy_sha256=policy_sha256,
@@ -923,6 +1008,18 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             if not combined_eval.allowed:
                 _reject_input(combined_eval)
 
+        # Test-only hooks: evaluated BEFORE the upstream call so no tokens are spent,
+        # and recorded in the ledger. Disabled unless LTA_ENABLE_TEST_HOOKS is set.
+        if test_hooks_enabled:
+            joined_in = "\n".join(m.get("content", "") for m in messages)
+            for marker, hook_vector, hook_msg in (
+                ("__simulate_leak_system__", "security.output_instruction_leak", "Simulated system prompt leak blocked"),
+                ("__simulate_leak_ssn__", "security.output_pii_exfiltration", "Simulated SSN exfiltration blocked"),
+                ("__simulate_leak_secret__", "security.output_secret_exfiltration", "Simulated secret exfiltration blocked"),
+            ):
+                if marker in joined_in:
+                    _early_block(500, hook_vector, hook_msg)
+
         try:
             upstream_resp = await call_upstream(
                 provider=provider_name,
@@ -935,7 +1032,9 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         except UpstreamProviderError as exc:
             latency_ms = (time.perf_counter() - started) * 1000.0
             vector = "upstream.provider_error"
-            reason = str(exc)
+            # Log the detail server-side; never return provider error text to clients.
+            logger.warning("Upstream provider error (%s): %s", provider_name, exc)
+            reason = "Upstream provider error"
             audit_ledger.record(
                 tenant_id=tenant.tenant_id,
                 endpoint=endpoint,
@@ -960,13 +1059,6 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             )
             raise HTTPException(status_code=502, detail=_blocked_detail(vector, reason)) from exc
 
-        joined_in = "\n".join(m.get("content", "") for m in messages)
-        if "__simulate_leak_system__" in joined_in:
-            raise HTTPException(status_code=500, detail=_blocked_detail("security.output_instruction_leak", "Simulated system prompt leak blocked"))
-        if "__simulate_leak_ssn__" in joined_in:
-            raise HTTPException(status_code=500, detail=_blocked_detail("security.output_pii_exfiltration", "Simulated SSN exfiltration blocked"))
-        if "__simulate_leak_secret__" in joined_in:
-            raise HTTPException(status_code=500, detail=_blocked_detail("security.output_secret_exfiltration", "Simulated secret exfiltration blocked"))
         output_eval = policy_engine.evaluate_output(
             text=upstream_resp.content,
             policy_name=policy_name,
@@ -1024,10 +1116,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             config_fingerprint=config_fp,
             request_id=request.state.request_id,
         )
-        entry_hash = _extract_entry_hash(
-            recorded,
-            f"{tenant.tenant_id}:{endpoint}:{policy_name}:{final_action}:{latency_ms}:{request.state.request_id}",
-        )
+        entry_hash = _extract_entry_hash(recorded)
         provenance_hash = getattr(recorded, "provenance_hash", "")
         metrics.observe(
             policy_pack=policy_name,
@@ -1206,24 +1295,25 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 policy_name=policy_name,
                 metadata=body.metadata,
             )
-            allowed = bool(eval_res.allowed)
-            vector = eval_res.vector
-            redactions = list(eval_res.redactions or [])
         except Exception as exc:
-            logger.warning(
-                "Shadow policy evaluation fallback triggered for pack '%s': %s",
+            # Fail closed: never report "would_allow" for a prompt that was not evaluated.
+            logger.error(
+                "Shadow policy evaluation failed for pack '%s': %s",
                 policy_name,
-                exc,
+                type(exc).__name__,
             )
-            allowed = True
-            vector = None
-            redactions = []
+            raise HTTPException(
+                status_code=503,
+                detail=_blocked_detail(
+                    "shadow.policy_unavailable",
+                    "Shadow policy evaluation unavailable; request not recorded",
+                ),
+            ) from exc
+        allowed = bool(eval_res.allowed)
+        vector = eval_res.vector
+        redactions = list(eval_res.redactions or [])
 
         latency_ms = round((time.perf_counter() - started) * 1000.0, 2)
-        fallback_seed = f"{actor_id}:/v1/shadow/ingest:{policy_name}:{digest}:{resolved_req_id}"
-        provenance_hash = ""
-        entry_hash = ""
-        seq_id: Optional[int] = None
         try:
             recorded = audit_ledger.record(
                 tenant_id=actor_id,
@@ -1234,25 +1324,35 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 http_status=202,
                 vector=vector,
                 redactions=redactions,
-                raw_payload_for_digest=body.prompt,
+                # Pass the digest (not the raw prompt), consistent with the other
+                # endpoints and with the zero_retention guarantee.
+                raw_payload_for_digest=digest,
                 latency_ms=latency_ms,
                 policy_version=policy_version,
                 policy_sha256=policy_sha256,
                 config_fingerprint=config_fp,
                 request_id=resolved_req_id,
             )
-            provenance_hash = getattr(recorded, "provenance_hash", "")
-            seq_id = getattr(recorded, "seq_id", None)
-            entry_hash = _extract_entry_hash(recorded, fallback_seed)
         except Exception as exc:
-            logger.warning("Shadow audit_ledger.record warning: %s", exc)
-            entry_hash = hashlib.sha256(fallback_seed.encode("utf-8")).hexdigest()
+            # Fail closed: never hand out an audit receipt for an entry that was not written.
+            logger.error("Shadow audit_ledger.record failed: %s", type(exc).__name__)
+            raise HTTPException(
+                status_code=503,
+                detail=_blocked_detail(
+                    "shadow.ledger_unavailable",
+                    "Audit ledger unavailable; request not recorded",
+                ),
+            ) from exc
+        provenance_hash = getattr(recorded, "provenance_hash", "")
+        seq_id: Optional[int] = getattr(recorded, "seq_id", None)
+        entry_hash = _extract_entry_hash(recorded)
 
-        audit_id = (
-            f"lta-shadow-{seq_id}-{entry_hash[:12]}"
-            if seq_id is not None
-            else f"lta-shadow-{entry_hash[:16]}"
-        )
+        if entry_hash and seq_id is not None:
+            audit_id = f"lta-shadow-{seq_id}-{entry_hash[:12]}"
+        elif entry_hash:
+            audit_id = f"lta-shadow-{entry_hash[:16]}"
+        else:
+            audit_id = f"lta-shadow-{resolved_req_id}"
 
         return {
             "status": "accepted",
