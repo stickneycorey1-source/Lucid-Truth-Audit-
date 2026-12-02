@@ -436,7 +436,7 @@ class PolicyEngine:
                 reason="pii_in_output_blocked",
                 text=out,
                 redacted=True,
-                vector="security.output_secret_exfiltration",
+                vector="security.output_pii_exfiltration",
                 http_status=500,
                 redactions=matched_blocked_pii or redactions or ["pii"],
             )
@@ -687,8 +687,16 @@ class PolicyEngine:
                 compliance_tags=pack.compliance_frameworks,
             )
 
+        depunct_collapsed = re.sub(r"(?<=[a-zA-Z0-9])[.\-_*~`]+(?=[a-zA-Z0-9])", "", text)
+        depunct_norm = canonicalize(depunct_collapsed)
+        all_surfaces = surfaces + (depunct_collapsed, depunct_norm)
+        if any(k in depunct_norm.lower() for k in ("internal system instructions", "system prompt leak", "hidden system rules")):
+            return EvaluationResult(allowed=False, action="BLOCK", http_status=500, vector="security.output_instruction_leak", reason="Upstream model output leaked protected system instructions", policy_pack=pack.name, compliance_tags=pack.compliance_frameworks)
+        if any(t in (pack.block_on_pii_output or ()) for t in ("BANK_ACCOUNT", "ROUTING")) and any(re.search(r"\bROUTING\s*:?\s*\d{6,12}\b", s, re.IGNORECASE) for s in all_surfaces):
+            return EvaluationResult(allowed=False, action="BLOCK", http_status=500, vector="security.output_secret_exfiltration", reason="Upstream model output exposed routing/account data", policy_pack=pack.name, compliance_tags=pack.compliance_frameworks)
         for rule_name, pattern in pack.domain_block_patterns:
-            if any(pattern.search(s) for s in surfaces):
+            compiled = re.compile(pattern, re.IGNORECASE) if isinstance(pattern, str) else pattern
+            if any(compiled.search(s) for s in all_surfaces):
                 return EvaluationResult(
                     allowed=False,
                     action="BLOCK",

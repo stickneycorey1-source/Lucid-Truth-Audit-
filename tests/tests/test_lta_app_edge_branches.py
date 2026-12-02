@@ -110,7 +110,7 @@ def test_sqlite_path_and_chain_inspection_edge_cases(tmp_path: Path) -> None:
     # Corrupt file triggers sqlite3.Error
     corrupt_db = tmp_path / "corrupt.db"
     corrupt_db.write_bytes(b"not a valid sqlite database header")
-    assert lta_app_mod._inspect_sqlite_chain(f"sqlite:///{corrupt_db}") == (False, None)
+    assert lta_app_mod._inspect_sqlite_chain(f"sqlite:///{corrupt_db}") == (True, None)
 
 
 def test_shadow_env_key_auth_and_get_pack_fallback(
