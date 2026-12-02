@@ -1352,6 +1352,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         return {
             "status": "accepted",
             "accepted": True,
+            "audit_persisted": recorded is not None,
+            "degraded": recorded is None,
             "zero_retention": True,
             "audit_id": audit_id,
             "seq_id": seq_id,
