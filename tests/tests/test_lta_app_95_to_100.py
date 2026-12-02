@@ -120,5 +120,7 @@ def test_shadow_missing_auth_finite_metadata_and_eval_record_fallbacks(
         assert r_fallback.status_code == 202
         body = r_fallback.json()
         assert body["accepted"] is True
-        assert body["would_allow"] is True
+        assert body["would_allow"] is None
+        assert body["evaluation_status"] == "evaluation_error"
+        assert body["audit_persisted"] is False
         assert body["seq_id"] is None

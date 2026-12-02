@@ -76,7 +76,7 @@ def test_helper_client_ip_jsonl_hash_and_sqlite_inspection(tmp_path: Path) -> No
     assert lta_app_mod._extract_entry_hash({"entry_hash": "c" * 64}, "seed") == "c" * 64
     assert lta_app_mod._extract_entry_hash(SimpleNamespace(event_hash="d" * 64), "seed") == "d" * 64
     fallback_hash = lta_app_mod._extract_entry_hash(object(), "deterministic-seed")
-    assert len(fallback_hash) == 64
+    assert fallback_hash == ""
 
     assert lta_app_mod._resolve_sqlite_path(None) is None
     assert lta_app_mod._resolve_sqlite_path("sqlite:///:memory:") is None

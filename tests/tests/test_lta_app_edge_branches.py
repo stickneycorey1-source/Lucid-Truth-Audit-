@@ -69,8 +69,8 @@ def test_header_extractors_and_short_hash_padding() -> None:
     assert lta_app_mod._client_ip(req_xff) == "203.0.113.10"  # type: ignore[arg-type]
 
     short_hex = "a" * 32
-    assert lta_app_mod._extract_entry_hash({"digest": short_hex}, "seed") == short_hex.ljust(64, "0")
-    assert lta_app_mod._extract_entry_hash(SimpleNamespace(record_hash=short_hex), "seed") == short_hex.ljust(64, "0")
+    assert lta_app_mod._extract_entry_hash({"digest": short_hex}, "seed") == ""
+    assert lta_app_mod._extract_entry_hash(SimpleNamespace(record_hash=short_hex), "seed") == ""
 
 
 def test_sqlite_path_and_chain_inspection_edge_cases(tmp_path: Path) -> None:

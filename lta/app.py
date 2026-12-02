@@ -326,11 +326,14 @@ def _format_jsonl_rows(rows: Any) -> str:
     return ("\n".join(lines) + "\n") if lines else ""
 
 
+_SHA256_HEX_RE = re.compile(r"^[0-9a-fA-F]{64}$")
+
+
 def _extract_entry_hash(recorded: Any, fallback_seed: str = "") -> str:
-    """Return the ledger's entry hash (padded to 64 hex chars if short), or "" if unavailable."""
+    """Return a strictly validated 64-char lowercase hex SHA-256 digest from the ledger, or "" if invalid."""
     raw = ""
     if isinstance(recorded, AuditRecord):
-        raw = recorded.entry_hash or ""
+        raw = (recorded.entry_hash or "").strip()
     elif isinstance(recorded, dict):
         for k in ("entry_hash", "event_hash", "hash", "record_hash", "digest"):
             val = recorded.get(k)
@@ -343,12 +346,10 @@ def _extract_entry_hash(recorded: Any, fallback_seed: str = "") -> str:
             if isinstance(val, str) and val.strip():
                 raw = val.strip()
                 break
+    if raw and _SHA256_HEX_RE.fullmatch(raw):
+        return raw.lower()
     if raw:
-        if len(raw) < 64 and all(c in "0123456789abcdefABCDEF" for c in raw):
-            return raw.ljust(64, "0")
-        return raw
-    if isinstance(fallback_seed, str) and fallback_seed:
-        return hashlib.sha256(fallback_seed.encode("utf-8")).hexdigest()
+        logger.warning("Rejected invalid or truncated audit entry hash (len=%d)", len(raw))
     return ""
 
 
@@ -1308,16 +1309,20 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 metadata=body.metadata,
             )
         except Exception as exc:
-            logger.warning(
-                "Shadow policy evaluation fallback triggered for pack '%s': %s",
+            logger.error(
+                "Shadow policy evaluation failed for pack '%s': %s",
                 policy_name,
-                exc,
+                type(exc).__name__,
             )
-            allowed = True
-            vector = None
-            redactions = []
+            allowed: Optional[bool] = None
+            evaluation_status = "evaluation_error"
+            shadow_action = "SHADOW_EVAL_ERROR"
+            vector = "shadow.evaluation_error"
+            redactions: List[str] = []
         else:
             allowed = bool(eval_res.allowed)
+            evaluation_status = "evaluated"
+            shadow_action = "SHADOW_ALLOW" if allowed else "SHADOW_BLOCK"
             vector = eval_res.vector
             redactions = list(eval_res.redactions or [])
 
@@ -1328,7 +1333,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 endpoint="/v1/shadow/ingest",
                 policy_pack=policy_name,
                 provider="shadow",
-                action="SHADOW_BLOCK" if not allowed else "SHADOW_ALLOW",
+                action=shadow_action,
                 http_status=202,
                 vector=vector,
                 redactions=redactions,
@@ -1347,22 +1352,26 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         provenance_hash = getattr(recorded, "provenance_hash", "")
         seq_id: Optional[int] = getattr(recorded, "seq_id", None)
         entry_hash = _extract_entry_hash(recorded)
+        audit_persisted = bool(recorded is not None and entry_hash)
+        degraded = (not audit_persisted) or (evaluation_status != "evaluated")
 
-        if entry_hash and seq_id is not None:
+        if audit_persisted and seq_id is not None:
             audit_id = f"lta-shadow-{seq_id}-{entry_hash[:12]}"
-        elif entry_hash:
+        elif audit_persisted:
             audit_id = f"lta-shadow-{entry_hash[:16]}"
         else:
-            audit_id = f"lta-shadow-{resolved_req_id}"
+            audit_id = f"lta-shadow-unpersisted-{resolved_req_id}"
 
         return {
             "status": "accepted",
             "accepted": True,
-            "audit_persisted": recorded is not None,
-            "degraded": recorded is None,
+            "evaluation_status": evaluation_status,
+            "audit_status": "persisted" if audit_persisted else "degraded_unpersisted",
+            "audit_persisted": audit_persisted,
+            "degraded": degraded,
             "zero_retention": True,
             "audit_id": audit_id,
-            "seq_id": seq_id,
+            "seq_id": seq_id if audit_persisted else None,
             "entry_hash": entry_hash,
             "audit_entry_hash": entry_hash,
             "request_id": resolved_req_id,
@@ -1371,7 +1380,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             "policy_version": policy_version,
             "policy_sha256": policy_sha256,
             "config_fingerprint": config_fp,
-            "provenance_hash": provenance_hash,
+            "provenance_hash": provenance_hash if audit_persisted else "",
             "would_allow": allowed,
             "vector": vector,
             "redactions": redactions,
