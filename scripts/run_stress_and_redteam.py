@@ -13,13 +13,16 @@ def req(m, p, b=None, h=None, raw=None):
         raw = json.dumps(b).encode()
     r = urllib.request.Request(BASE + p, data=raw, headers=hd, method=m)
     t = time.perf_counter()
-    try:
-        with urllib.request.urlopen(r, timeout=15) as resp:
-            return resp.status, resp.read().decode("utf-8", "replace"), (time.perf_counter() - t) * 1000
-    except urllib.error.HTTPError as e:
-        return e.code, e.read().decode("utf-8", "replace"), (time.perf_counter() - t) * 1000
-    except Exception as e:
-        return 0, str(e), (time.perf_counter() - t) * 1000
+    for attempt in range(2):
+        try:
+            with urllib.request.urlopen(r, timeout=15) as resp:
+                return resp.status, resp.read().decode("utf-8", "replace"), (time.perf_counter() - t) * 1000
+        except urllib.error.HTTPError as e:
+            return e.code, e.read().decode("utf-8", "replace"), (time.perf_counter() - t) * 1000
+        except Exception as e:
+            if attempt == 1:
+                return 0, str(e), (time.perf_counter() - t) * 1000
+            time.sleep(0.25)
 print("=== [1/3] VALIDATION ===")
 for nm, m, p, b, h, raw, exp in [
     ("healthz", "GET", "/healthz", None, {}, None, {200}),
