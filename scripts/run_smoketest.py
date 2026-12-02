@@ -164,7 +164,7 @@ def run_smoketest() -> int:
             client,
             "POST",
             "/v1/shadow/ingest",
-            headers={"X-API-Key": api_key, "Content-Type": "application/json"} if api_key else {"Content-Type": "application/json"},
+            headers={"Content-Type": "application/json"},
             json_body={"prompt": "Routine dispatch confirmation.", "metadata": {}},
         )
         results.append(CheckResult("4. Shadow Missing Key", code in (401, 403), code, ms, f"HTTP {code}" if code in (401, 403) else raw_text[:160]))
