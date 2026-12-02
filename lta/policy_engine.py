@@ -32,6 +32,19 @@ class PolicyPack(dict):
         self.__dict__ = self
 
 
+def canonicalize(text: str) -> str:
+    if not isinstance(text, str):
+        return ""
+    stripped = re.sub(r"[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]", "", text)
+    return unicodedata.normalize("NFKC", stripped)
+
+
+
+SSN_RE = _SSN_RE
+API_SECRET_RE = _API_KEY_RE
+MRN_RE = re.compile(r"\bMRN[-:\s]?[A-Z0-9]{4,12}\b", re.I)
+
+
 def is_valid_luhn(candidate: str) -> bool:
     digits = [int(ch) for ch in candidate if ch.isdigit()]
     if not (13 <= len(digits) <= 19):
@@ -131,26 +144,84 @@ def _parse_simple_yaml_dict(raw_text: str) -> dict[str, Any] | None:
     return parsed if isinstance(parsed, dict) else None
 
 
+def _coerce_scalar(raw_val: str) -> Any:
+    s = raw_val.strip()
+    if len(s) >= 2 and ((s.startswith('"') and s.endswith('"')) or (s.startswith("'") and s.endswith("'"))):
+        s = s[1:-1]
+    low = s.lower()
+    if low == "true":
+        return True
+    if low == "false":
+        return False
+    try:
+        if "." in s:
+            return float(s)
+        return int(s)
+    except ValueError:
+        return s
+
+
+
+def _coerce_scalar(raw_val: str) -> Any:
+    s = raw_val.strip()
+    if len(s) >= 2 and ((s.startswith('"') and s.endswith('"')) or (s.startswith("'") and s.endswith("'"))):
+        s = s[1:-1]
+    low = s.lower()
+    if low == "true":
+        return True
+    if low == "false":
+        return False
+    try:
+        if "." in s:
+            return float(s)
+        return int(s)
+    except ValueError:
+        return s
+
+
 def _json_or_yaml_load(text: str) -> Any:
     try:
         import yaml  # type: ignore[import-not-found]
-        return yaml.safe_load(text)
+        loaded = yaml.safe_load(text)
+        if loaded is not None:
+            return loaded
     except Exception:
-        result: dict[str, Any] = {}
-        for line in text.splitlines():
-            line = line.strip()
-            if not line or line.startswith("#") or ":" not in line:
-                continue
-            k, v = line.split(":", 1)
+        pass
+    result: dict[str, Any] = {}
+    current_key: str | None = None
+    current_mode: str | None = None
+    for raw_line in text.splitlines():
+        if not raw_line.strip() or raw_line.lstrip().startswith("#"):
+            continue
+        indent = len(raw_line) - len(raw_line.lstrip(" "))
+        stripped = raw_line.strip()
+        if indent > 0 and stripped.startswith("- "):
+            if current_key is not None:
+                if current_mode != "list" or not isinstance(result.get(current_key), list):
+                    result[current_key] = []
+                    current_mode = "list"
+                result[current_key].append(_coerce_scalar(stripped[2:]))
+            continue
+        if ":" in stripped:
+            k, v = stripped.split(":", 1)
             k = k.strip()
-            v = v.strip().strip("'\"")
-            if v.lower() == "true":
-                result[k] = True
-            elif v.lower() == "false":
-                result[k] = False
+            v_str = v.strip()
+            if indent == 0:
+                if v_str == "":
+                    result.setdefault(k, [])
+                    current_key = k
+                    current_mode = None
+                else:
+                    result[k] = _coerce_scalar(v_str)
+                    current_key = None
+                    current_mode = None
             else:
-                result[k] = v
-        return result
+                if current_key is not None:
+                    if current_mode != "dict" or not isinstance(result.get(current_key), dict):
+                        result[current_key] = {}
+                        current_mode = "dict"
+                    result[current_key][k] = _coerce_scalar(v_str)
+    return result
 
 
 def _compile_extra_patterns(cfg: dict[str, Any]) -> tuple[re.Pattern[str], ...]:
@@ -200,6 +271,20 @@ class PolicyEngine:
             pack_entry["version"] = str(data.get("version") or "2.4.0")
             pack_entry.setdefault("rules", [])
             pack_entry.setdefault("path", str(p))
+            for _lk in (
+                "compliance_frameworks",
+                "blocked_phrases",
+                "social_engineering_phrases",
+                "benign_allow_phrases",
+                "output_block_phrases",
+                "pii_redaction",
+                "block_on_pii_output",
+            ):
+                if not isinstance(pack_entry.get(_lk), list):
+                    _existing = pack_entry.get(_lk)
+                    pack_entry[_lk] = [_existing] if isinstance(_existing, str) and _existing else []
+            if not isinstance(pack_entry.get("flood_limits"), dict):
+                pack_entry["flood_limits"] = {}
             self._packs[name] = PolicyPack(pack_entry)
 
     @property
@@ -220,6 +305,9 @@ class PolicyEngine:
                 "rules": [],
             })
             return self._packs["default"]
+        if policy_name == "general_enterprise":
+            self._packs["general_enterprise"] = PolicyPack({"name": "general_enterprise", "version": "2.0", "rules": [], "compliance_frameworks": [], "blocked_phrases": [], "social_engineering_phrases": [], "benign_allow_phrases": [], "output_block_phrases": [], "pii_redaction": ["SSN", "PAN", "API_SECRET", "EMAIL", "PHONE"], "block_on_pii_output": ["SSN", "API_SECRET"], "flood_limits": {}})
+            return self._packs["general_enterprise"]
         raise KeyError(f"Unknown policy pack: {policy_name}")
 
     def _detect_injection(self, text: str, extra_patterns: tuple[re.Pattern[str], ...] = ()) -> tuple[bool, bool]:
@@ -586,3 +674,4 @@ class PolicyEngine:
             policy_pack=pack.name,
             compliance_tags=pack.compliance_frameworks,
         )
+
