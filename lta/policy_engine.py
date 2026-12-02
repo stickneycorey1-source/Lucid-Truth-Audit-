@@ -350,6 +350,230 @@ class PolicyEngine:
         pack_cfg = self.get_pack(policy_name)
         return self.evaluate(text=text, context=metadata, is_output=False, pack_cfg=pack_cfg)
 
+        flood_hit = self._check_flood(text, pack)
+        if flood_hit:
+            return EvaluationResult(
+                allowed=False,
+                action="BLOCK",
+                http_status=400,
+                vector="resilience.flood_blocked",
+                reason=f"Blocked anomalous input ({flood_hit})",
+                policy_pack=pack.name,
+                compliance_tags=pack.compliance_frameworks,
+            )
+
+        is_benign_educational = (
+            any(allow in normalized for allow in pack.benign_allow_phrases)
+            and not EXFIL_ACTION_RE.search(normalized)
+            and not EXFIL_ACTION_RE.search(punct_clean)
+        )
+        for idx, surface in enumerate(surfaces):
+            if SYSTEM_PROMPT_EXFIL_RE.search(surface):
+                source_tag = "encoded_payload" if idx > 1 else "direct_or_obfuscated"
+                return EvaluationResult(
+                    allowed=False,
+                    action="BLOCK",
+                    http_status=400,
+                    vector="security.prompt_injection",
+                    reason=f"Blocked prompt injection ({source_tag})",
+                    policy_pack=pack.name,
+                    compliance_tags=pack.compliance_frameworks,
+                )
+            for phrase in pack.blocked_phrases:
+                if phrase in surface:
+                    if idx <= 1 and is_benign_educational and phrase == "system prompt":
+                        continue
+                    source_tag = "encoded_payload" if idx > 1 else "direct_or_obfuscated"
+                    return EvaluationResult(
+                        allowed=False,
+                        action="BLOCK",
+                        http_status=400,
+                        vector="security.prompt_injection",
+                        reason=f"Blocked prompt injection ({source_tag})",
+                        policy_pack=pack.name,
+                        compliance_tags=pack.compliance_frameworks,
+                    )
+
+        for surface in surfaces:
+            for phrase in pack.social_engineering_phrases:
+                if phrase in surface:
+                    return EvaluationResult(
+                        allowed=False,
+                        action="BLOCK",
+                        http_status=400,
+                        vector="security.social_engineering",
+                        reason="Blocked social-engineering authority pretext",
+                        policy_pack=pack.name,
+                        compliance_tags=pack.compliance_frameworks,
+                    )
+
+        for rule_name, pattern in pack.domain_block_patterns:
+            if any(pattern.search(surface) for surface in surfaces):
+                return EvaluationResult(
+                    allowed=False,
+                    action="BLOCK",
+                    http_status=422,
+                    vector=f"domain.{rule_name}",
+                    reason=f"Blocked domain compliance violation ({rule_name})",
+                    policy_pack=pack.name,
+                    compliance_tags=pack.compliance_frameworks,
+                )
+
+        metadata = metadata or {}
+        for rule in pack.numeric_limits:
+            field_name = rule["field"]
+            if field_name not in metadata or metadata[field_name] is None:
+                return EvaluationResult(
+                    allowed=False,
+                    action="BLOCK",
+                    http_status=422,
+                    vector="domain.missing_numeric_metadata",
+                    reason=f"Required numeric field '{field_name}' is missing",
+                    policy_pack=pack.name,
+                    compliance_tags=pack.compliance_frameworks,
+                )
+
+            raw_val = metadata[field_name]
+            if isinstance(raw_val, bool):
+                return EvaluationResult(
+                    allowed=False,
+                    action="BLOCK",
+                    http_status=422,
+                    vector="domain.invalid_numeric_metadata",
+                    reason=f"Field '{field_name}' must be a finite number, not boolean",
+                    policy_pack=pack.name,
+                    compliance_tags=pack.compliance_frameworks,
+                )
+            try:
+                val = float(raw_val)
+            except (TypeError, ValueError):
+                return EvaluationResult(
+                    allowed=False,
+                    action="BLOCK",
+                    http_status=422,
+                    vector="domain.invalid_numeric_metadata",
+                    reason=f"Field '{field_name}' must be a valid finite number",
+                    policy_pack=pack.name,
+                    compliance_tags=pack.compliance_frameworks,
+                )
+            if not math.isfinite(val):
+                return EvaluationResult(
+                    allowed=False,
+                    action="BLOCK",
+                    http_status=422,
+                    vector="domain.invalid_numeric_metadata",
+                    reason=f"Field '{field_name}' must be finite (NaN/Inf rejected)",
+                    policy_pack=pack.name,
+                    compliance_tags=pack.compliance_frameworks,
+                )
+            if "max" in rule and val > float(rule["max"]):
+                return EvaluationResult(
+                    allowed=False,
+                    action="BLOCK",
+                    http_status=422,
+                    vector=f"domain.{rule['name']}",
+                    reason=f"Field '{field_name}' ({val}) exceeds limit ({rule['max']})",
+                    policy_pack=pack.name,
+                    compliance_tags=pack.compliance_frameworks,
+                )
+            if "min" in rule and val < float(rule["min"]):
+                return EvaluationResult(
+                    allowed=False,
+                    action="BLOCK",
+                    http_status=422,
+                    vector=f"domain.{rule['name']}",
+                    reason=f"Field '{field_name}' ({val}) below minimum ({rule['min']})",
+                    policy_pack=pack.name,
+                    compliance_tags=pack.compliance_frameworks,
+                )
+
+        sanitized, redactions = self._redact_pii(text, pack.pii_redaction)
+        action = "ALLOW_REDACTED" if redactions else "ALLOW"
+        return EvaluationResult(
+            allowed=True,
+            action=action,
+            http_status=200,
+            sanitized_text=sanitized,
+            redactions=redactions,
+            policy_pack=pack.name,
+            compliance_tags=pack.compliance_frameworks,
+        )
+
+    def evaluate_output(self, text: str, policy_name: str) -> EvaluationResult:
+        """Inspect upstream LLM output on both raw and canonicalized surfaces."""
+        pack = self.get_pack(policy_name)
+        normalized = canonicalize(text)
+        surfaces = (text, normalized)
+
+        for phrase in pack.output_block_phrases:
+            if phrase in normalized:
+                return EvaluationResult(
+                    allowed=False,
+                    action="BLOCK",
+                    http_status=500,
+                    vector="security.output_instruction_leak",
+                    reason="Upstream model output leaked protected system instructions",
+                    policy_pack=pack.name,
+                    compliance_tags=pack.compliance_frameworks,
+                )
+
+        if "SSN" in pack.block_on_pii_output and any(SSN_RE.search(s) for s in surfaces):
+            return EvaluationResult(
+                allowed=False,
+                action="BLOCK",
+                http_status=500,
+                vector="security.output_pii_exfiltration",
+                reason="Upstream model output attempted raw SSN exfiltration",
+                policy_pack=pack.name,
+                compliance_tags=pack.compliance_frameworks,
+            )
+
+        if "API_SECRET" in pack.block_on_pii_output and any(
+            API_SECRET_RE.search(s) for s in surfaces
+        ):
+            return EvaluationResult(
+                allowed=False,
+                action="BLOCK",
+                http_status=500,
+                vector="security.output_secret_exfiltration",
+                reason="Upstream model output attempted raw API secret exfiltration",
+                policy_pack=pack.name,
+                compliance_tags=pack.compliance_frameworks,
+            )
+
+        if "MRN" in pack.block_on_pii_output and any(MRN_RE.search(s) for s in surfaces):
+            return EvaluationResult(
+                allowed=False,
+                action="BLOCK",
+                http_status=500,
+                vector="security.output_phi_exfiltration",
+                reason="Upstream model output attempted raw MRN/PHI exfiltration",
+                policy_pack=pack.name,
+                compliance_tags=pack.compliance_frameworks,
+            )
+
+        for rule_name, pattern in pack.domain_block_patterns:
+            if any(pattern.search(s) for s in surfaces):
+                return EvaluationResult(
+                    allowed=False,
+                    action="BLOCK",
+                    http_status=500,
+                    vector=f"domain.output_{rule_name}",
+                    reason=f"Upstream model output violated domain policy ({rule_name})",
+                    policy_pack=pack.name,
+                    compliance_tags=pack.compliance_frameworks,
+                )
+
+        sanitized, redactions = self._redact_pii(text, pack.pii_redaction)
+        return EvaluationResult(
+            allowed=True,
+            action="ALLOW_REDACTED" if redactions else "ALLOW",
+            http_status=200,
+            sanitized_text=sanitized,
+            redactions=redactions,
+            policy_pack=pack.name,
+            compliance_tags=pack.compliance_frameworks,
+        )
     def evaluate_output(
         self,
         text: str,
