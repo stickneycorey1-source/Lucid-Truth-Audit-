@@ -43,22 +43,25 @@ def _compute_entry_hash(
     policy_version: str,
     payload: dict[str, Any],
     prev_hash: str,
+    provenance_json_sha256: str = "",
 ) -> str:
-    material = _canonical_json(
-        {
-            "seq_id": seq_id,
-            "audit_id": audit_id,
-            "timestamp": timestamp,
-            "tenant_id": tenant_id,
-            "endpoint": endpoint,
-            "action": action,
-            "provider": provider,
-            "latency_ms": latency_ms,
-            "policy_version": policy_version,
-            "payload": payload,
-            "prev_hash": prev_hash,
-        }
-    )
+    hash_material = {
+        "seq_id": seq_id,
+        "audit_id": audit_id,
+        "timestamp": timestamp,
+        "tenant_id": tenant_id,
+        "endpoint": endpoint,
+        "action": action,
+        "provider": provider,
+        "latency_ms": latency_ms,
+        "policy_version": policy_version,
+        "payload": payload,
+        "prev_hash": prev_hash,
+    }
+    # Omitting this field preserves the exact legacy hash calculation.
+    if provenance_json_sha256:
+        hash_material["provenance_json_sha256"] = provenance_json_sha256
+    material = _canonical_json(hash_material)
     return hashlib.sha256(material.encode("utf-8")).hexdigest()
 
 
@@ -315,7 +318,9 @@ class AuditLedger:
         ts = datetime.now(timezone.utc).isoformat()
         p_sha = str(extra_fields.pop("policy_sha256", None) or safe_payload.get("policy_sha256") or "")
         cfg_fp = str(extra_fields.pop("config_fingerprint", None) or safe_payload.get("config_fingerprint") or "")
-        prov_json_sha = str(extra_fields.pop("provenance_json_sha256", None) or safe_payload.get("provenance_json_sha256") or "")
+        # Generate this digest from the exact provenance bytes below.
+        extra_fields.pop("provenance_json_sha256", None)
+        safe_payload.pop("provenance_json_sha256", None)
         if p_sha and "policy_sha256" not in safe_payload:
             safe_payload["policy_sha256"] = p_sha
         if cfg_fp and "config_fingerprint" not in safe_payload:
@@ -332,6 +337,21 @@ class AuditLedger:
                 prev_hash = str(row["entry_hash"]) if row else self.GENESIS_HASH
                 audit_id = f"{prefix}-{next_seq}-{uuid.uuid4().hex[:12]}"
 
+                provenance_doc = {
+                    "hash_binding_version": 2,
+                    "audit_id": audit_id,
+                    "seq_id": next_seq,
+                    "tenant_id": tenant_id,
+                    "policy_version": effective_policy_version,
+                    "policy_sha256": p_sha,
+                    "config_fingerprint": cfg_fp,
+                    "prev_hash": prev_hash,
+                }
+                provenance_json = _canonical_json(provenance_doc)
+                prov_json_sha = hashlib.sha256(
+                    provenance_json.encode("utf-8")
+                ).hexdigest()
+
                 entry_hash = _compute_entry_hash(
                     seq_id=next_seq,
                     audit_id=audit_id,
@@ -344,6 +364,7 @@ class AuditLedger:
                     policy_version=effective_policy_version,
                     payload=safe_payload,
                     prev_hash=prev_hash,
+                    provenance_json_sha256=prov_json_sha,
                 )
                 prov_hash = provenance_hash or entry_hash
 
@@ -372,28 +393,8 @@ class AuditLedger:
                             prev_hash,
                             entry_hash,
                             prov_hash,
-                            _canonical_json({
-                                "audit_id": audit_id,
-                                "seq_id": next_seq,
-                                "tenant_id": tenant_id,
-                                "policy_version": effective_policy_version,
-                                "policy_sha256": p_sha,
-                                "config_fingerprint": cfg_fp,
-                                "provenance_hash": prov_hash,
-                                "prev_hash": prev_hash,
-                                "entry_hash": entry_hash,
-                            }),
-                            prov_json_sha or hashlib.sha256(_canonical_json({
-                                "audit_id": audit_id,
-                                "seq_id": next_seq,
-                                "tenant_id": tenant_id,
-                                "policy_version": effective_policy_version,
-                                "policy_sha256": p_sha,
-                                "config_fingerprint": cfg_fp,
-                                "provenance_hash": prov_hash,
-                                "prev_hash": prev_hash,
-                                "entry_hash": entry_hash,
-                            }).encode("utf-8")).hexdigest(),
+                            provenance_json,
+                            prov_json_sha,
                         ),
                     )
             except Exception:
@@ -421,6 +422,7 @@ class AuditLedger:
             timestamp_utc=ts,
             policy_sha256=p_sha,
             config_fingerprint=cfg_fp,
+            provenance_json_sha256=prov_json_sha,
         )
 
     def append(
@@ -436,7 +438,12 @@ class AuditLedger:
         )
 
     def verify_chain(self, tenant_id: Optional[str] = None) -> tuple[bool, int, Optional[str]]:
-        """Verify cryptographic hash chain integrity; returns (valid, checked_count, error_reason)."""
+        """Verify the hash chain and provenance integrity.
+
+        Version-2 records bind the SHA-256 of the exact stored provenance
+        JSON bytes into entry_hash. Records without that marker retain the
+        legacy entry-hash calculation for backwards compatibility.
+        """
         with self._lock:
             conn = self._check_open()
             self._ensure_schema()
@@ -457,6 +464,33 @@ class AuditLedger:
             except Exception as exc:
                 return False, idx, f"Invalid payload_json at seq_id={row['seq_id']}: {exc}"
 
+            provenance_digest = ""
+            pj_raw = row["provenance_json"] if "provenance_json" in row.keys() else ""
+            pj_sha = row["provenance_json_sha256"] if "provenance_json_sha256" in row.keys() else ""
+            binding_version = None
+
+            if pj_raw:
+                try:
+                    parsed_provenance = json.loads(pj_raw) if isinstance(pj_raw, str) else pj_raw
+                    if isinstance(parsed_provenance, dict):
+                        binding_version = parsed_provenance.get("hash_binding_version")
+                    if pj_sha:
+                        exact_bytes = (
+                            pj_raw.encode("utf-8")
+                            if isinstance(pj_raw, str)
+                            else _canonical_json(pj_raw).encode("utf-8")
+                        )
+                        expected_pj_sha = hashlib.sha256(exact_bytes).hexdigest()
+                        if expected_pj_sha != pj_sha:
+                            return False, len(rows), int(row["seq_id"])
+                    elif binding_version == 2:
+                        return False, len(rows), int(row["seq_id"])
+                except Exception:
+                    return False, len(rows), int(row["seq_id"])
+
+            if binding_version == 2:
+                provenance_digest = str(pj_sha)
+
             recomputed = _compute_entry_hash(
                 seq_id=int(row["seq_id"]),
                 audit_id=str(row["audit_id"]),
@@ -469,24 +503,12 @@ class AuditLedger:
                 policy_version=str(row["policy_version"]),
                 payload=parsed_payload,
                 prev_hash=str(row["prev_hash"]),
+                provenance_json_sha256=provenance_digest,
             )
             if recomputed != row["entry_hash"]:
                 return False, idx, f"Hash mismatch at seq_id={row['seq_id']}"
             expected_prev = str(row["entry_hash"])
 
-        for idx, row in enumerate(rows, start=1):
-            keys = row.keys() if hasattr(row, "keys") else {}
-            if "provenance_json" in keys and "provenance_json_sha256" in keys:
-                pj_raw = row["provenance_json"]
-                pj_sha = row["provenance_json_sha256"]
-                if pj_raw is not None and pj_sha:
-                    try:
-                        parsed_pj = json.loads(pj_raw) if isinstance(pj_raw, str) else pj_raw
-                        expected_pj_sha = hashlib.sha256(_canonical_json(parsed_pj).encode("utf-8")).hexdigest()
-                        if expected_pj_sha != pj_sha:
-                            return False, len(rows), int(row["seq_id"])
-                    except Exception:
-                        return False, len(rows), int(row["seq_id"])
         return True, len(rows), None
 
     def export_jsonl(
