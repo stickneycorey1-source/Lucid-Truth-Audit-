@@ -6,7 +6,6 @@ import os
 import re
 import sqlite3
 import threading
-import time
 from contextlib import closing
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
@@ -44,7 +43,6 @@ class HmacAuditLog:
         self.db_path = db_path
         self._key = key
         self._lock = threading.Lock()
-        self._cache: Optional[tuple] = None
         parent = os.path.dirname(os.path.abspath(db_path))
         os.makedirs(parent, exist_ok=True)
         with closing(self._connect()) as conn:
@@ -91,7 +89,6 @@ class HmacAuditLog:
                 if conn.in_transaction:
                     conn.execute("ROLLBACK")
                 raise
-        self._cache = None
         return {"id": new_id, "ts": ts, "tenant_id": tenant_id, "event": event, "ref": ref, "detail": detail, "mac": mac}
 
     def list_events(self, tenant_id: str, limit: int = 100) -> List[Dict[str, Any]]:
@@ -125,11 +122,7 @@ class HmacAuditLog:
         return {"ok": True, "checked": checked, "broken_at": None, "reason": None}
 
     def verify_cached(self, ttl_sec: float = 30.0) -> Dict[str, Any]:
-        cached = self._cache
-        if cached and cached[0] > time.monotonic():
-            return cached[1]
         result = self.verify()
-        self._cache = (time.monotonic() + ttl_sec, result)
         return result
 
     def checkpoint(self, tenant_id: str) -> Optional[Dict[str, Any]]:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -151,14 +152,18 @@ def test_manual_and_periodic_prune_expired() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_redis_url_logs_local_memory_warning(caplog: pytest.LogCaptureFixture) -> None:
+def test_redis_url_logs_local_memory_warning_without_credentials(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    redis_url = "redis://user:secret@localhost:6379/0"
     with caplog.at_level(logging.WARNING, logger="lta.rate_limiter"):
-        limiter = SlidingWindowRateLimiter(redis_url="redis://localhost:6379/0")
+        limiter = SlidingWindowRateLimiter(redis_url=redis_url)
 
-    assert limiter.redis_url == "redis://localhost:6379/0"
+    assert limiter.redis_url == redis_url
     assert any(
         "local process memory" in record.getMessage() for record in caplog.records
     )
+    assert "secret" not in caplog.text
 
 
 # ---------------------------------------------------------------------------
@@ -195,3 +200,16 @@ def test_wrappers_unpacking_reset_and_zero_limit() -> None:
 
     limiter.reset()
     assert limiter.tracked_keys() == 0
+
+
+def test_concurrent_requests_do_not_exceed_limit() -> None:
+    limiter = SlidingWindowRateLimiter(max_requests=10, window_seconds=60.0)
+    with ThreadPoolExecutor(max_workers=20) as executor:
+        decisions = list(
+            executor.map(
+                lambda _: limiter.check("shared", limit=10),
+                range(200),
+            )
+        )
+    assert sum(decision.allowed for decision in decisions) == 10
+    assert limiter.tracked_keys() == 1

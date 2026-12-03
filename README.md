@@ -200,7 +200,6 @@ pip install -r requirements.txt
 export LTA_API_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
 export LTA_SHADOW_KEY="$LTA_API_KEY"
 export AUDIT_HMAC_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
-export TRUSTED_PROXY_HOPS="1"
 
 uvicorn lta.app:app --host 0.0.0.0 --port 8000
 ```
@@ -212,9 +211,8 @@ uvicorn lta.app:app --host 0.0.0.0 --port 8000
 | `LTA_API_KEY` or `LTA_TENANTS_JSON` | Yes | — | Single-tenant key (`>=24` chars) or multi-tenant JSON array (hashed via SHA-256 at boot) |
 | `LTA_SHADOW_KEY` | Optional | Falls back to tenant key | Dedicated bearer/`X-API-Key` for `POST /v1/shadow/ingest` |
 | `AUDIT_HMAC_KEY` | Optional | Disabled | `>=32`-byte secret enabling signed HMAC checkpoints |
-| `TRUSTED_PROXY_HOPS` | Recommended (`1` on Render) | `0` | Number of trusted reverse-proxy hops for spoof-resistant IP rate limiting |
 | `LTA_MAX_BODY_BYTES` | Optional | `262144` (256 KiB) | Maximum streaming request body size before `HTTP 413` |
-| `LTA_AUDIT_DB_URL` | Optional | `sqlite:///./lucid_audit_ledger.db` | SQLite file path or PostgreSQL connection URL |
+| `LTA_AUDIT_DB_URL` | Optional | `sqlite:///./lucid_audit_ledger.db` | SQLite database URL/path. PostgreSQL URLs are rejected by the current SQLite-only audit ledger. |
 | `LTA_DEFAULT_PROVIDER` | Optional | `mock` | `mock`, `openai`, `anthropic`, or `gemini` |
 
 ---

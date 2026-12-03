@@ -118,11 +118,7 @@ def _extract_api_key(
 
 
 def _client_ip(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for", "")
-    if forwarded:
-        first_hop = forwarded.split(",", 1)[0].strip()
-        if first_hop:
-            return first_hop
+    """Use the direct peer; do not trust caller-supplied XFF."""
     if request.client and request.client.host:
         return request.client.host
     return "unknown"

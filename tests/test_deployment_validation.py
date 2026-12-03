@@ -25,24 +25,20 @@ def test_render_config_has_healthcheck_and_persistent_storage():
 
 
 
-def test_compose_config_names_required_services():
+def test_compose_config_uses_persistent_sqlite_storage():
     config = yaml.safe_load(
         (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
     )
 
-    assert {"lta-gateway", "postgres", "redis"}.issubset(
-        config["services"]
-    )
+    assert set(config["services"]) == {"lta-gateway"}
 
     gateway = config["services"]["lta-gateway"]
-    assert (
-        gateway["depends_on"]["postgres"]["condition"]
-        == "service_healthy"
+    assert gateway["environment"]["LTA_AUDIT_DB_URL"] == (
+        "sqlite:////var/data/lta_audit_ledger.db"
     )
-    assert (
-        gateway["depends_on"]["redis"]["condition"]
-        == "service_healthy"
-    )
+    assert "lta_audit_data:/var/data" in gateway["volumes"]
+    assert "lta_audit_data" in config["volumes"]
+    assert "depends_on" not in gateway
 
 
 def test_ci_runs_complete_validation_suite():

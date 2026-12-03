@@ -138,14 +138,8 @@ def _extract_api_key(
     return None
 
 
-def _client_ip(request: Request, trusted_hops: int = 0) -> str:
-    forwarded = request.headers.get("x-forwarded-for", "")
-    if forwarded:
-        parts = [p.strip() for p in forwarded.split(",") if p.strip()]
-        if trusted_hops > 0 and len(parts) >= trusted_hops:
-            return parts[-trusted_hops]
-        if parts:
-            return parts[0]
+def _client_ip(request: Request) -> str:
+    """Use the direct peer; do not trust caller-supplied forwarding headers."""
     if request.client and request.client.host:
         return request.client.host
     return "unknown"
@@ -752,7 +746,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             )
 
         def _reject_auth(vector: str, message: str) -> None:
-            ip = _client_ip(request, cfg.trusted_proxy_hops)
+            ip = _client_ip(request)
             allowed_auth, rem_auth = auth_fail_limiter.check(f"auth_fail:{ip}", auth_fail_limit_rpm)
             if not allowed_auth:
                 raise HTTPException(

@@ -66,7 +66,13 @@ def test_header_extractors_and_short_hash_padding() -> None:
         headers={"x-forwarded-for": "203.0.113.10, 10.0.0.1"},
         client=SimpleNamespace(host="127.0.0.1"),
     )
-    assert lta_app_mod._client_ip(req_xff) == "203.0.113.10"  # type: ignore[arg-type]
+    assert lta_app_mod._client_ip(req_xff) == "127.0.0.1"
+
+    req_without_peer = SimpleNamespace(
+        headers={"x-forwarded-for": "203.0.113.10"},
+        client=None,
+    )
+    assert lta_app_mod._client_ip(req_without_peer) == "unknown"  # type: ignore[arg-type]
 
     short_hex = "a" * 32
     assert lta_app_mod._extract_entry_hash({"digest": short_hex}, "seed") == ""

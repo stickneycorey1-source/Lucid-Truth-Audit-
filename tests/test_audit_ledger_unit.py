@@ -271,28 +271,13 @@ def test_sqlite_ping_false_and_rollback_on_error(tmp_path: Path) -> None:
     assert ledger.ping() is False
 
 
-def test_postgres_pool_and_psycopg_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
-    pool_mod = types.ModuleType("psycopg_pool")
-    pool_mod.ConnectionPool = _FakeConnectionPool
-    monkeypatch.setitem(sys.modules, "psycopg_pool", pool_mod)
-
-    pg_ledger = AuditLedger("postgresql://user:pass@localhost:5432/lta")
-    assert pg_ledger.ping() is True
-
-    rec = pg_ledger.record(
-        tenant_id="p2_pilot",
-        endpoint="/v1/chat/completions",
-        policy_pack="fmcsa",
-        provider="mock",
-        action="ALLOW",
-        http_status=200,
-        vector=None,
-        redactions=[],
-        raw_payload_for_digest="pg payload",
-        latency_ms=5.0,
-    )
-    assert rec.seq_id == 1
-    assert pg_ledger.verify_chain() == (True, 1, None)
-
-    pg_ledger.close()
-    assert pg_ledger.ping() is False
+@pytest.mark.parametrize(
+    "db_url",
+    [
+        "postgresql://user:pass@localhost:5432/lta",
+        "postgres://user:pass@localhost:5432/lta",
+    ],
+)
+def test_postgres_urls_fail_closed_instead_of_using_memory(db_url: str) -> None:
+    with pytest.raises(ValueError, match="PostgreSQL URLs are not supported"):
+        AuditLedger(db_url)

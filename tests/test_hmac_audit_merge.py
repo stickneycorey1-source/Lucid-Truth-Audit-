@@ -12,7 +12,6 @@ def test_merged_hmac_checkpoints_and_gemini_model_default(tmp_path):
         audit_db_url=f"sqlite:///{tmp_path / 'ledger.db'}",
         hmac_audit_db_path=str(tmp_path / "hmac.db"),
         audit_hmac_key=hmac_key,
-        trusted_proxy_hops=1,
         tenants={
             hash_api_key(raw_key): TenantConfig(
                 tenant_id="acme-tenant",
@@ -43,3 +42,25 @@ def test_merged_hmac_checkpoints_and_gemini_model_default(tmp_path):
     bad_resp = client.post("/v1/audit/checkpoint/verify", json={"checkpoint": bad_cp}, headers=headers)
     assert bad_resp.status_code == 200
     assert bad_resp.json()["ok"] is False
+
+
+def test_verify_cached_sees_events_written_by_another_instance(tmp_path):
+    from lta.hmac_audit import HmacAuditLog
+
+    db_path = str(tmp_path / "shared_hmac.db")
+    key = b"x" * 32
+
+    first = HmacAuditLog(db_path, key)
+    first.record("tenant-a", "audit.created")
+    assert first.verify_cached()["checked"] == 1
+
+    second = HmacAuditLog(db_path, key)
+    second.record("tenant-a", "audit.created")
+
+    result = first.verify_cached()
+    assert result == {
+        "ok": True,
+        "checked": 2,
+        "broken_at": None,
+        "reason": None,
+    }

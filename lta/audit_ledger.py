@@ -125,12 +125,23 @@ class AuditRecord:
 
 
 class AuditLedger:
-    """Hash-chained audit ledger backed by SQLite (with Postgres URL fallback to in-memory SQLite)."""
+    """Hash-chained audit ledger backed by SQLite.
+
+    PostgreSQL URLs are rejected explicitly. This implementation
+    must never silently substitute ephemeral storage for a
+    requested persistent database.
+    """
 
     GENESIS_HASH = "0" * 64
 
     def __init__(self, db_url: str = "sqlite:///:memory:", *, pool: Any = None) -> None:
         self.db_url = (db_url or "sqlite:///:memory:").strip()
+        if self.db_url.lower().startswith(("postgres://", "postgresql://")):
+            raise ValueError(
+                "PostgreSQL URLs are not supported by this SQLite-only AuditLedger. "
+                "Refusing to fall back to in-memory SQLite; configure a persistent "
+                "sqlite:/// database path or use a PostgreSQL-capable ledger backend."
+            )
         self._pool = pool
         self._lock = threading.Lock()
         self._schema_initialized = False
@@ -168,7 +179,9 @@ class AuditLedger:
             path = db_url[len("sqlite://") :]
             return path if path else ":memory:"
         if db_url.startswith(("postgres://", "postgresql://")):
-            return ":memory:"
+            raise ValueError(
+                "PostgreSQL URLs are not supported by this SQLite-only AuditLedger."
+            )
         return db_url
 
     def _ensure_schema(self) -> None:
@@ -176,6 +189,21 @@ class AuditLedger:
             return
         if self._connection is None:
             return
+
+        required_cols = {
+            "seq_id", "audit_id", "timestamp", "tenant_id",
+            "endpoint", "event_type", "action", "provider",
+            "latency_ms", "policy_version", "payload_json",
+            "prev_hash", "entry_hash", "provenance_hash",
+            "provenance_json", "provenance_json_sha256",
+        }
+
+        # Only these two columns are recognized additive migrations.
+        additive_columns = {
+            "provenance_json": "TEXT NOT NULL DEFAULT '{}'",
+            "provenance_json_sha256": "TEXT NOT NULL DEFAULT ''",
+        }
+
         with self._connection:
             self._connection.execute(
                 """
@@ -199,42 +227,43 @@ class AuditLedger:
                 )
                 """
             )
-            required_cols = {
-                "seq_id", "audit_id", "timestamp", "tenant_id", "endpoint",
-                "event_type", "action", "provider", "latency_ms",
-                "policy_version", "payload_json", "prev_hash", "entry_hash",
-                "provenance_hash", "provenance_json", "provenance_json_sha256",
-            }
+
             cols = {
                 row[1]
-                for row in self._connection.execute("PRAGMA table_info(audit_events)").fetchall()
+                for row in self._connection.execute(
+                    "PRAGMA table_info(audit_events)"
+                ).fetchall()
             }
-            if not required_cols.issubset(cols):
-                import time as _t
-                legacy_name = f"audit_events_legacy_{int(_t.time() * 1000)}"
-                self._connection.execute(f"ALTER TABLE audit_events RENAME TO {legacy_name}")
-                self._connection.execute(
-                    """
-                    CREATE TABLE audit_events (
-                        seq_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                        audit_id TEXT NOT NULL UNIQUE,
-                        timestamp TEXT NOT NULL,
-                        tenant_id TEXT NOT NULL,
-                        endpoint TEXT NOT NULL,
-                        event_type TEXT NOT NULL,
-                        action TEXT NOT NULL,
-                        provider TEXT NOT NULL,
-                        latency_ms REAL NOT NULL,
-                        policy_version TEXT NOT NULL,
-                        payload_json TEXT NOT NULL,
-                        prev_hash TEXT NOT NULL,
-                        entry_hash TEXT NOT NULL,
-                        provenance_hash TEXT NOT NULL,
-                        provenance_json TEXT NOT NULL DEFAULT '{}',
-                        provenance_json_sha256 TEXT NOT NULL DEFAULT ''
-                    )
-                    """
+
+            missing = required_cols - cols
+            unsupported_missing = missing - additive_columns.keys()
+            if unsupported_missing:
+                raise RuntimeError(
+                    "Audit ledger schema is missing unsupported "
+                    "required columns; refusing to alter or replace "
+                    "the existing ledger: "
+                    + ", ".join(sorted(unsupported_missing))
                 )
+
+            for column in sorted(missing):
+                definition = additive_columns[column]
+                self._connection.execute(
+                    f"ALTER TABLE audit_events ADD COLUMN "
+                    f"{column} {definition}"
+                )
+
+            final_cols = {
+                row[1]
+                for row in self._connection.execute(
+                    "PRAGMA table_info(audit_events)"
+                ).fetchall()
+            }
+            if not required_cols.issubset(final_cols):
+                raise RuntimeError(
+                    "Audit ledger schema migration did not produce "
+                    "the required schema; refusing to continue."
+                )
+
         self._schema_initialized = True
 
     def _check_open(self) -> sqlite3.Connection:

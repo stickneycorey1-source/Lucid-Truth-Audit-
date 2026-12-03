@@ -83,7 +83,6 @@ class Settings:
     environment: str = "production"
     default_provider: str = "mock"
     tenants: Dict[str, TenantConfig] = field(default_factory=dict)
-    trusted_proxy_hops: int = 0
     hmac_audit_db_path: str = ""
     audit_hmac_key: Optional[bytes] = None
     audit_verify_ttl_sec: float = 30.0
@@ -263,16 +262,6 @@ class Settings:
                 hmac_db_path,
             )
         try:
-            proxy_hops = max(0, int(os.environ.get("TRUSTED_PROXY_HOPS", os.environ.get("LTA_TRUSTED_PROXY_HOPS", "0"))))
-        except ValueError:
-            logger.warning("TRUSTED_PROXY_HOPS is not an integer; using 0.")
-            proxy_hops = 0
-        if proxy_hops == 0:
-            logger.warning(
-                "TRUSTED_PROXY_HOPS is 0: client IP is taken from the first X-Forwarded-For value, "
-                "which callers can spoof, weakening IP-based rate limits."
-            )
-        try:
             verify_ttl = max(1.0, float(os.environ.get("AUDIT_VERIFY_TTL_SEC", "30.0")))
         except ValueError:
             verify_ttl = 30.0
@@ -285,7 +274,6 @@ class Settings:
             environment=environment,
             default_provider=default_provider,
             tenants=tenants,
-            trusted_proxy_hops=proxy_hops,
             hmac_audit_db_path=hmac_db_path,
             audit_hmac_key=hmac_bytes,
             audit_verify_ttl_sec=verify_ttl,

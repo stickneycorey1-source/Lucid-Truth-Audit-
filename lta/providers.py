@@ -38,6 +38,22 @@ class ProviderResponse:
     raw_text: str = ""
 
 
+
+def _safe_url_for_error(url: str) -> str:
+    """Return a URL without credentials, query parameters, or fragments."""
+    try:
+        parsed = urlparse(str(url))
+        if not parsed.hostname:
+            return "[REDACTED_URL]"
+        host = parsed.hostname
+        if ":" in host and not host.startswith("["):
+            host = f"[{host}]"
+        if parsed.port is not None:
+            host = f"{host}:{parsed.port}"
+        return f"{parsed.scheme}://{host}{parsed.path}"
+    except (TypeError, ValueError):
+        return "[REDACTED_URL]"
+
 def _scrub_secrets(text: str, *, replacement: str = "[REDACTED_SECRET]") -> str:
     """Redact common tokens, bearer headers, API keys, and key=value secrets from strings."""
     if not isinstance(text, str) or not text:
@@ -151,24 +167,38 @@ async def _post_json(
     http_client: Any = None,
     max_retries: int = 0,
 ) -> Dict[str, Any]:
-    """POST JSON payload asynchronously with optional retry on transient 503."""
+    """POST JSON with controlled errors and optional retry on HTTP 503."""
     eff_timeout = float(timeout_s if timeout_s is not None else timeout)
     req_headers = {"Content-Type": "application/json", **(headers or {})}
     attempts = 0
+
     while True:
         attempts += 1
         client = http_client
         owns_client = False
+
         if client is None:
             client = httpx.AsyncClient(timeout=eff_timeout)
             owns_client = True
+
         try:
-            resp = await client.post(url, headers=req_headers, json=payload, timeout=eff_timeout)
+            try:
+                resp = await client.post(
+                    url,
+                    headers=req_headers,
+                    json=payload,
+                    timeout=eff_timeout,
+                )
+            except httpx.RequestError as exc:
+                raise UpstreamProviderError(
+                    f"Upstream request failed ({type(exc).__name__})"
+                ) from None
         finally:
             if owns_client and hasattr(client, "aclose"):
                 await client.aclose()
 
         status = getattr(resp, "status_code", 200)
+
         if status == 503 and attempts <= max(0, int(max_retries)):
             await asyncio.sleep(0)
             continue
@@ -180,13 +210,32 @@ async def _post_json(
                     raw_err = json.dumps(resp.json())
                 except Exception:
                     raw_err = str(status)
-            scrubbed_err = _scrub_secrets(raw_err, replacement="[REDACTED_SECRET]")
-            raise UpstreamProviderError(f"HTTP {status} from {url}: {scrubbed_err}")
 
-        if hasattr(resp, "json"):
+            scrubbed_err = _scrub_secrets(
+                raw_err,
+                replacement="[REDACTED_SECRET]",
+            )
+            raise UpstreamProviderError(
+                f"HTTP {status} from {_safe_url_for_error(url)}: {scrubbed_err}"
+            )
+
+        if not hasattr(resp, "json"):
+            return {}
+
+        try:
             data = resp.json()
-            return data() if callable(data) else data
-        return {}
+            data = data() if callable(data) else data
+        except ValueError as exc:
+            raise UpstreamProviderError(
+                "Upstream returned invalid JSON"
+            ) from None
+
+        if not isinstance(data, dict):
+            raise UpstreamProviderError(
+                "Upstream JSON response must be an object"
+            )
+
+        return data
 
 
 async def call_upstream(

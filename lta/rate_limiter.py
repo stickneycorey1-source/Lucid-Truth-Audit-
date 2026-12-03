@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import logging
 import math
 import time
+from threading import RLock
 from typing import Callable, Deque, Iterator, Optional
 
 logger = logging.getLogger("lta.rate_limiter")
@@ -60,13 +61,14 @@ class SlidingWindowRateLimiter:
         )
         self.redis_url = redis_url or ""
         self._clock = clock
+        self._lock = RLock()
         self._buckets: OrderedDict[str, Deque[float]] = OrderedDict()
         self._last_prune: float = float(self._clock())
 
         if self.redis_url:
             logger.warning(
-                "SlidingWindowRateLimiter configured with redis_url=%s, but using local process memory storage.",
-                self.redis_url,
+                "SlidingWindowRateLimiter received redis_url, but Redis "
+                "storage is not implemented; using local process memory."
             )
 
     def _prune_at(self, now: float) -> int:
@@ -85,13 +87,19 @@ class SlidingWindowRateLimiter:
         return removed_count
 
     def prune_expired(self) -> int:
-        return self._prune_at(float(self._clock()))
+        with self._lock:
+            return self._prune_at(float(self._clock()))
 
     def tracked_keys(self) -> int:
-        self._prune_at(float(self._clock()))
-        return len(self._buckets)
+        with self._lock:
+            self._prune_at(float(self._clock()))
+            return len(self._buckets)
 
     def check(self, key: str = "default", limit: Optional[int] = None) -> RateLimitDecision:
+        with self._lock:
+            return self._check_locked(key=key, limit=limit)
+
+    def _check_locked(self, key: str = "default", limit: Optional[int] = None) -> RateLimitDecision:
         now = float(self._clock())
         effective_limit = self.max_requests if limit is None else int(limit)
 
@@ -156,7 +164,8 @@ class SlidingWindowRateLimiter:
         return self.check(key=key, limit=limit).allowed
 
     def reset(self, key: Optional[str] = None) -> None:
-        if key is None:
-            self._buckets.clear()
-        else:
-            self._buckets.pop(key, None)
+        with self._lock:
+            if key is None:
+                self._buckets.clear()
+            else:
+                self._buckets.pop(key, None)

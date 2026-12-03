@@ -26,8 +26,6 @@ services:
         value: "60"
       - key: LTA_GEMINI_MODEL
         value: "gemini-2.5-flash"
-      - key: TRUSTED_PROXY_HOPS
-        value: "1"
       - key: AUDIT_HMAC_KEY
         generateValue: true
       - key: AUDIT_DB_PATH

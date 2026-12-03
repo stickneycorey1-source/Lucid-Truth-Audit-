@@ -271,3 +271,72 @@ def test_post_json_and_provider_adapters(monkeypatch):
         assert fb_res.provider == "gemini:simulated"
 
     asyncio.run(run_all())
+
+def test_post_json_controls_network_and_response_errors():
+    async def run_case(handler, expected_message):
+        transport = httpx.MockTransport(handler)
+        async with httpx.AsyncClient(transport=transport) as client:
+            with pytest.raises(
+                UpstreamProviderError,
+                match=expected_message,
+            ):
+                await _post_json(
+                    "https://example.test/provider",
+                    payload={"test": True},
+                    http_client=client,
+                    timeout_s=2.0,
+                )
+
+    async def connection_failure(request):
+        raise httpx.ConnectError(
+            "connection refused",
+            request=request,
+        )
+
+    async def timeout_failure(request):
+        raise httpx.ReadTimeout(
+            "upstream timed out",
+            request=request,
+        )
+
+    async def invalid_json(request):
+        return httpx.Response(
+            200,
+            content=b"this is not json",
+        )
+
+    async def non_object_json(request):
+        return httpx.Response(
+            200,
+            json=["unexpected", "array"],
+        )
+
+    async def run_all():
+        await run_case(connection_failure, "ConnectError")
+        await run_case(timeout_failure, "ReadTimeout")
+        await run_case(invalid_json, "invalid JSON")
+        await run_case(non_object_json, "must be an object")
+
+    asyncio.run(run_all())
+
+
+def test_post_json_error_hides_url_credentials_query_and_fragment():
+    async def handler(url, *, headers, payload, timeout):
+        return _FakeResponse(status_code=401, text="denied", url=url)
+
+    async def run():
+        url = "https://user:pass@example.test/v1?api_key=querysecret#fragmentsecret"
+        with pytest.raises(UpstreamProviderError) as exc:
+            await _post_json(
+                url,
+                payload={},
+                http_client=_FakeAsyncClient(handler),
+                timeout_s=2.0,
+            )
+
+        message = str(exc.value)
+        assert "example.test/v1" in message
+        for secret in ("user", "pass", "querysecret", "fragmentsecret"):
+            assert secret not in message
+
+    asyncio.run(run())
