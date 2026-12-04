@@ -272,3 +272,56 @@ def test_concurrent_same_nonce_is_accepted_only_once(tmp_path, monkeypatch):
 
     assert sorted(outcomes) == ["accepted", "rejected"]
     assert len(stores[0].list_records("tenant-a")) == 1
+
+
+
+def test_trust_bundle_rejects_non_boolean_revocation_flag():
+    receipt, trust, payload = _signed_fixture()
+    trust["keys"][0]["revoked"] = "false"
+    result = verify_signed_receipt(
+        receipt, trust, tenant_id="tenant-a", evidence_id="evidence-001",
+        payload=payload,
+    )
+    assert result["status"] == "unverified_missing_trust"
+    assert result["reason_code"] == "missing_or_invalid_trust_bundle"
+
+
+def test_trust_bundle_rejects_unknown_top_level_fields():
+    receipt, trust, payload = _signed_fixture()
+    trust["caller_public_key"] = trust["keys"][0]["public_key"]
+    result = verify_signed_receipt(
+        receipt, trust, tenant_id="tenant-a", evidence_id="evidence-001",
+        payload=payload,
+    )
+    assert result["status"] == "unverified_missing_trust"
+
+
+def test_trust_bundle_rejects_duplicate_key_ids():
+    receipt, trust, payload = _signed_fixture()
+    trust["keys"].append(dict(trust["keys"][0]))
+    result = verify_signed_receipt(
+        receipt, trust, tenant_id="tenant-a", evidence_id="evidence-001",
+        payload=payload,
+    )
+    assert result["reason_code"] == "unknown_or_ambiguous_key"
+
+
+def test_trust_bundle_rejects_empty_or_duplicate_tenant_scopes():
+    receipt, trust, payload = _signed_fixture()
+    trust["keys"][0]["tenant_ids"] = ["tenant-a", "tenant-a"]
+    result = verify_signed_receipt(
+        receipt, trust, tenant_id="tenant-a", evidence_id="evidence-001",
+        payload=payload,
+    )
+    assert result["status"] == "unverified_missing_trust"
+
+
+def test_trust_bundle_rejects_oversized_bundle():
+    receipt, trust, payload = _signed_fixture()
+    trust["bundle_id"] = "x" * 300_000
+    result = verify_signed_receipt(
+        receipt, trust, tenant_id="tenant-a", evidence_id="evidence-001",
+        payload=payload,
+    )
+    assert result["status"] == "unverified_missing_trust"
+    assert result["reason_code"] == "missing_or_invalid_trust_bundle"
