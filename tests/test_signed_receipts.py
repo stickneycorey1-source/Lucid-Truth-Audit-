@@ -188,3 +188,70 @@ def test_evidence_store_binds_and_offline_verifies_signed_receipt(tmp_path, monk
     untrusted = EvidenceChainStore.verify_records(exported)
     assert untrusted["chain_valid"] is True
     assert untrusted["signed_receipts"][0]["status"] == "unverified_missing_trust"
+
+
+
+def test_expired_key_is_rejected():
+    receipt, trust, payload = _signed_fixture()
+    trust["keys"][0]["not_after"] = "2026-12-03T23:59:59Z"
+    result = verify_signed_receipt(
+        receipt, trust, tenant_id="tenant-a", evidence_id="evidence-001",
+        payload=payload, now=__import__("datetime").datetime(2026, 12, 4, tzinfo=__import__("datetime").timezone.utc),
+    )
+    assert result["reason_code"] == "receipt_outside_key_validity"
+
+
+def test_not_yet_valid_key_is_rejected():
+    receipt, trust, payload = _signed_fixture()
+    trust["keys"][0]["not_before"] = "2026-12-05T00:00:00Z"
+    result = verify_signed_receipt(
+        receipt, trust, tenant_id="tenant-a", evidence_id="evidence-001",
+        payload=payload, now=__import__("datetime").datetime(2026, 12, 4, tzinfo=__import__("datetime").timezone.utc),
+    )
+    assert result["reason_code"] == "receipt_outside_key_validity"
+
+
+def test_tenant_not_in_trust_key_scope_is_rejected():
+    receipt, trust, payload = _signed_fixture()
+    trust["keys"][0]["tenant_ids"] = ["tenant-b"]
+    result = verify_signed_receipt(
+        receipt, trust, tenant_id="tenant-a", evidence_id="evidence-001",
+        payload=payload,
+    )
+    assert result["reason_code"] == "tenant_scope_mismatch"
+
+
+def test_malformed_trust_bundle_is_unverified():
+    receipt, trust, payload = _signed_fixture()
+    trust["keys"] = "not-a-list"
+    result = verify_signed_receipt(
+        receipt, trust, tenant_id="tenant-a", evidence_id="evidence-001",
+        payload=payload,
+    )
+    assert result["status"] == "unverified_missing_trust"
+    assert result["reason_code"] == "missing_or_invalid_trust_bundle"
+
+
+def test_future_dated_receipt_is_rejected():
+    receipt, trust, payload = _signed_fixture()
+    receipt["body"]["issued_at"] = "2026-12-05T00:00:00Z"
+    # The receipt signature is intentionally not regenerated after mutation.
+    result = verify_signed_receipt(
+        receipt, trust, tenant_id="tenant-a", evidence_id="evidence-001",
+        payload=payload,
+        now=__import__("datetime").datetime(2026, 12, 4, tzinfo=__import__("datetime").timezone.utc),
+    )
+    assert result["reason_code"] == "receipt_issued_in_future"
+
+
+def test_same_nonce_is_rejected_across_store_instances(tmp_path, monkeypatch):
+    from app.evidence_chain import EvidenceChainStore
+
+    receipt, trust_bundle, payload = _signed_fixture()
+    monkeypatch.setenv("LTA_EVALUATOR_TRUST_BUNDLE_JSON", json.dumps(trust_bundle))
+    db_path = str(tmp_path / "shared-signed-evidence.db")
+    first_store = EvidenceChainStore(db_path)
+    second_store = EvidenceChainStore(db_path)
+    first_store.add("tenant-a", {**payload, "signed_execution_receipt": receipt})
+    with pytest.raises(ValueError, match="nonce has already been used"):
+        second_store.add("tenant-a", {**payload, "signed_execution_receipt": receipt})
