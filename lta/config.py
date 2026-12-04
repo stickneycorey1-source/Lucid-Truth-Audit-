@@ -78,6 +78,7 @@ class TenantConfig:
 class Settings:
     policy_dir: str = "./policy_packs"
     audit_db_url: str = "sqlite:///./lucid_audit_ledger.db"
+    governance_db_path: str = "./lta_governance.db"
     redis_url: Optional[str] = ""
     upstream_timeout_s: float = 10.0
     environment: str = "production"
@@ -115,6 +116,8 @@ class Settings:
     def from_env(cls) -> "Settings":
         policy_dir = os.environ.get("LTA_POLICY_DIR", "./policy_packs")
         audit_db_url = os.environ.get("LTA_AUDIT_DB_URL", "sqlite:///./lucid_audit_ledger.db")
+        default_governance_db = "/var/data/lta_governance.db" if os.path.isdir("/var/data") else "./lta_governance.db"
+        governance_db_path = (os.environ.get("LTA_GOVERNANCE_DB_PATH") or default_governance_db).strip()
         redis_url = os.environ.get("LTA_REDIS_URL", "")
         environment = os.environ.get("LTA_ENV", "production")
         default_provider = os.environ.get("LTA_DEFAULT_PROVIDER", "mock")
@@ -269,6 +272,7 @@ class Settings:
         return cls(
             policy_dir=policy_dir,
             audit_db_url=audit_db_url,
+            governance_db_path=governance_db_path,
             redis_url=redis_url,
             upstream_timeout_s=upstream_timeout_s,
             environment=environment,
