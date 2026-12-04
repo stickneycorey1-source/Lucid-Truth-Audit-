@@ -3,12 +3,20 @@
 ## Current release contract
 
 The governance inventory uses a separate SQLite database configured by
-`LTA_GOVERNANCE_DB_PATH`. The current schema version is **2**.
+`LTA_GOVERNANCE_DB_PATH`. The current schema version is **3**.
 
-The application initializes a new, empty database at the current schema version.
-If the database already contains a different schema version, startup fails closed
-with an unsupported-schema error. The application does not automatically migrate,
-downgrade, or reset an existing governance database.
+The application initializes a genuinely empty database at schema version 3.
+A supported schema-version-2 database is migrated transactionally to version 3
+during initialization. The migration validates required version-2 tables and
+columns, creates the requirements catalogue and applicability tables, indexes,
+foreign keys and append-only triggers, and advances the version only after all
+DDL succeeds. A failed migration rolls back its schema changes and leaves the
+version at 2.
+
+Schema version 1, malformed or duplicate version metadata, unversioned non-empty
+databases, and newer/unknown versions fail closed. The application never
+downgrades or resets an existing database. The v2-to-v3 migration is not a
+substitute for a production backup and approved release procedure.
 
 This is intentional. Do not change the schema-version guard to silently accept an
 older or newer version.
@@ -21,7 +29,7 @@ older or newer version.
    explicitly approved for this release. Do not point this release at an
    unverified existing database.
 3. Confirm the service's database path and persistent-storage configuration.
-4. Record the deployed application commit and the expected schema version (2).
+4. Record the deployed application commit and the expected schema version (3).
 5. Verify readiness reports both the gateway audit ledger and governance
    database healthy after startup.
 6. Run the governance API tests and the production smoke test. The existing
@@ -30,13 +38,15 @@ older or newer version.
 
 ## Required procedure for a future schema change
 
-Every schema change that is not compatible with schema version 2 must ship with
+Every schema change that is not compatible with schema version 3 must ship with
 an explicit, reviewed migration before it is enabled against an existing
 production database.
 
 The migration change must include:
 
 - A numbered, one-way migration from each supported prior schema version.
+- For the current release, only schema version 2 is a supported migration source;
+  schema version 1 remains unsupported.
 - A documented precondition and postcondition for every migration.
 - Tests against a real temporary SQLite database created with the prior schema,
   including populated records and governance events.
@@ -78,10 +88,15 @@ restore-time objectives must be set by the service operator.
 
 ## Operational limitations
 
-- No automatic schema migration is currently implemented.
-- No migration from schema version 1 to 2 is currently provided.
+- Startup performs only the explicit v2-to-v3 migration described above.
+- No migration from schema version 1 to 2 or 3 is provided.
 - The application must not be pointed at a version-1 database until a reviewed
   migration is implemented and tested.
+- Catalogue release digests are stored metadata; the current API does not ingest
+  or independently recompute a legal-source snapshot. Catalogue entries are
+  visible only when the release is marked published and the entry reviewed.
+- The catalogue is intentionally empty until legal content has been sourced,
+  version-pinned, reviewed, and added through a controlled release process.
 - SQLite triggers enforce append-only/immutable behavior through ordinary
   database operations. They are not cryptographic tamper evidence against an
   operator who can modify the database file or schema.
