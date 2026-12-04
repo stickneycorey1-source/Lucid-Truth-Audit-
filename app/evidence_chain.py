@@ -8,6 +8,8 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
+from app.signed_receipts import verify_signed_receipt
+
 
 class DuplicateEvidenceError(Exception):
     pass
@@ -104,9 +106,12 @@ class EvidenceChainStore:
     ) -> Dict[str, Any]:
         if not tenant_id or not tenant_id.strip():
             raise ValueError("tenant_id must be a non-empty string")
-        resolved_evidence_id = (evidence_id or "").strip() or str(uuid.uuid4())
-        created_at = datetime.now(timezone.utc).isoformat()
         normalized_payload = dict(payload)
+        signed_execution_receipt = normalized_payload.pop("signed_execution_receipt", None)
+        receipt_body = signed_execution_receipt.get("body") if isinstance(signed_execution_receipt, dict) else None
+        receipt_evidence_id = receipt_body.get("evidence_id") if isinstance(receipt_body, dict) else None
+        resolved_evidence_id = (evidence_id or receipt_evidence_id or "").strip() or str(uuid.uuid4())
+        created_at = datetime.now(timezone.utc).isoformat()
         normalized_payload.pop("conclusion_origin", None)
         normalized_payload.pop("conclusion_schema_version", None)
 
@@ -246,6 +251,30 @@ class EvidenceChainStore:
         else:
             normalized_payload["conclusion_origin"] = "submitted"
         normalized_payload["conclusion_schema_version"] = 1
+
+        if signed_execution_receipt is not None:
+            trust_bundle_raw = os.getenv("LTA_EVALUATOR_TRUST_BUNDLE_JSON", "")
+            if not trust_bundle_raw:
+                raise ValueError("signed_execution_receipt requires LTA_EVALUATOR_TRUST_BUNDLE_JSON")
+            try:
+                trust_bundle = json.loads(trust_bundle_raw)
+            except json.JSONDecodeError as exc:
+                raise ValueError("LTA_EVALUATOR_TRUST_BUNDLE_JSON must contain valid JSON") from exc
+            receipt_result = verify_signed_receipt(
+                signed_execution_receipt,
+                trust_bundle,
+                tenant_id=tenant_id,
+                evidence_id=resolved_evidence_id,
+                payload=normalized_payload,
+            )
+            if receipt_result.get("status") != "verified_signed_receipt":
+                raise ValueError(
+                    "signed_execution_receipt rejected: "
+                    + str(receipt_result.get("reason_code", "verification_failed"))
+                )
+            normalized_payload["signed_execution_receipt"] = signed_execution_receipt
+            normalized_payload["signed_execution_receipt_verification"] = receipt_result
+
         payload_json = self._canonical_json(normalized_payload)
 
         # BEGIN IMMEDIATE serializes competing writers before reading
@@ -420,6 +449,7 @@ class EvidenceChainStore:
         *,
         expected_head_hash: Optional[str] = None,
         expected_record_count: Optional[int] = None,
+        trust_bundle: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """Verify exported evidence records without opening the source database.
 
@@ -451,6 +481,7 @@ class EvidenceChainStore:
         seen_ids = set()
         tenant = None
         head_hash = None
+        signed_receipt_results = []
 
         for item in ordered:
             if not isinstance(item, dict):
@@ -507,6 +538,37 @@ class EvidenceChainStore:
                     "error": evaluation_error,
                     "head_hash": head_hash,
                 }
+
+            signed_receipt = parsed_payload.get("signed_execution_receipt")
+            if signed_receipt is not None:
+                if trust_bundle is None:
+                    receipt_result = {
+                        "status": "unverified_missing_trust",
+                        "reason_code": "trust_bundle_not_supplied",
+                        "signature_valid": False,
+                        "signer_trusted": False,
+                        "evidence_binding_valid": False,
+                        "claim_truth_verified": False,
+                    }
+                else:
+                    receipt_result = verify_signed_receipt(
+                        signed_receipt, trust_bundle, tenant_id=tenant_id,
+                        evidence_id=evidence_id, payload=parsed_payload,
+                    )
+                signed_receipt_results.append({
+                    "evidence_id": evidence_id,
+                    **receipt_result,
+                })
+            elif parsed_payload.get("evaluation_manifest") is not None:
+                signed_receipt_results.append({
+                    "evidence_id": evidence_id,
+                    "status": "caller_asserted_only",
+                    "reason_code": "no_signed_receipt",
+                    "signature_valid": False,
+                    "signer_trusted": False,
+                    "evidence_binding_valid": False,
+                    "claim_truth_verified": False,
+                })
 
             if tenant is None:
                 tenant = tenant_id
@@ -568,6 +630,8 @@ class EvidenceChainStore:
             "broken_at_record": None,
             "error": None,
             "head_hash": head_hash,
+            "signed_receipts": signed_receipt_results,
+            "claim_truth_verified": False,
         }
 
     def verify(self, tenant_id: str) -> Dict[str, Any]:
