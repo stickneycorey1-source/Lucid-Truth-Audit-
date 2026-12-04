@@ -337,7 +337,7 @@ class GovernanceStore:
                 )
                 conn.execute(
                     "CREATE INDEX IF NOT EXISTS idx_governance_requirement_assessments_tenant_system "
-                    "ON governance_requirement_assessments(tenant_id, system_id, rowid)"
+                    "ON governance_requirement_assessments(tenant_id, system_id, created_at, assessment_id)"
                 )
                 conn.execute(
                     """
