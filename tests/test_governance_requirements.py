@@ -202,10 +202,9 @@ def test_requirement_assessments_are_tenant_scoped_append_only_and_supersedable(
             "missing_information": "Operator role needs confirmation.",
         },
     )
-    with pytest.raises(GovernanceNotFound):
-        store.get_requirement_assessment(
-            tenant_id="tenant-b", assessment_id=first["assessment_id"]
-        )
+    assert store.get_requirement_assessment(
+        tenant_id="tenant-b", assessment_id=first["assessment_id"]
+    ) is None
     with pytest.raises(GovernanceNotFound):
         store.create_requirement_assessment(
             tenant_id="tenant-b",
