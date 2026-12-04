@@ -262,7 +262,7 @@ class GovernanceStore:
         with closing(self._connect()) as conn:
             rows = conn.execute(
                 "SELECT event_json FROM governance_events "
-                "WHERE tenant_id=? ORDER BY occurred_at, event_id LIMIT ?",
+                "WHERE tenant_id=? ORDER BY rowid ASC LIMIT ?",
                 (tenant_id, limit),
             ).fetchall()
         return [json.loads(row["event_json"]) for row in rows]
@@ -428,6 +428,36 @@ class GovernanceStore:
             "valid_from": _text(data.get("valid_from", now), "valid_from", required=True, limit=64),
             "valid_to": _text(data.get("valid_to", ""), "valid_to", limit=64) or None,
         }
+
+        def _parse_timestamp(value: str, field: str) -> datetime:
+            try:
+                parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            except ValueError as exc:
+                raise GovernanceValidationError(
+                    f"{field} must be an ISO 8601 timestamp"
+                ) from exc
+            if parsed.tzinfo is None or parsed.utcoffset() is None:
+                raise GovernanceValidationError(
+                    f"{field} must include a timezone offset"
+                )
+            return parsed
+
+        valid_from_dt = _parse_timestamp(fields["valid_from"], "valid_from")
+        if fields["valid_to"] is not None:
+            valid_to_dt = _parse_timestamp(fields["valid_to"], "valid_to")
+            if valid_to_dt < valid_from_dt:
+                raise GovernanceValidationError(
+                    "valid_to must be greater than or equal to valid_from"
+                )
+
+        digest = fields["configuration_digest"]
+        if digest and (
+            len(digest) != 64
+            or any(char not in "0123456789abcdefABCDEF" for char in digest)
+        ):
+            raise GovernanceValidationError(
+                "configuration_digest must be a 64-character SHA-256 hex digest"
+            )
         with self._lock, closing(self._connect()) as conn:
             conn.execute("BEGIN IMMEDIATE")
             try:
