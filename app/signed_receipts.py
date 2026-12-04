@@ -32,6 +32,7 @@ _BODY_FIELDS = {
     "key_id",
     "tenant_id",
     "evidence_id",
+    "claim_sha256",
     "evaluator_artifact_sha256",
     "evaluation_input_sha256",
     "evaluation_output_sha256",
@@ -132,6 +133,7 @@ def verify_signed_receipt(
         return _failure("invalid_issued_at")
 
     for field in (
+        "claim_sha256",
         "evaluator_artifact_sha256",
         "evaluation_input_sha256",
         "evaluation_output_sha256",
@@ -193,7 +195,9 @@ def verify_signed_receipt(
     except InvalidSignature:
         return _failure("signature_verification_failed")
 
+    claim_digest = hashlib.sha256(str(payload.get("claim", "")).encode("utf-8")).hexdigest()
     expected_values = {
+        "claim_sha256": claim_digest,
         "evaluator_artifact_sha256": payload.get("evaluator_artifact_sha256"),
         "evaluation_input_sha256": hashlib.sha256(
             json.dumps(payload.get("evaluation_input"), sort_keys=True, ensure_ascii=False,
