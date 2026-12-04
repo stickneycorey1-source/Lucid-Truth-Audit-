@@ -372,38 +372,9 @@ def publish_package(
         conn.execute("PRAGMA busy_timeout=10000")
         conn.execute("BEGIN IMMEDIATE")
 
-        version_rows = conn.execute(
-            "SELECT version FROM governance_schema_version"
-        ).fetchall()
-        if len(version_rows) != 1 or version_rows[0]["version"] != 3:
-            raise CataloguePublicationError(
-                "publication requires exactly one governance schema version 3 row"
-            )
-        required_tables = {
-            "governance_catalogue_releases", "governance_requirements", "governance_events",
-        }
-        actual_tables = {
-            row["name"] for row in conn.execute(
-                "SELECT name FROM sqlite_master WHERE type='table'"
-            ).fetchall()
-        }
-        if not required_tables.issubset(actual_tables):
-            raise CataloguePublicationError("governance database schema is incomplete")
-        required_triggers = {
-            "governance_catalogue_releases_no_update",
-            "governance_catalogue_releases_no_delete",
-            "governance_requirements_no_update",
-            "governance_requirements_no_delete",
-            "governance_events_no_update",
-            "governance_events_no_delete",
-        }
-        actual_triggers = {
-            row["name"] for row in conn.execute(
-                "SELECT name FROM sqlite_master WHERE type='trigger'"
-            ).fetchall()
-        }
-        if not required_triggers.issubset(actual_triggers):
-            raise CataloguePublicationError("governance database is missing append-only triggers")
+        # Re-run the complete read-only schema contract after acquiring the write
+        # reservation. This closes the preflight-to-transaction schema-change gap.
+        _preflight_existing_v3_database(db_path)
 
         existing = conn.execute(
             "SELECT release_id FROM governance_catalogue_releases WHERE release_id=?",

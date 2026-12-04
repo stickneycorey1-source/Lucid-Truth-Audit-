@@ -191,20 +191,38 @@ def test_publication_rejects_unreviewed_package_without_writes(tmp_path: Path) -
         ).fetchone()[0] == 0
 
 
-def test_publication_rolls_back_catalogue_rows_if_event_append_fails(tmp_path: Path) -> None:
+def test_publication_rolls_back_catalogue_rows_if_event_append_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     db = _database(tmp_path)
     manifest = _reviewed_package(tmp_path)
-    with sqlite3.connect(db) as conn:
-        conn.execute(
-            """
-            CREATE TRIGGER reject_catalogue_publication_event
-            BEFORE INSERT ON governance_events
-            WHEN NEW.event_type='governance.catalogue.release.published'
-            BEGIN
-                SELECT RAISE(ABORT, 'simulated event failure');
-            END
-            """
-        )
+
+    # Inject a deterministic write failure at the event INSERT boundary. Do not
+    # add a temporary SQLite trigger: the publisher correctly rejects any
+    # schema mutation, including test-only triggers, during preflight.
+    import scripts.publish_governance_catalogue_release as publisher
+
+    real_connect = publisher.sqlite3.connect
+
+    class FailingEventConnection:
+        def __init__(self, connection: sqlite3.Connection) -> None:
+            self._connection = connection
+
+        def __getattr__(self, name: str):
+            return getattr(self._connection, name)
+
+        def execute(self, sql: str, parameters=()):
+            if "INSERT INTO governance_events" in sql:
+                raise sqlite3.IntegrityError("simulated event failure")
+            return self._connection.execute(sql, parameters)
+
+    def connect_with_event_failure(*args, **kwargs):
+        connection = real_connect(*args, **kwargs)
+        if kwargs.get("uri") or (args and isinstance(args[0], str) and "mode=ro" in args[0]):
+            return connection
+        return FailingEventConnection(connection)
+
+    monkeypatch.setattr(publisher.sqlite3, "connect", connect_with_event_failure)
 
     with pytest.raises(sqlite3.IntegrityError, match="simulated event failure"):
         _publish(db, manifest)
