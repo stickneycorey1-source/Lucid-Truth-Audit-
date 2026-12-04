@@ -122,6 +122,8 @@ class EvidenceChainStore:
         signed_execution_receipt = normalized_payload.pop("signed_execution_receipt", None)
         receipt_body = signed_execution_receipt.get("body") if isinstance(signed_execution_receipt, dict) else None
         receipt_evidence_id = receipt_body.get("evidence_id") if isinstance(receipt_body, dict) else None
+        if receipt_evidence_id is not None and not isinstance(receipt_evidence_id, str):
+            raise ValueError("signed receipt evidence_id must be a string")
         resolved_evidence_id = (evidence_id or receipt_evidence_id or "").strip() or str(uuid.uuid4())
         created_at = datetime.now(timezone.utc).isoformat()
         normalized_payload.pop("conclusion_origin", None)
