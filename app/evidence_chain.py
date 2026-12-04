@@ -109,6 +109,20 @@ class EvidenceChainStore:
         normalized_payload = dict(payload)
         normalized_payload.pop("conclusion_origin", None)
         normalized_payload.pop("conclusion_schema_version", None)
+
+        # Derive the fingerprint from the exact canonical rule definition.
+        # A caller-supplied digest is never trusted; both the definition and
+        # computed digest are included in the payload bound by entry_hash.
+        normalized_payload.pop("rule_definition_sha256", None)
+        rule_definition = normalized_payload.get("rule_definition")
+        if rule_definition is not None:
+            if not isinstance(rule_definition, dict):
+                raise ValueError("rule_definition must be an object")
+            rule_definition_json = self._canonical_json(rule_definition)
+            normalized_payload["rule_definition_sha256"] = hashlib.sha256(
+                rule_definition_json.encode("utf-8")
+            ).hexdigest()
+
         conclusion = normalized_payload.get("conclusion")
         if conclusion is None:
             tests = normalized_payload.get("test_results") or []

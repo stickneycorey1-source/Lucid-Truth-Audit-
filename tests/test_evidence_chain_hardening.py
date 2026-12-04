@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -53,6 +55,73 @@ def test_evidence_duplicate_id_raises_conflict_error(chain_store: EvidenceChainS
             evidence_id="EV-DUP-1",
             payload={"type": "pii_audit", "redacted": ["SSN"]},
         )
+
+
+def test_rule_definition_fingerprint_is_canonical_and_tamper_evident(
+    chain_store: EvidenceChainStore, tmp_path: Path
+) -> None:
+    rule_definition = {
+        "method": "weighted_threshold",
+        "threshold": 0.8,
+        "weights": {"source_quality": 0.6, "test_coverage": 0.4},
+    }
+    supplied_digest = "0" * 64
+    record = chain_store.add(
+        tenant_id="tenant_rules",
+        evidence_id="EV-RULE-001",
+        payload={
+            "rule_id": "RISK-SCORE",
+            "rule_version": "2.1.0",
+            "rule_definition": rule_definition,
+            "rule_definition_sha256": supplied_digest,
+            "evaluator_id": "lta-rule-evaluator",
+            "evaluator_version": "1.3.0",
+        },
+    )
+
+    canonical = EvidenceChainStore._canonical_json(rule_definition)
+    expected_digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    assert record["payload"]["rule_definition_sha256"] == expected_digest
+    assert expected_digest != supplied_digest
+    assert chain_store.verify("tenant_rules")["chain_valid"] is True
+
+    db_path = tmp_path / "evidence_chain_hardening.db"
+    with sqlite3.connect(str(db_path)) as conn:
+        row = conn.execute(
+            "SELECT payload_json FROM evidence_records WHERE tenant_id = ?",
+            ("tenant_rules",),
+        ).fetchone()
+        altered_payload = json.loads(row[0])
+        altered_payload["rule_definition_sha256"] = "f" * 64
+        conn.execute(
+            "UPDATE evidence_records SET payload_json = ? WHERE tenant_id = ?",
+            (EvidenceChainStore._canonical_json(altered_payload), "tenant_rules"),
+        )
+
+    assert chain_store.verify("tenant_rules")["chain_valid"] is False
+
+
+def test_rule_definition_fingerprint_uses_canonical_key_order(
+    chain_store: EvidenceChainStore,
+) -> None:
+    first = {"method": "threshold", "threshold": 0.75}
+    second = {"threshold": 0.75, "method": "threshold"}
+
+    record_a = chain_store.add(
+        tenant_id="tenant_canonical",
+        evidence_id="EV-CANON-1",
+        payload={"rule_definition": first},
+    )
+    record_b = chain_store.add(
+        tenant_id="tenant_canonical",
+        evidence_id="EV-CANON-2",
+        payload={"rule_definition": second},
+    )
+
+    assert (
+        record_a["payload"]["rule_definition_sha256"]
+        == record_b["payload"]["rule_definition_sha256"]
+    )
 
 
 @pytest.mark.parametrize("bad_val", [float("nan"), float("inf"), float("-inf")])
