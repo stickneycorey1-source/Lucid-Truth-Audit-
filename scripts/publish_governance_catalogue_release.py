@@ -10,6 +10,7 @@ import argparse
 import base64
 import hashlib
 import json
+import re
 import sqlite3
 import sys
 import uuid
@@ -32,80 +33,185 @@ def _canonical_json(value: object) -> str:
 
 
 def _validate_approval_reference(value: str) -> str:
-    parsed = urlparse(value)
-    parts = [part for part in parsed.path.split("/") if part]
-    if (
-        parsed.scheme != "https"
-        or parsed.hostname != "github.com"
-        or len(parts) != 4
-        or parts[2] != "pull"
-        or not parts[3].isdigit()
-        or parsed.query
-        or parsed.fragment
-    ):
+    try:
+        parsed = urlparse(value)
+        port = parsed.port
+    except (TypeError, ValueError) as exc:
         raise CataloguePublicationError(
             "approval reference must be an HTTPS GitHub pull-request URL"
+        ) from exc
+
+    match = re.fullmatch(
+        r"/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/pull/([0-9]+)",
+        parsed.path,
+    )
+    if (
+        parsed.scheme.lower() != "https"
+        or (parsed.hostname or "").lower() != "github.com"
+        or parsed.username is not None
+        or parsed.password is not None
+        or port not in (None, 443)
+        or parsed.query
+        or parsed.fragment
+        or match is None
+        or parsed.netloc.lower() not in {"github.com", "github.com:443"}
+    ):
+        raise CataloguePublicationError(
+            "approval reference must be an HTTPS GitHub pull-request URL without credentials or a non-default port"
         )
     return value
 
 
+def _normalized_sql(value: str) -> str:
+    return re.sub(r"\s+", "", value).casefold()
+
+
 def _preflight_existing_v3_database(db_path: Path) -> None:
-    """Inspect the target read-only; never initialize or migrate it."""
+    """Verify the complete v3 schema and append-only trigger bodies read-only."""
     if not db_path.is_file() or db_path.stat().st_size == 0:
         raise CataloguePublicationError(
             "governance database must be an existing initialized schema-v3 database"
         )
+
+    expected_columns = {
+        "governance_schema_version": {"version"},
+        "ai_systems": {
+            "system_id", "tenant_id", "name", "description", "intended_purpose",
+            "deployment_context", "lifecycle_status", "record_version", "created_at",
+            "updated_at", "created_by", "updated_by",
+        },
+        "ai_system_versions": {
+            "system_version_id", "tenant_id", "system_id", "version_label",
+            "model_provider", "model_name", "model_version", "application_version",
+            "configuration_digest", "valid_from", "valid_to", "change_summary",
+            "change_reason", "created_at", "created_by", "record_version",
+        },
+        "governance_events": {
+            "event_id", "tenant_id", "actor_id", "event_type", "target_type",
+            "target_id", "occurred_at", "event_json",
+        },
+        "governance_catalogue_releases": {
+            "release_id", "jurisdiction", "legal_instrument", "source_version",
+            "official_source_uri", "published_at", "effective_from", "effective_to",
+            "release_status", "content_sha256", "created_at",
+        },
+        "governance_requirements": {
+            "requirement_id", "release_id", "requirement_key", "article", "paragraph",
+            "annex", "point", "summary", "applicability_conditions", "operator_roles_json",
+            "effective_from", "effective_to", "review_status",
+        },
+        "governance_requirement_assessments": {
+            "assessment_id", "tenant_id", "system_id", "system_version_id",
+            "requirement_id", "release_id", "applicability", "rationale",
+            "missing_information", "actor_id", "created_at", "supersedes_assessment_id",
+            "supersession_reason",
+        },
+    }
+    trigger_contract = {
+        "ai_system_versions_no_update": (
+            "ai_system_versions", "UPDATE", "AI system version records are immutable"
+        ),
+        "ai_system_versions_no_delete": (
+            "ai_system_versions", "DELETE", "AI system version records are immutable"
+        ),
+        "governance_events_no_update": (
+            "governance_events", "UPDATE", "governance events are append-only"
+        ),
+        "governance_events_no_delete": (
+            "governance_events", "DELETE", "governance events are append-only"
+        ),
+        "governance_catalogue_releases_no_update": (
+            "governance_catalogue_releases", "UPDATE",
+            "governance catalogue releases are immutable"
+        ),
+        "governance_catalogue_releases_no_delete": (
+            "governance_catalogue_releases", "DELETE",
+            "governance catalogue releases are immutable"
+        ),
+        "governance_requirements_no_update": (
+            "governance_requirements", "UPDATE", "governance requirements are immutable"
+        ),
+        "governance_requirements_no_delete": (
+            "governance_requirements", "DELETE", "governance requirements are immutable"
+        ),
+        "governance_requirement_assessments_no_update": (
+            "governance_requirement_assessments", "UPDATE",
+            "governance requirement assessments are append-only"
+        ),
+        "governance_requirement_assessments_no_delete": (
+            "governance_requirement_assessments", "DELETE",
+            "governance requirement assessments are append-only"
+        ),
+    }
+
     uri = db_path.as_uri() + "?mode=ro"
     try:
         conn = sqlite3.connect(uri, uri=True, timeout=5.0)
         try:
+            conn.row_factory = sqlite3.Row
             tables = {
-                row[0] for row in conn.execute(
-                    "SELECT name FROM sqlite_master WHERE type='table'"
+                row["name"] for row in conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table' "
+                    "AND name NOT LIKE 'sqlite_%'"
                 ).fetchall()
             }
-            required_tables = {
-                "governance_schema_version",
-                "governance_catalogue_releases",
-                "governance_requirements",
-                "governance_events",
-            }
-            if not required_tables.issubset(tables):
+            if tables != set(expected_columns):
                 raise CataloguePublicationError(
-                    "target database is not an initialized governance schema-v3 database"
+                    "target database does not match the complete governance schema-v3 table set"
                 )
+
+            for table, required in expected_columns.items():
+                actual = {
+                    row["name"] for row in conn.execute(
+                        f"PRAGMA table_info({table})"
+                    ).fetchall()
+                }
+                if actual != required:
+                    raise CataloguePublicationError(
+                        f"target database has an invalid schema-v3 column contract for {table}"
+                    )
+
             versions = conn.execute(
                 "SELECT version FROM governance_schema_version"
             ).fetchall()
-            if len(versions) != 1 or versions[0][0] != 3:
+            if len(versions) != 1 or versions[0]["version"] != 3:
                 raise CataloguePublicationError(
                     "publication requires exactly one governance schema version 3 row"
                 )
+
             triggers = {
-                row[0] for row in conn.execute(
-                    "SELECT name FROM sqlite_master WHERE type='trigger'"
+                row["name"]: row for row in conn.execute(
+                    "SELECT name, tbl_name, sql FROM sqlite_master WHERE type='trigger'"
                 ).fetchall()
             }
-            required_triggers = {
-                "governance_catalogue_releases_no_update",
-                "governance_catalogue_releases_no_delete",
-                "governance_requirements_no_update",
-                "governance_requirements_no_delete",
-                "governance_events_no_update",
-                "governance_events_no_delete",
-            }
-            if not required_triggers.issubset(triggers):
+            if set(triggers) != set(trigger_contract):
                 raise CataloguePublicationError(
-                    "target database is missing required append-only triggers"
+                    "target database does not match the complete governance schema-v3 trigger set"
                 )
+            for name, (table, operation, message) in trigger_contract.items():
+                row = triggers[name]
+                expected_sql = (
+                    f"CREATE TRIGGER {name} BEFORE {operation} ON {table} "
+                    f"BEGIN SELECT RAISE(ABORT, '{message}'); END"
+                )
+                if (
+                    row["tbl_name"] != table
+                    or _normalized_sql(row["sql"]) != _normalized_sql(expected_sql)
+                ):
+                    raise CataloguePublicationError(
+                        f"target database has an invalid append-only trigger definition: {name}"
+                    )
+
             check = conn.execute("PRAGMA quick_check").fetchone()
             if not check or check[0] != "ok":
-                raise CataloguePublicationError("governance database integrity check failed")
+                raise CataloguePublicationError(
+                    "governance database integrity check failed"
+                )
         finally:
             conn.close()
     except sqlite3.Error as exc:
         raise CataloguePublicationError(
-            "cannot inspect target as an initialized governance database"
+            "cannot inspect target as a complete initialized governance schema-v3 database"
         ) from exc
 
 

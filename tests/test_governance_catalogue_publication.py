@@ -287,3 +287,74 @@ def test_replay_rejects_requirement_rows_that_do_not_match_manifest(tmp_path: Pa
         """)
     with pytest.raises(CataloguePublicationError, match="incomplete|inconsistent"):
         _publish(db, manifest)
+
+
+@pytest.mark.parametrize(
+    "approval_reference",
+    [
+        "https://secret@github.com/example/repo/pull/42",
+        "https://user:password@github.com/example/repo/pull/42",
+        "https://github.com:8443/example/repo/pull/42",
+        "https://github.com:444/example/repo/pull/42",
+    ],
+)
+def test_approval_reference_rejects_credentials_and_non_default_ports(
+    tmp_path: Path, approval_reference: str
+) -> None:
+    db = _database(tmp_path)
+    manifest = _reviewed_package(tmp_path)
+    with pytest.raises(CataloguePublicationError, match="without credentials or a non-default port"):
+        publish_package(
+            db_path=db,
+            manifest_path=manifest,
+            approval_reference=approval_reference,
+            confirm_approval_reviewed=True,
+        )
+
+
+def test_approval_reference_accepts_only_canonical_github_authority(tmp_path: Path) -> None:
+    db = _database(tmp_path)
+    manifest = _reviewed_package(tmp_path)
+    with pytest.raises(CataloguePublicationError, match="GitHub pull-request URL"):
+        publish_package(
+            db_path=db,
+            manifest_path=manifest,
+            approval_reference="https://github.com.evil.example/example/repo/pull/42",
+            confirm_approval_reviewed=True,
+        )
+
+
+def test_schema_preflight_rejects_missing_v3_table(tmp_path: Path) -> None:
+    db = _database(tmp_path)
+    manifest = _reviewed_package(tmp_path)
+    with sqlite3.connect(db) as conn:
+        conn.execute("DROP TABLE governance_requirement_assessments")
+    with pytest.raises(CataloguePublicationError, match="complete governance schema-v3 table set"):
+        _publish(db, manifest)
+
+
+def test_schema_preflight_rejects_missing_v3_column(tmp_path: Path) -> None:
+    db = _database(tmp_path)
+    manifest = _reviewed_package(tmp_path)
+    with sqlite3.connect(db) as conn:
+        conn.execute("ALTER TABLE ai_systems DROP COLUMN description")
+    with pytest.raises(CataloguePublicationError, match="column contract for ai_systems"):
+        _publish(db, manifest)
+
+
+def test_schema_preflight_rejects_same_name_noop_trigger(tmp_path: Path) -> None:
+    db = _database(tmp_path)
+    manifest = _reviewed_package(tmp_path)
+    with sqlite3.connect(db) as conn:
+        conn.execute("DROP TRIGGER governance_requirements_no_update")
+        conn.execute(
+            """
+            CREATE TRIGGER governance_requirements_no_update
+            BEFORE UPDATE ON governance_requirements
+            BEGIN
+                SELECT 1;
+            END
+            """
+        )
+    with pytest.raises(CataloguePublicationError, match="invalid append-only trigger definition"):
+        _publish(db, manifest)
