@@ -173,3 +173,74 @@ def test_evidence_detects_tampering_and_supports_concurrent_writes(
     res_after = chain_store.verify(tenant_id="tenant_conc")
     assert res_after["chain_valid"] is False
     assert res_after["broken_at_record"] == 1
+
+
+def test_source_manifest_is_generated_and_bound_to_record(
+    chain_store: EvidenceChainStore,
+) -> None:
+    source = {
+        "source_uri": "https://example.org/report",
+        "source_sha256": "A" * 64,
+        "source_manifest": {"attestation_method": "independently_verified"},
+    }
+    record = chain_store.add(
+        tenant_id="tenant_sources",
+        evidence_id="EV-SOURCE-001",
+        payload=source,
+    )
+
+    manifest = record["payload"]["source_manifest"]
+    assert manifest["schema_version"] == 1
+    assert manifest["source_uri"] == source["source_uri"]
+    assert manifest["source_sha256"] == "a" * 64
+    assert manifest["captured_at"] == record["created_at"]
+    assert manifest["attestation_method"] == "caller_asserted"
+    assert manifest != source["source_manifest"]
+    assert chain_store.verify("tenant_sources")["chain_valid"] is True
+
+
+def test_offline_verifier_rejects_inconsistent_source_manifest_even_if_rehashed(
+    chain_store: EvidenceChainStore,
+) -> None:
+    record = chain_store.add(
+        tenant_id="tenant_manifest_check",
+        evidence_id="EV-MANIFEST-001",
+        payload={
+            "source_uri": "https://example.org/report",
+            "source_sha256": "b" * 64,
+        },
+    )
+    exported = chain_store.list_records("tenant_manifest_check")
+    exported[0]["payload"]["source_manifest"]["source_uri"] = (
+        "https://attacker.example/changed"
+    )
+
+    # Recompute the entry hash to isolate the verifier's semantic manifest
+    # checks from its ordinary cryptographic tamper detection.
+    payload_json = EvidenceChainStore._canonical_json(exported[0]["payload"])
+    exported[0]["entry_hash"] = EvidenceChainStore._hash_record(
+        exported[0]["evidence_id"],
+        exported[0]["tenant_id"],
+        exported[0]["created_at"],
+        payload_json,
+        exported[0]["prev_hash"],
+    )
+
+    result = EvidenceChainStore.verify_records(exported)
+    assert result["chain_valid"] is False
+    assert result["error"] == (
+        "Source manifest URI does not match the recorded source URI."
+    )
+
+
+def test_legacy_record_without_source_manifest_remains_verifiable(
+    chain_store: EvidenceChainStore,
+) -> None:
+    chain_store.add(
+        tenant_id="tenant_legacy_manifest",
+        evidence_id="EV-LEGACY-001",
+        payload={"claim": "Legacy record without source manifest."},
+    )
+    result = chain_store.verify("tenant_legacy_manifest")
+    assert result["chain_valid"] is True
+    assert result["checked_records"] == 1
