@@ -339,16 +339,54 @@ class GovernanceStore:
                 "SELECT * FROM ai_systems WHERE tenant_id=? AND system_id=?",
                 (tenant_id, system_id),
             ).fetchone()
-            if row is None:
-                return None
-            result = dict(row)
-            versions = conn.execute(
-                "SELECT * FROM ai_system_versions "
-                "WHERE tenant_id=? AND system_id=? ORDER BY created_at, system_version_id",
+        return self._row(row)
+
+    def list_system_versions(
+        self, *, tenant_id: str, system_id: str,
+        limit: int = 50, cursor: Optional[str] = None
+    ) -> dict[str, Any]:
+        limit = max(1, min(int(limit), 100))
+        params: list[Any] = [tenant_id, system_id]
+        cursor_clause = ""
+        if cursor:
+            cursor_clause = (
+                " AND rowid > (SELECT rowid FROM ai_system_versions "
+                "WHERE tenant_id=? AND system_id=? AND system_version_id=?)"
+            )
+            params.extend([tenant_id, system_id, cursor])
+        params.append(limit + 1)
+        with closing(self._connect()) as conn:
+            system = conn.execute(
+                "SELECT 1 FROM ai_systems WHERE tenant_id=? AND system_id=?",
                 (tenant_id, system_id),
+            ).fetchone()
+            if system is None:
+                raise GovernanceNotFound("AI system not found")
+            if cursor:
+                cursor_row = conn.execute(
+                    "SELECT 1 FROM ai_system_versions "
+                    "WHERE tenant_id=? AND system_id=? AND system_version_id=?",
+                    (tenant_id, system_id, cursor),
+                ).fetchone()
+                if cursor_row is None:
+                    raise GovernanceValidationError("invalid version cursor")
+            rows = conn.execute(
+                "SELECT rowid AS _sequence, * FROM ai_system_versions "
+                "WHERE tenant_id=? AND system_id=?" + cursor_clause +
+                " ORDER BY rowid ASC LIMIT ?",
+                params,
             ).fetchall()
-        result["versions"] = [dict(item) for item in versions]
-        return result
+        has_more = len(rows) > limit
+        selected = rows[:limit]
+        items = []
+        for row in selected:
+            item = dict(row)
+            item.pop("_sequence", None)
+            items.append(item)
+        return {
+            "items": items,
+            "next_cursor": selected[-1]["system_version_id"] if has_more and selected else None,
+        }
 
     def update_system(
         self, *, tenant_id: str, actor_id: str, system_id: str,
