@@ -269,6 +269,8 @@ class EvidenceChainStore:
             }
 
         def _record_number(item: Dict[str, Any]) -> int:
+            if not isinstance(item, dict):
+                return 0
             value = item.get("record_number", item.get("id", 0))
             try:
                 return int(value)
@@ -282,6 +284,14 @@ class EvidenceChainStore:
         head_hash = None
 
         for item in ordered:
+            if not isinstance(item, dict):
+                return {
+                    "chain_valid": False,
+                    "checked_records": len(ordered),
+                    "broken_at_record": None,
+                    "error": "Each exported evidence record must be an object.",
+                    "head_hash": head_hash,
+                }
             record_number = item.get("record_number", item.get("id"))
             try:
                 evidence_id = str(item["evidence_id"])
@@ -293,8 +303,12 @@ class EvidenceChainStore:
                     payload_json = item["payload_json"]
                     if not isinstance(payload_json, str):
                         raise ValueError("payload_json must be a string")
-                    json.loads(payload_json)
+                    parsed_payload = json.loads(payload_json)
+                    if not isinstance(parsed_payload, dict):
+                        raise ValueError("payload_json must encode an object")
                 else:
+                    if not isinstance(item["payload"], dict):
+                        raise ValueError("payload must be an object")
                     payload_json = cls._canonical_json(item["payload"])
             except (KeyError, TypeError, ValueError) as exc:
                 return {
