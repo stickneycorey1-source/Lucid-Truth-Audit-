@@ -403,9 +403,18 @@ class EvidenceRecordRequest(BaseModel):
     evidence_type: str = Field(..., min_length=1, max_length=100)
     rule_id: str = Field(..., min_length=1, max_length=128)
     rule_version: str = Field(..., min_length=1, max_length=64)
+    rule_definition: Optional[dict[str, Any]] = None
+    evaluator_id: Optional[str] = Field(default=None, min_length=1, max_length=128)
+    evaluator_version: Optional[str] = Field(default=None, min_length=1, max_length=64)
     test_results: List[EvidenceTestResult] = Field(default_factory=list)
     counterexamples: List[EvidenceCounterexample] = Field(default_factory=list)
     conclusion: Optional[EvidenceConclusion] = None
+
+    @model_validator(mode="after")
+    def evaluator_metadata_is_paired(self):
+        if (self.evaluator_id is None) != (self.evaluator_version is None):
+            raise ValueError("evaluator_id and evaluator_version must be supplied together")
+        return self
 
 
 def _get_evidence_store() -> EvidenceChainStore:
