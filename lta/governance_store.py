@@ -834,7 +834,7 @@ class GovernanceStore:
             data.get("missing_information", ""), "missing_information", limit=4000
         )
         supersedes_id = _text(
-            data.get("supersedes_assessment_id", ""),
+            data.get("supersedes_assessment_id") or "",
             "supersedes_assessment_id", limit=64
         ) or None
         supersession_reason = _text(
