@@ -5,6 +5,7 @@ Every query is scoped by the authenticated tenant supplied by the API layer.
 """
 from __future__ import annotations
 
+import json
 import os
 import sqlite3
 import threading
@@ -14,7 +15,7 @@ from datetime import datetime, timezone
 from typing import Any, Optional
 
 
-_SCHEMA_VERSION = 1
+_SCHEMA_VERSION = 2
 _LIFECYCLE = {"draft", "active", "suspended", "retired"}
 _ALLOWED_SYSTEM_FIELDS = {
     "name", "description", "intended_purpose", "deployment_context", "lifecycle_status"
@@ -176,6 +177,42 @@ class GovernanceStore:
                     END
                     """
                 )
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS governance_events (
+                        event_id TEXT PRIMARY KEY,
+                        tenant_id TEXT NOT NULL,
+                        actor_id TEXT NOT NULL,
+                        event_type TEXT NOT NULL,
+                        target_type TEXT NOT NULL,
+                        target_id TEXT NOT NULL,
+                        occurred_at TEXT NOT NULL,
+                        event_json TEXT NOT NULL
+                    )
+                    """
+                )
+                conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_governance_events_tenant_time "
+                    "ON governance_events(tenant_id, occurred_at, event_id)"
+                )
+                conn.execute(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS governance_events_no_update
+                    BEFORE UPDATE ON governance_events
+                    BEGIN
+                        SELECT RAISE(ABORT, 'governance events are append-only');
+                    END
+                    """
+                )
+                conn.execute(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS governance_events_no_delete
+                    BEFORE DELETE ON governance_events
+                    BEGIN
+                        SELECT RAISE(ABORT, 'governance events are append-only');
+                    END
+                    """
+                )
                 conn.execute("COMMIT")
             except Exception:
                 if conn.in_transaction:
@@ -185,6 +222,50 @@ class GovernanceStore:
     @staticmethod
     def _row(row: Optional[sqlite3.Row]) -> Optional[dict[str, Any]]:
         return dict(row) if row is not None else None
+
+    @staticmethod
+    def _append_event(
+        conn: sqlite3.Connection, *, tenant_id: str, actor_id: str,
+        event_type: str, target_type: str, target_id: str, occurred_at: str,
+        details: dict[str, Any]
+    ) -> None:
+        event_id = str(uuid.uuid4())
+        event = {
+            "schema_version": 1,
+            "event_id": event_id,
+            "tenant_id": tenant_id,
+            "actor_id": actor_id,
+            "event_type": event_type,
+            "target_type": target_type,
+            "target_id": target_id,
+            "occurred_at": occurred_at,
+            "details": details,
+        }
+        event_json = json.dumps(
+            event, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        )
+        conn.execute(
+            """
+            INSERT INTO governance_events (
+                event_id, tenant_id, actor_id, event_type, target_type,
+                target_id, occurred_at, event_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (event_id, tenant_id, actor_id, event_type, target_type,
+             target_id, occurred_at, event_json),
+        )
+
+    def list_events(
+        self, *, tenant_id: str, limit: int = 100
+    ) -> list[dict[str, Any]]:
+        limit = max(1, min(int(limit), 500))
+        with closing(self._connect()) as conn:
+            rows = conn.execute(
+                "SELECT event_json FROM governance_events "
+                "WHERE tenant_id=? ORDER BY occurred_at, event_id LIMIT ?",
+                (tenant_id, limit),
+            ).fetchall()
+        return [json.loads(row["event_json"]) for row in rows]
 
     def create_system(
         self, *, tenant_id: str, actor_id: str, data: dict[str, Any]
@@ -201,7 +282,7 @@ class GovernanceStore:
         if lifecycle not in _LIFECYCLE:
             raise GovernanceValidationError("invalid lifecycle_status")
         now, system_id = _now(), str(uuid.uuid4())
-        with self._lock, self._connect() as conn:
+        with self._lock, closing(self._connect()) as conn:
             conn.execute("BEGIN IMMEDIATE")
             try:
                 conn.execute(
@@ -219,6 +300,12 @@ class GovernanceStore:
                     "SELECT * FROM ai_systems WHERE tenant_id=? AND system_id=?",
                     (tenant_id, system_id),
                 ).fetchone()
+                self._append_event(
+                    conn, tenant_id=tenant_id, actor_id=actor_id,
+                    event_type="ai_system.created", target_type="ai_system",
+                    target_id=system_id, occurred_at=now,
+                    details={"record_version": 1, "lifecycle_status": lifecycle},
+                )
                 conn.execute("COMMIT")
                 return self._row(row) or {}
             except Exception:
@@ -247,7 +334,7 @@ class GovernanceStore:
         }
 
     def get_system(self, *, tenant_id: str, system_id: str) -> Optional[dict[str, Any]]:
-        with self._connect() as conn:
+        with closing(self._connect()) as conn:
             row = conn.execute(
                 "SELECT * FROM ai_systems WHERE tenant_id=? AND system_id=?",
                 (tenant_id, system_id),
@@ -310,6 +397,12 @@ class GovernanceStore:
                     "SELECT * FROM ai_systems WHERE tenant_id=? AND system_id=?",
                     (tenant_id, system_id),
                 ).fetchone()
+                self._append_event(
+                    conn, tenant_id=tenant_id, actor_id=actor_id,
+                    event_type="ai_system.updated", target_type="ai_system",
+                    target_id=system_id, occurred_at=now,
+                    details={"record_version": row["record_version"], "changed_fields": sorted(clean)},
+                )
                 conn.execute("COMMIT")
                 return self._row(row) or {}
             except Exception:
@@ -363,6 +456,12 @@ class GovernanceStore:
                     "SELECT * FROM ai_system_versions WHERE tenant_id=? AND system_version_id=?",
                     (tenant_id, version_id),
                 ).fetchone()
+                self._append_event(
+                    conn, tenant_id=tenant_id, actor_id=actor_id,
+                    event_type="ai_system.version.created", target_type="ai_system",
+                    target_id=system_id, occurred_at=now,
+                    details={"system_version_id": version_id, "version_label": version_label},
+                )
                 conn.execute("COMMIT")
                 return self._row(row) or {}
             except Exception:
