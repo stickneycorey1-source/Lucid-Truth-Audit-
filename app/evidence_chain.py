@@ -110,6 +110,30 @@ class EvidenceChainStore:
         normalized_payload.pop("conclusion_origin", None)
         normalized_payload.pop("conclusion_schema_version", None)
 
+        # Never trust a caller-supplied manifest. Bind a server-generated
+        # declaration of the source metadata into the record hash. This
+        # attests only that LTA recorded the caller's URI and digest; it does
+        # not fetch, authenticate, or independently verify the source bytes.
+        normalized_payload.pop("source_manifest", None)
+        source_uri = normalized_payload.get("source_uri")
+        source_sha256 = normalized_payload.get("source_sha256")
+        if source_uri is not None or source_sha256 is not None:
+            if not isinstance(source_uri, str) or not source_uri.strip():
+                raise ValueError("source_uri must be a non-empty string when source_sha256 is supplied")
+            if (
+                not isinstance(source_sha256, str)
+                or len(source_sha256) != 64
+                or any(ch not in "0123456789abcdefABCDEF" for ch in source_sha256)
+            ):
+                raise ValueError("source_sha256 must be a 64-character hexadecimal digest")
+            normalized_payload["source_manifest"] = {
+                "schema_version": 1,
+                "source_uri": source_uri,
+                "source_sha256": source_sha256.lower(),
+                "captured_at": created_at,
+                "attestation_method": "caller_asserted",
+            }
+
         # Derive the fingerprint from the exact canonical rule definition.
         # A caller-supplied digest is never trusted; both the definition and
         # computed digest are included in the payload bound by entry_hash.
@@ -258,6 +282,36 @@ class EvidenceChainStore:
             for row in rows
         ]
 
+    @staticmethod
+    def _source_manifest_error(payload: Dict[str, Any], created_at: str) -> Optional[str]:
+        """Check a manifest's internal consistency without claiming source authenticity.
+
+        Absence is accepted for legacy records. New manifests bind the source
+        metadata asserted by the caller and the record timestamp.
+        """
+        manifest = payload.get("source_manifest")
+        if manifest is None:
+            return None
+        if not isinstance(manifest, dict):
+            return "Source manifest must be an object."
+        if manifest.get("schema_version") != 1:
+            return "Unsupported source manifest schema version."
+        if manifest.get("source_uri") != payload.get("source_uri"):
+            return "Source manifest URI does not match the recorded source URI."
+        digest = payload.get("source_sha256")
+        if (
+            not isinstance(digest, str)
+            or len(digest) != 64
+            or any(ch not in "0123456789abcdefABCDEF" for ch in digest)
+            or manifest.get("source_sha256") != digest.lower()
+        ):
+            return "Source manifest digest does not match the recorded source digest."
+        if manifest.get("captured_at") != created_at:
+            return "Source manifest timestamp does not match the record timestamp."
+        if manifest.get("attestation_method") != "caller_asserted":
+            return "Unsupported source attestation method."
+        return None
+
     @classmethod
     def verify_records(
         cls,
@@ -330,6 +384,16 @@ class EvidenceChainStore:
                     "checked_records": len(ordered),
                     "broken_at_record": record_number,
                     "error": f"Malformed evidence record: {exc}",
+                    "head_hash": head_hash,
+                }
+
+            manifest_error = cls._source_manifest_error(parsed_payload, created_at)
+            if manifest_error is not None:
+                return {
+                    "chain_valid": False,
+                    "checked_records": len(ordered),
+                    "broken_at_record": record_number,
+                    "error": manifest_error,
                     "head_hash": head_hash,
                 }
 
