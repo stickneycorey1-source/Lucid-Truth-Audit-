@@ -1329,6 +1329,23 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             raise HTTPException(status_code=404, detail=_blocked_detail("governance.not_found", "AI system not found"))
         return result
 
+    @fastapi_app.get("/api/v1/governance/systems/{system_id}/versions")
+    async def list_governance_system_versions(
+        system_id: str,
+        limit: int = Query(default=50, ge=1, le=100),
+        cursor: Optional[str] = Query(default=None, max_length=64),
+        tenant: TenantConfig = Depends(_authenticate_tenant),
+    ) -> Dict[str, Any]:
+        try:
+            return governance_store.list_system_versions(
+                tenant_id=tenant.tenant_id,
+                system_id=system_id,
+                limit=limit,
+                cursor=cursor,
+            )
+        except (GovernanceNotFound, GovernanceValidationError) as exc:
+            _governance_error(exc)
+
     @fastapi_app.patch("/api/v1/governance/systems/{system_id}")
     async def update_governance_system(
         system_id: str,
