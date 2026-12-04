@@ -62,6 +62,18 @@ class EvidenceChainStore:
                     ON evidence_records(tenant_id, id DESC)
                     """
                 )
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS evaluator_receipt_nonces (
+                        tenant_id TEXT NOT NULL,
+                        key_id TEXT NOT NULL,
+                        nonce TEXT NOT NULL,
+                        evidence_id TEXT NOT NULL,
+                        accepted_at TEXT NOT NULL,
+                        PRIMARY KEY (tenant_id, key_id, nonce)
+                    )
+                    """
+                )
                 conn.execute("COMMIT")
             except Exception:
                 if conn.in_transaction:
@@ -282,6 +294,28 @@ class EvidenceChainStore:
         with closing(self._connect()) as conn:
             try:
                 conn.execute("BEGIN IMMEDIATE")
+                if signed_execution_receipt is not None:
+                    receipt_body = signed_execution_receipt["body"]
+                    try:
+                        conn.execute(
+                            """
+                            INSERT INTO evaluator_receipt_nonces
+                                (tenant_id, key_id, nonce, evidence_id, accepted_at)
+                            VALUES (?, ?, ?, ?, ?)
+                            """,
+                            (
+                                tenant_id,
+                                receipt_body["key_id"],
+                                receipt_body["nonce"],
+                                resolved_evidence_id,
+                                created_at,
+                            ),
+                        )
+                    except sqlite3.IntegrityError as exc:
+                        raise ValueError("signed evaluator receipt nonce has already been used for this tenant and key") from exc
+                    normalized_payload["signed_execution_receipt_verification"]["nonce_replay_checked"] = True
+                    normalized_payload["signed_execution_receipt_verification"]["nonce_replay_scope"] = "local_evidence_store"
+                    payload_json = self._canonical_json(normalized_payload)
                 previous = conn.execute(
                     """
                     SELECT entry_hash FROM evidence_records
@@ -315,6 +349,10 @@ class EvidenceChainStore:
                     ),
                 )
                 conn.execute("COMMIT")
+            except ValueError:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK")
+                raise
             except sqlite3.IntegrityError as exc:
                 if conn.in_transaction:
                     conn.execute("ROLLBACK")
