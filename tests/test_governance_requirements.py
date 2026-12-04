@@ -119,6 +119,9 @@ def test_v2_migration_preserves_inventory_versions_and_events(tmp_path: Path) ->
         tenant_id="tenant-a", system_id=system_id
     )["items"][0]["system_version_id"] == version_id
     assert migrated.list_events(tenant_id="tenant-a") == before_events
+    reopened = GovernanceStore(str(db))
+    assert reopened.ping() is True
+    assert reopened.list_events(tenant_id="tenant-a") == before_events
     with sqlite3.connect(db) as conn:
         assert conn.execute(
             "SELECT version FROM governance_schema_version"
@@ -157,6 +160,36 @@ def test_v2_migration_rolls_back_on_registry_schema_conflict(tmp_path: Path) -> 
             ).fetchall()
         }
         assert columns == {"requirement_id", "release_id"}
+
+
+
+def test_catalogue_digest_must_be_sha256_hex(tmp_path: Path) -> None:
+    db = tmp_path / "governance.db"
+    GovernanceStore(str(db))
+    with sqlite3.connect(db) as conn:
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                """
+                INSERT INTO governance_catalogue_releases (
+                    release_id, jurisdiction, legal_instrument, source_version,
+                    official_source_uri, release_status, content_sha256, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    "bad-digest", "EU", "Regulation", "fixture",
+                    "https://example.invalid/source", "draft", "not-a-digest",
+                    "2026-12-04T00:00:00+00:00",
+                ),
+            )
+
+
+def test_v3_schema_corruption_fails_closed(tmp_path: Path) -> None:
+    db = tmp_path / "governance.db"
+    GovernanceStore(str(db))
+    with sqlite3.connect(db) as conn:
+        conn.execute("DROP TABLE governance_requirements")
+    with pytest.raises(RuntimeError, match="Invalid v3 governance schema"):
+        GovernanceStore(str(db))
 
 
 def test_requirement_catalogue_hides_unreviewed_or_unpublished_entries(tmp_path: Path) -> None:
