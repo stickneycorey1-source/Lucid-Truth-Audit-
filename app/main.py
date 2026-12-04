@@ -406,6 +406,10 @@ class EvidenceRecordRequest(BaseModel):
     rule_definition: Optional[dict[str, Any]] = None
     evaluator_id: Optional[str] = Field(default=None, min_length=1, max_length=128)
     evaluator_version: Optional[str] = Field(default=None, min_length=1, max_length=64)
+    evaluator_artifact_sha256: Optional[str] = Field(default=None, pattern=r"^[0-9a-fA-F]{64}$")
+    evaluation_input: Optional[dict[str, Any]] = None
+    evaluation_output: Optional[dict[str, Any]] = None
+    scoring_configuration: Optional[dict[str, Any]] = None
     test_results: List[EvidenceTestResult] = Field(default_factory=list)
     counterexamples: List[EvidenceCounterexample] = Field(default_factory=list)
     conclusion: Optional[EvidenceConclusion] = None
@@ -414,6 +418,22 @@ class EvidenceRecordRequest(BaseModel):
     def evaluator_metadata_is_paired(self):
         if (self.evaluator_id is None) != (self.evaluator_version is None):
             raise ValueError("evaluator_id and evaluator_version must be supplied together")
+        provenance_values = (
+            self.evaluator_artifact_sha256,
+            self.evaluation_input,
+            self.evaluation_output,
+            self.scoring_configuration,
+        )
+        if any(value is not None for value in provenance_values):
+            if not all(value is not None for value in provenance_values):
+                raise ValueError(
+                    "evaluator_artifact_sha256, evaluation_input, evaluation_output, "
+                    "and scoring_configuration must be supplied together"
+                )
+            if self.evaluator_id is None or self.evaluator_version is None:
+                raise ValueError(
+                    "evaluator_id and evaluator_version are required for evaluation provenance"
+                )
         return self
 
 
