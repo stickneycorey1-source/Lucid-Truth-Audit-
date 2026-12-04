@@ -173,7 +173,12 @@ def test_governance_api_enforces_tenant_scope_and_admin_write_role(tmp_path: Pat
             f"/api/v1/governance/systems/{system_id}",
             headers=_headers("tenant-a-key-123456789"),
         )
-        assert len(detail.json()["versions"]) == 1
+        assert "versions" not in detail.json()
+        history = client.get(
+            f"/api/v1/governance/systems/{system_id}/versions",
+            headers=_headers("tenant-a-key-123456789"),
+        )
+        assert len(history.json()["items"]) == 1
 
 
 def test_governance_api_rejects_unknown_fields_and_missing_auth(tmp_path: Path) -> None:
@@ -509,9 +514,14 @@ def test_system_version_history_enforces_tenant_scope_and_cursor_scope(
             "change_reason": "Initial registration",
         },
     )
-    assert store.list_system_versions(
-        tenant_id="tenant-b", system_id=system["system_id"]
-    )["items"] == []
+    try:
+        store.list_system_versions(
+            tenant_id="tenant-b", system_id=system["system_id"]
+        )
+    except GovernanceNotFound:
+        pass
+    else:
+        raise AssertionError("foreign system must not resolve")
     try:
         store.list_system_versions(
             tenant_id="tenant-a", system_id=system["system_id"],
