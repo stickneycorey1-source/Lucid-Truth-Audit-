@@ -444,3 +444,133 @@ def test_system_version_rejects_invalid_timestamps_and_configuration_digest(
     assert [event["event_type"] for event in store.list_events(tenant_id="tenant-a")] == [
         "ai_system.created"
     ]
+
+
+
+def test_system_version_history_is_paginated_and_in_insertion_order(tmp_path: Path) -> None:
+    import lta.governance_store as governance_module
+
+    fixed_time = "2026-12-04T12:00:00.000+00:00"
+    original_now = governance_module._now
+    governance_module._now = lambda: fixed_time
+    try:
+        store = GovernanceStore(str(tmp_path / "governance.db"))
+        system = store.create_system(
+            tenant_id="tenant-a", actor_id="api-key:principal-a", data=_system_payload()
+        )
+        created = []
+        for label in ("v1", "v2", "v3"):
+            created.append(store.create_system_version(
+                tenant_id="tenant-a",
+                actor_id="api-key:principal-a",
+                system_id=system["system_id"],
+                data={
+                    "version_label": label,
+                    "change_summary": f"Register {label}",
+                    "change_reason": "Test insertion order",
+                },
+            ))
+        first = store.list_system_versions(
+            tenant_id="tenant-a", system_id=system["system_id"], limit=2
+        )
+        assert [item["system_version_id"] for item in first["items"]] == [
+            item["system_version_id"] for item in created[:2]
+        ]
+        assert first["next_cursor"] == created[1]["system_version_id"]
+        second = store.list_system_versions(
+            tenant_id="tenant-a", system_id=system["system_id"],
+            limit=2, cursor=first["next_cursor"],
+        )
+        assert [item["system_version_id"] for item in second["items"]] == [
+            created[2]["system_version_id"]
+        ]
+        assert second["next_cursor"] is None
+        assert store.get_system(
+            tenant_id="tenant-a", system_id=system["system_id"]
+        ).get("versions") is None
+    finally:
+        governance_module._now = original_now
+
+
+def test_system_version_history_enforces_tenant_scope_and_cursor_scope(
+    tmp_path: Path,
+) -> None:
+    store = GovernanceStore(str(tmp_path / "governance.db"))
+    system = store.create_system(
+        tenant_id="tenant-a", actor_id="api-key:principal-a", data=_system_payload()
+    )
+    version = store.create_system_version(
+        tenant_id="tenant-a",
+        actor_id="api-key:principal-a",
+        system_id=system["system_id"],
+        data={
+            "version_label": "v1",
+            "change_summary": "Initial version",
+            "change_reason": "Initial registration",
+        },
+    )
+    assert store.list_system_versions(
+        tenant_id="tenant-b", system_id=system["system_id"]
+    )["items"] == []
+    try:
+        store.list_system_versions(
+            tenant_id="tenant-a", system_id=system["system_id"],
+            cursor="not-a-tenant-owned-version",
+        )
+    except GovernanceValidationError:
+        pass
+    else:
+        raise AssertionError("unknown version cursor must be rejected")
+    try:
+        store.list_system_versions(
+            tenant_id="tenant-b", system_id=system["system_id"]
+        )
+    except GovernanceNotFound:
+        pass
+    else:
+        raise AssertionError("foreign system must not resolve")
+
+
+def test_governance_versions_endpoint_is_paginated_and_tenant_scoped(
+    tmp_path: Path,
+) -> None:
+    app = create_app(_settings(tmp_path))
+    with TestClient(app) as client:
+        created = client.post(
+            "/api/v1/governance/systems",
+            headers=_headers("tenant-a-key-123456789"),
+            json=_system_payload(),
+        )
+        assert created.status_code == 201
+        system_id = created.json()["system_id"]
+        version_ids = []
+        for label in ("v1", "v2", "v3"):
+            response = client.post(
+                f"/api/v1/governance/systems/{system_id}/versions",
+                headers=_headers("tenant-a-key-123456789"),
+                json={
+                    "version_label": label,
+                    "change_summary": f"Register {label}",
+                    "change_reason": "Pagination test",
+                },
+            )
+            assert response.status_code == 201
+            version_ids.append(response.json()["system_version_id"])
+        first = client.get(
+            f"/api/v1/governance/systems/{system_id}/versions?limit=2",
+            headers=_headers("tenant-a-key-123456789"),
+        )
+        assert first.status_code == 200
+        assert [item["system_version_id"] for item in first.json()["items"]] == version_ids[:2]
+        cursor = first.json()["next_cursor"]
+        second = client.get(
+            f"/api/v1/governance/systems/{system_id}/versions?limit=2&cursor={cursor}",
+            headers=_headers("tenant-a-key-123456789"),
+        )
+        assert second.status_code == 200
+        assert [item["system_version_id"] for item in second.json()["items"]] == version_ids[2:]
+        foreign = client.get(
+            f"/api/v1/governance/systems/{system_id}/versions",
+            headers=_headers("tenant-b-key-123456789"),
+        )
+        assert foreign.status_code == 404
