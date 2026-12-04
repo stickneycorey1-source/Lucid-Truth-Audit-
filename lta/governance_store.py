@@ -158,6 +158,24 @@ class GovernanceStore:
                     "CREATE INDEX IF NOT EXISTS idx_ai_system_versions_tenant_system "
                     "ON ai_system_versions(tenant_id, system_id, created_at)"
                 )
+                conn.execute(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS ai_system_versions_no_update
+                    BEFORE UPDATE ON ai_system_versions
+                    BEGIN
+                        SELECT RAISE(ABORT, 'AI system version records are immutable');
+                    END
+                    """
+                )
+                conn.execute(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS ai_system_versions_no_delete
+                    BEFORE DELETE ON ai_system_versions
+                    BEGIN
+                        SELECT RAISE(ABORT, 'AI system version records are immutable');
+                    END
+                    """
+                )
                 conn.execute("COMMIT")
             except Exception:
                 if conn.in_transaction:
