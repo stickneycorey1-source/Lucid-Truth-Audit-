@@ -149,8 +149,14 @@ def test_v2_migration_rolls_back_on_registry_schema_conflict(tmp_path: Path) -> 
         ).fetchone()[0] == 2
         assert conn.execute(
             "SELECT name FROM sqlite_master WHERE type='table' "
-            "AND name='governance_requirements'"
+            "AND name='governance_catalogue_releases'"
         ).fetchone() is None
+        columns = {
+            row[1] for row in conn.execute(
+                "PRAGMA table_info(governance_requirements)"
+            ).fetchall()
+        }
+        assert columns == {"requirement_id", "release_id"}
 
 
 def test_requirement_catalogue_hides_unreviewed_or_unpublished_entries(tmp_path: Path) -> None:
@@ -200,7 +206,7 @@ def test_requirement_assessments_are_tenant_scoped_append_only_and_supersedable(
         store.get_requirement_assessment(
             tenant_id="tenant-b", assessment_id=first["assessment_id"]
         )
-    with pytest.raises(GovernanceValidationError):
+    with pytest.raises(GovernanceNotFound):
         store.create_requirement_assessment(
             tenant_id="tenant-b",
             actor_id="api-key:principal-b",
