@@ -32,6 +32,8 @@
 | :--- | :--- | :--- |
 | **Automated Unit & Hardening Suite** | **329 / 329 Passed** | `0 warnings` (`max_warnings = 0`), AST verified (`19.86s`) |
 | **Live Production Smoke Suite** | **9 / 9 Passed** | Verified on `https://lucid-truth-audit.onrender.com` |
+
+**Latest production verification (4 December 2026):** `scripts/run_smoketest.py` completed with **9/9 checks passed** against the live service after deployment of commit `9c073adb9f8cfbb89789b66d10ce1f945906f623`. Checks covered health, readiness, fail-closed authentication, clean prompt handling, PII redaction, prompt-injection blocking, audit verification, and shadow ingestion. The generated local report is `lta_smoketest_report.html`; retain it with the release evidence. This is a point-in-time operational smoke test, not an EU AI Act conformity assessment or certification.
 | **Live Validation & Red-Team Suite** | **22 / 22 Passed** | 10/10 ingress & schema checks + 12/12 evasion & PII checks |
 | **Concurrent Stress Resilience** | **40 / 40 Passed** | `0` 5xx errors (`91.2 req/s` in-process, `4.2 req/s` live Render) |
 | **Cryptographic Auditability** | **Dual-Verified** | SHA-256 hash-chained `AuditLedger` + signed `HmacAuditLog` checkpoints |
