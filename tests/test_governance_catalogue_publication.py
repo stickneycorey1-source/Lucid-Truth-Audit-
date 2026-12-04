@@ -211,3 +211,61 @@ def test_publication_rolls_back_catalogue_rows_if_event_append_fails(tmp_path: P
         assert conn.execute(
             "SELECT COUNT(*) FROM governance_requirements"
         ).fetchone()[0] == 0
+
+
+def test_empty_database_is_rejected_without_initialization(tmp_path: Path) -> None:
+    db = tmp_path / "empty.db"
+    db.write_bytes(b"")
+    manifest = _reviewed_package(tmp_path)
+    with pytest.raises(CataloguePublicationError, match="existing initialized"):
+        _publish(db, manifest)
+    assert db.read_bytes() == b""
+
+
+def test_replay_rejects_missing_publication_event(tmp_path: Path) -> None:
+    db = _database(tmp_path)
+    manifest = _reviewed_package(tmp_path)
+    _publish(db, manifest)
+    with sqlite3.connect(db) as conn:
+        conn.execute("DROP TRIGGER governance_events_no_delete")
+        conn.execute(
+            "DELETE FROM governance_events WHERE event_type=?",
+            ("governance.catalogue.release.published",),
+        )
+    with pytest.raises(CataloguePublicationError, match="incomplete|inconsistent"):
+        _publish(db, manifest)
+
+
+def test_replay_rejects_duplicate_publication_events(tmp_path: Path) -> None:
+    db = _database(tmp_path)
+    manifest = _reviewed_package(tmp_path)
+    _publish(db, manifest)
+    with sqlite3.connect(db) as conn:
+        row = conn.execute(
+            """SELECT tenant_id, actor_id, event_type, target_type, target_id,
+                      occurred_at, event_json
+               FROM governance_events
+               WHERE event_type='governance.catalogue.release.published'"""
+        ).fetchone()
+        conn.execute(
+            """INSERT INTO governance_events (
+                event_id, tenant_id, actor_id, event_type, target_type,
+                target_id, occurred_at, event_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            ("duplicate-event-id", *row),
+        )
+    with pytest.raises(CataloguePublicationError, match="incomplete|inconsistent"):
+        _publish(db, manifest)
+
+
+def test_replay_rejects_requirement_rows_that_do_not_match_manifest(tmp_path: Path) -> None:
+    db = _database(tmp_path)
+    manifest = _reviewed_package(tmp_path)
+    _publish(db, manifest)
+    with sqlite3.connect(db) as conn:
+        conn.execute("DROP TRIGGER governance_requirements_no_update")
+        conn.execute(
+            "UPDATE governance_requirements SET summary='tampered' WHERE requirement_id='REQ-1'"
+        )
+    with pytest.raises(CataloguePublicationError, match="incomplete|inconsistent"):
+        _publish(db, manifest)
