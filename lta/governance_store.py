@@ -321,10 +321,11 @@ class GovernanceStore:
                     """
                     CREATE TABLE IF NOT EXISTS governance_catalogue_releases (
                         release_id TEXT PRIMARY KEY,
-                        jurisdiction TEXT NOT NULL,
-                        legal_instrument TEXT NOT NULL,
-                        source_version TEXT NOT NULL,
-                        official_source_uri TEXT NOT NULL,
+                        jurisdiction TEXT NOT NULL CHECK (length(trim(jurisdiction)) > 0),
+                        legal_instrument TEXT NOT NULL CHECK (length(trim(legal_instrument)) > 0),
+                        source_version TEXT NOT NULL CHECK (length(trim(source_version)) > 0),
+                        official_source_uri TEXT NOT NULL
+                            CHECK (length(trim(official_source_uri)) > 0),
                         published_at TEXT,
                         effective_from TEXT,
                         effective_to TEXT,
@@ -344,7 +345,7 @@ class GovernanceStore:
                     CREATE TABLE IF NOT EXISTS governance_requirements (
                         requirement_id TEXT PRIMARY KEY,
                         release_id TEXT NOT NULL,
-                        requirement_key TEXT NOT NULL,
+                        requirement_key TEXT NOT NULL CHECK (length(trim(requirement_key)) > 0),
                         article TEXT NOT NULL DEFAULT '',
                         paragraph TEXT NOT NULL DEFAULT '',
                         annex TEXT NOT NULL DEFAULT '',
@@ -380,12 +381,18 @@ class GovernanceStore:
                         release_id TEXT NOT NULL,
                         applicability TEXT NOT NULL
                             CHECK (applicability IN ('applicable','not_applicable','undetermined','pending_review')),
-                        rationale TEXT NOT NULL,
+                        rationale TEXT NOT NULL CHECK (length(trim(rationale)) > 0),
                         missing_information TEXT NOT NULL DEFAULT '',
-                        actor_id TEXT NOT NULL,
+                        actor_id TEXT NOT NULL CHECK (length(trim(actor_id)) > 0),
                         created_at TEXT NOT NULL,
                         supersedes_assessment_id TEXT,
                         supersession_reason TEXT NOT NULL DEFAULT '',
+                        CHECK (
+                            (supersedes_assessment_id IS NULL AND supersession_reason = '')
+                            OR
+                            (supersedes_assessment_id IS NOT NULL
+                             AND length(trim(supersession_reason)) > 0)
+                        ),
                         UNIQUE (tenant_id, assessment_id),
                         FOREIGN KEY (tenant_id, system_id)
                             REFERENCES ai_systems(tenant_id, system_id)
