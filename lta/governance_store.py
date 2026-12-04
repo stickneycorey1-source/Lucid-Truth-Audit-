@@ -293,7 +293,11 @@ class GovernanceStore:
                         effective_to TEXT,
                         release_status TEXT NOT NULL
                             CHECK (release_status IN ('draft','reviewed','published','superseded')),
-                        content_sha256 TEXT NOT NULL,
+                        content_sha256 TEXT NOT NULL
+                            CHECK (
+                                length(content_sha256)=64
+                                AND content_sha256 NOT GLOB '*[^0-9a-fA-F]*'
+                            ),
                         created_at TEXT NOT NULL
                     )
                     """
@@ -308,8 +312,9 @@ class GovernanceStore:
                         paragraph TEXT NOT NULL DEFAULT '',
                         annex TEXT NOT NULL DEFAULT '',
                         point TEXT NOT NULL DEFAULT '',
-                        summary TEXT NOT NULL,
-                        applicability_conditions TEXT NOT NULL,
+                        summary TEXT NOT NULL CHECK (length(trim(summary)) > 0),
+                        applicability_conditions TEXT NOT NULL
+                            CHECK (length(trim(applicability_conditions)) > 0),
                         operator_roles_json TEXT NOT NULL,
                         effective_from TEXT,
                         effective_to TEXT,
