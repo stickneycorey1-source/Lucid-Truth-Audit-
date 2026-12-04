@@ -116,7 +116,7 @@ def verify_signed_receipt(
     if encoded_size > MAX_RECEIPT_BYTES:
         return _failure("receipt_too_large")
 
-    if body.get("schema_version") != 1 or body.get("canonicalization") != "lta-json-sort-v1":
+    if type(body.get("schema_version")) is not int or body.get("schema_version") != 1 or body.get("canonicalization") != "lta-json-sort-v1":
         return _failure("unsupported_receipt_version")
     if body.get("algorithm") != "Ed25519":
         return _failure("unsupported_algorithm")
@@ -156,7 +156,7 @@ def verify_signed_receipt(
     if body.get("environment") is not None and not isinstance(body["environment"], dict):
         return _failure("invalid_environment_claims")
 
-    if not isinstance(trust_bundle, dict) or trust_bundle.get("schema_version") != 1:
+    if not isinstance(trust_bundle, dict) or type(trust_bundle.get("schema_version")) is not int or trust_bundle.get("schema_version") != 1:
         return {
             **_failure("missing_or_invalid_trust_bundle"),
             "status": "unverified_missing_trust",
