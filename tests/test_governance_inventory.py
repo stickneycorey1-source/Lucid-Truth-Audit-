@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import sqlite3
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -231,8 +232,6 @@ def test_system_version_records_are_immutable_at_database_layer(tmp_path: Path) 
 
 
 def test_governance_events_are_transactional_tenant_scoped_and_append_only(tmp_path: Path) -> None:
-    import sqlite3
-
     db = tmp_path / "governance.db"
     store = GovernanceStore(str(db))
     system = store.create_system(
@@ -263,6 +262,69 @@ def test_governance_events_are_transactional_tenant_scoped_and_append_only(tmp_p
                 pass
             else:
                 raise AssertionError("governance event mutation must be rejected")
+
+
+
+def test_system_version_creation_emits_governance_event(tmp_path: Path) -> None:
+    store = GovernanceStore(str(tmp_path / "governance.db"))
+    system = store.create_system(
+        tenant_id="tenant-a", actor_id="api-key:principal-a", data=_system_payload()
+    )
+    version = store.create_system_version(
+        tenant_id="tenant-a",
+        actor_id="api-key:principal-a",
+        system_id=system["system_id"],
+        data={
+            "version_label": "v1",
+            "change_summary": "Initial version",
+            "change_reason": "Initial registration",
+        },
+    )
+
+    events = store.list_events(tenant_id="tenant-a")
+    assert [event["event_type"] for event in events] == [
+        "ai_system.created", "ai_system.version.created"
+    ]
+    version_event = events[-1]
+    assert version_event["target_id"] == system["system_id"]
+    assert version_event["details"] == {
+        "system_version_id": version["system_version_id"],
+        "version_label": "v1",
+    }
+    assert version_event["actor_id"] == "api-key:principal-a"
+    assert store.list_events(tenant_id="tenant-b") == []
+
+
+def test_unsupported_governance_schema_version_fails_closed(tmp_path: Path) -> None:
+    db = tmp_path / "legacy-governance.db"
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "CREATE TABLE governance_schema_version (version INTEGER NOT NULL)"
+        )
+        conn.execute(
+            "INSERT INTO governance_schema_version(version) VALUES (1)"
+        )
+
+    try:
+        GovernanceStore(str(db))
+    except RuntimeError as exc:
+        assert "refusing automatic migration" in str(exc)
+    else:
+        raise AssertionError("unsupported schema version must fail closed")
+
+    with sqlite3.connect(db) as conn:
+        version = conn.execute(
+            "SELECT version FROM governance_schema_version"
+        ).fetchone()[0]
+        tables = {
+            row[0]
+            for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )
+        }
+    assert version == 1
+    assert "ai_systems" not in tables
+
 
 
 def test_failed_system_mutation_does_not_emit_governance_event(tmp_path: Path) -> None:
