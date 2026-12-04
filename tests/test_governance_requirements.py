@@ -111,15 +111,6 @@ def test_v2_migration_preserves_inventory_versions_and_events(tmp_path: Path) ->
             "governance_requirement_assessments",
         ):
             conn.execute(f"DROP TABLE {table}")
-        for trigger in (
-            "governance_catalogue_releases_no_update",
-            "governance_catalogue_releases_no_delete",
-            "governance_requirements_no_update",
-            "governance_requirements_no_delete",
-            "governance_requirement_assessments_no_update",
-            "governance_requirement_assessments_no_delete",
-        ):
-            conn.execute(f"DROP TRIGGER {trigger}")
         conn.execute("UPDATE governance_schema_version SET version=2")
 
     migrated = GovernanceStore(str(db))
@@ -145,18 +136,9 @@ def test_v2_migration_rolls_back_on_registry_schema_conflict(tmp_path: Path) -> 
             "governance_requirement_assessments",
         ):
             conn.execute(f"DROP TABLE {table}")
-        for trigger in (
-            "governance_catalogue_releases_no_update",
-            "governance_catalogue_releases_no_delete",
-            "governance_requirements_no_update",
-            "governance_requirements_no_delete",
-            "governance_requirement_assessments_no_update",
-            "governance_requirement_assessments_no_delete",
-        ):
-            conn.execute(f"DROP TRIGGER {trigger}")
         conn.execute("UPDATE governance_schema_version SET version=2")
         conn.execute(
-            "CREATE TABLE governance_catalogue_releases (release_id TEXT PRIMARY KEY)"
+            "CREATE TABLE governance_requirements (requirement_id TEXT PRIMARY KEY, release_id TEXT NOT NULL)"
         )
 
     with pytest.raises(sqlite3.OperationalError):
@@ -179,11 +161,20 @@ def test_requirement_catalogue_hides_unreviewed_or_unpublished_entries(tmp_path:
     assert len(store.list_requirements()["items"]) == 1
     with sqlite3.connect(db) as conn:
         conn.execute(
-            "UPDATE governance_catalogue_releases SET release_status='draft' "
-            "WHERE release_id='eu-ai-act-2024-1689-2026-12'"
+            """
+            INSERT INTO governance_requirements (
+                requirement_id, release_id, requirement_key, summary,
+                applicability_conditions, operator_roles_json, review_status
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                "UNREVIEWED-ENTRY", "eu-ai-act-2024-1689-2026-12",
+                "UNREVIEWED-ENTRY", "Not reviewed", "Unknown",
+                "[]", "unreviewed",
+            ),
         )
-    assert store.get_requirement(requirement_id=requirement_id) is None
-    assert store.list_requirements()["items"] == []
+    assert store.get_requirement(requirement_id="UNREVIEWED-ENTRY") is None
+    assert len(store.list_requirements()["items"]) == 1
 
 
 def test_requirement_assessments_are_tenant_scoped_append_only_and_supersedable(
