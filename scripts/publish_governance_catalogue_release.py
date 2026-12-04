@@ -7,6 +7,7 @@ does not authenticate the reviewer or query GitHub to verify approval state.
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
 import sqlite3
@@ -16,7 +17,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
-from lta.governance_store import GovernanceStore
 from scripts.validate_governance_catalogue_release import (
     CatalogueValidationError,
     validate_package,
@@ -49,6 +49,156 @@ def _validate_approval_reference(value: str) -> str:
     return value
 
 
+def _preflight_existing_v3_database(db_path: Path) -> None:
+    """Inspect the target read-only; never initialize or migrate it."""
+    if not db_path.is_file() or db_path.stat().st_size == 0:
+        raise CataloguePublicationError(
+            "governance database must be an existing initialized schema-v3 database"
+        )
+    uri = db_path.as_uri() + "?mode=ro"
+    try:
+        conn = sqlite3.connect(uri, uri=True, timeout=5.0)
+        try:
+            tables = {
+                row[0] for row in conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                ).fetchall()
+            }
+            required_tables = {
+                "governance_schema_version",
+                "governance_catalogue_releases",
+                "governance_requirements",
+                "governance_events",
+            }
+            if not required_tables.issubset(tables):
+                raise CataloguePublicationError(
+                    "target database is not an initialized governance schema-v3 database"
+                )
+            versions = conn.execute(
+                "SELECT version FROM governance_schema_version"
+            ).fetchall()
+            if len(versions) != 1 or versions[0][0] != 3:
+                raise CataloguePublicationError(
+                    "publication requires exactly one governance schema version 3 row"
+                )
+            triggers = {
+                row[0] for row in conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type='trigger'"
+                ).fetchall()
+            }
+            required_triggers = {
+                "governance_catalogue_releases_no_update",
+                "governance_catalogue_releases_no_delete",
+                "governance_requirements_no_update",
+                "governance_requirements_no_delete",
+                "governance_events_no_update",
+                "governance_events_no_delete",
+            }
+            if not required_triggers.issubset(triggers):
+                raise CataloguePublicationError(
+                    "target database is missing required append-only triggers"
+                )
+            check = conn.execute("PRAGMA quick_check").fetchone()
+            if not check or check[0] != "ok":
+                raise CataloguePublicationError("governance database integrity check failed")
+        finally:
+            conn.close()
+    except sqlite3.Error as exc:
+        raise CataloguePublicationError(
+            "cannot inspect target as an initialized governance database"
+        ) from exc
+
+
+def _expected_requirement_rows(release_id: str, requirements: list[dict]) -> list[tuple]:
+    rows = []
+    for item in requirements:
+        rows.append((
+            item["requirement_id"], release_id, item["requirement_key"],
+            item.get("article") or "", item.get("paragraph") or "",
+            item.get("annex") or "", item.get("point") or "", item["summary"],
+            item["applicability_conditions"], _canonical_json(item["operator_roles"]),
+            item.get("effective_from"), item.get("effective_to"), "reviewed",
+        ))
+    return sorted(rows, key=lambda row: (row[0], row[2]))
+
+
+def _verify_exact_replay(
+    conn: sqlite3.Connection, *, release: dict, requirements: list[dict],
+    validation: dict, canonical_manifest: str, source_bytes: bytes,
+    approval_reference: str,
+) -> bool:
+    release_id = release["release_id"]
+    stored_release = conn.execute(
+        """SELECT release_id, jurisdiction, legal_instrument, source_version,
+                  official_source_uri, published_at, effective_from, effective_to,
+                  release_status, content_sha256
+           FROM governance_catalogue_releases WHERE release_id=?""",
+        (release_id,),
+    ).fetchone()
+    expected_release = (
+        release_id, release["jurisdiction"], release["legal_instrument"],
+        release["source_version"], release["official_source_uri"],
+        release.get("published_at"), release.get("effective_from"),
+        release.get("effective_to"), "published", validation["catalogue_sha256"],
+    )
+    if stored_release is None or tuple(stored_release) != expected_release:
+        return False
+
+    event_rows = conn.execute(
+        """SELECT event_id, tenant_id, actor_id, event_type, target_type,
+                  target_id, occurred_at, event_json
+           FROM governance_events
+           WHERE tenant_id=? AND event_type=? AND target_id=?""",
+        ("__catalogue__", "governance.catalogue.release.published", release_id),
+    ).fetchall()
+    if len(event_rows) != 1:
+        return False
+    row = event_rows[0]
+    try:
+        event = json.loads(row["event_json"])
+    except (TypeError, json.JSONDecodeError):
+        return False
+    expected_details = {
+        "release_id": release_id,
+        "catalogue_sha256": validation["catalogue_sha256"],
+        "source_sha256": validation["source_sha256"],
+        "source_snapshot": release["source_snapshot"],
+        "source_snapshot_base64": base64.b64encode(source_bytes).decode("ascii"),
+        "requirement_count": validation["requirement_count"],
+        "manifest_json": canonical_manifest,
+        "approval_reference": approval_reference,
+        "approval_verification": "operator_asserted_not_independently_authenticated",
+    }
+    if (
+        event.get("schema_version") != 1
+        or event.get("event_id") != row["event_id"]
+        or event.get("tenant_id") != row["tenant_id"]
+        or event.get("actor_id") != row["actor_id"]
+        or event.get("event_type") != row["event_type"]
+        or event.get("target_type") != row["target_type"]
+        or event.get("target_id") != row["target_id"]
+        or event.get("occurred_at") != row["occurred_at"]
+        or event.get("details") != expected_details
+        or row["tenant_id"] != "__catalogue__"
+        or row["actor_id"] != "offline-catalogue-publisher"
+        or row["target_type"] != "governance_catalogue_release"
+    ):
+        return False
+
+    stored_requirements = conn.execute(
+        """SELECT requirement_id, release_id, requirement_key, article, paragraph,
+                  annex, point, summary, applicability_conditions, operator_roles_json,
+                  effective_from, effective_to, review_status
+           FROM governance_requirements WHERE release_id=?""",
+        (release_id,),
+    ).fetchall()
+    actual_rows = sorted(
+        [tuple(item) for item in stored_requirements],
+        key=lambda item: (item[0], item[2]),
+    )
+    return actual_rows == _expected_requirement_rows(release_id, requirements)
+
+
 def publish_package(
     *, db_path: Path, manifest_path: Path, approval_reference: str,
     confirm_approval_reviewed: bool,
@@ -65,18 +215,24 @@ def publish_package(
     if not manifest_path.is_file():
         raise CataloguePublicationError("catalogue manifest does not exist")
 
-    # Reuse GovernanceStore's strict v3 schema and trigger validation.
-    # Never publish into an unversioned, malformed, or unsupported database.
-    GovernanceStore(str(db_path))
+    _preflight_existing_v3_database(db_path)
     validation = validate_package(manifest_path, require_publishable=True)
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     canonical_manifest = _canonical_json(manifest)
     manifest_digest = hashlib.sha256(canonical_manifest.encode("utf-8")).hexdigest()
     if manifest_digest != validation["catalogue_sha256"]:
-        raise CataloguePublicationError("canonical manifest digest mismatch")
-
+        raise CataloguePublicationError("manifest changed during validation")
     release = manifest["release"]
     requirements = manifest["requirements"]
+
+    # Capture the exact source bytes bound into the publication event. A later
+    # replacement of the external package path cannot change these retained bytes.
+    source_path = (manifest_path.parent / release["source_snapshot"]).resolve()
+    source_bytes = source_path.read_bytes()
+    source_digest = hashlib.sha256(source_bytes).hexdigest()
+    if source_digest != validation["source_sha256"]:
+        raise CataloguePublicationError("source snapshot changed during validation")
+
     now = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
     event_id = str(uuid.uuid4())
     event_details = {
@@ -84,6 +240,7 @@ def publish_package(
         "catalogue_sha256": validation["catalogue_sha256"],
         "source_sha256": validation["source_sha256"],
         "source_snapshot": release["source_snapshot"],
+        "source_snapshot_base64": base64.b64encode(source_bytes).decode("ascii"),
         "requirement_count": validation["requirement_count"],
         "manifest_json": canonical_manifest,
         "approval_reference": approval_reference,
@@ -116,11 +273,8 @@ def publish_package(
             raise CataloguePublicationError(
                 "publication requires exactly one governance schema version 3 row"
             )
-
         required_tables = {
-            "governance_catalogue_releases",
-            "governance_requirements",
-            "governance_events",
+            "governance_catalogue_releases", "governance_requirements", "governance_events",
         }
         actual_tables = {
             row["name"] for row in conn.execute(
@@ -129,99 +283,83 @@ def publish_package(
         }
         if not required_tables.issubset(actual_tables):
             raise CataloguePublicationError("governance database schema is incomplete")
+        required_triggers = {
+            "governance_catalogue_releases_no_update",
+            "governance_catalogue_releases_no_delete",
+            "governance_requirements_no_update",
+            "governance_requirements_no_delete",
+            "governance_events_no_update",
+            "governance_events_no_delete",
+        }
+        actual_triggers = {
+            row["name"] for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='trigger'"
+            ).fetchall()
+        }
+        if not required_triggers.issubset(actual_triggers):
+            raise CataloguePublicationError("governance database is missing append-only triggers")
 
         existing = conn.execute(
-            "SELECT content_sha256, release_status FROM governance_catalogue_releases "
-            "WHERE release_id=?",
+            "SELECT release_id FROM governance_catalogue_releases WHERE release_id=?",
             (release["release_id"],),
         ).fetchone()
         if existing is not None:
-            prior_event = conn.execute(
-                "SELECT event_json FROM governance_events "
-                "WHERE tenant_id=? AND event_type=? AND target_id=?",
-                (
-                    "__catalogue__",
-                    "governance.catalogue.release.published",
-                    release["release_id"],
-                ),
-            ).fetchone()
-            if (
-                existing["release_status"] == "published"
-                and existing["content_sha256"] == validation["catalogue_sha256"]
-                and prior_event is not None
+            if _verify_exact_replay(
+                conn, release=release, requirements=requirements, validation=validation,
+                canonical_manifest=canonical_manifest, source_bytes=source_bytes,
+                approval_reference=approval_reference,
             ):
-                prior = json.loads(prior_event["event_json"])
-                prior_details = prior.get("details", {})
-                if (
-                    prior_details.get("manifest_json") == canonical_manifest
-                    and prior_details.get("source_sha256") == validation["source_sha256"]
-                ):
-                    conn.execute("COMMIT")
-                    return {
-                        **validation,
-                        "published": True,
-                        "idempotent": True,
-                        "release_id": release["release_id"],
-                    }
+                conn.execute("COMMIT")
+                return {
+                    **validation, "published": True, "idempotent": True,
+                    "release_id": release["release_id"],
+                }
             raise CataloguePublicationError(
-                "release_id already exists with different, incomplete, or non-published state"
+                "release_id already exists with different, incomplete, or inconsistent state"
             )
 
         conn.execute(
-            """
-            INSERT INTO governance_catalogue_releases (
+            """INSERT INTO governance_catalogue_releases (
                 release_id, jurisdiction, legal_instrument, source_version,
                 official_source_uri, published_at, effective_from, effective_to,
                 release_status, content_sha256, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'published', ?, ?)
-            """,
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'published', ?, ?)""",
             (
-                release["release_id"], release["jurisdiction"],
-                release["legal_instrument"], release["source_version"],
-                release["official_source_uri"], release.get("published_at"),
-                release.get("effective_from"), release.get("effective_to"),
-                validation["catalogue_sha256"], now,
+                release["release_id"], release["jurisdiction"], release["legal_instrument"],
+                release["source_version"], release["official_source_uri"],
+                release.get("published_at"), release.get("effective_from"),
+                release.get("effective_to"), validation["catalogue_sha256"], now,
             ),
         )
-
         for item in requirements:
             conn.execute(
-                """
-                INSERT INTO governance_requirements (
+                """INSERT INTO governance_requirements (
                     requirement_id, release_id, requirement_key, article, paragraph,
                     annex, point, summary, applicability_conditions,
                     operator_roles_json, effective_from, effective_to, review_status
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'reviewed')
-                """,
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'reviewed')""",
                 (
-                    item["requirement_id"], release["release_id"],
-                    item["requirement_key"], item.get("article") or "",
-                    item.get("paragraph") or "", item.get("annex") or "",
-                    item.get("point") or "", item["summary"],
-                    item["applicability_conditions"],
-                    _canonical_json(item["operator_roles"]),
+                    item["requirement_id"], release["release_id"], item["requirement_key"],
+                    item.get("article") or "", item.get("paragraph") or "",
+                    item.get("annex") or "", item.get("point") or "", item["summary"],
+                    item["applicability_conditions"], _canonical_json(item["operator_roles"]),
                     item.get("effective_from"), item.get("effective_to"),
                 ),
             )
-
         conn.execute(
-            """
-            INSERT INTO governance_events (
+            """INSERT INTO governance_events (
                 event_id, tenant_id, actor_id, event_type, target_type,
                 target_id, occurred_at, event_json
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            """,
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 event_id, "__catalogue__", "offline-catalogue-publisher",
-                "governance.catalogue.release.published",
-                "governance_catalogue_release", release["release_id"], now, event_json,
+                "governance.catalogue.release.published", "governance_catalogue_release",
+                release["release_id"], now, event_json,
             ),
         )
         conn.execute("COMMIT")
         return {
-            **validation,
-            "published": True,
-            "idempotent": False,
+            **validation, "published": True, "idempotent": False,
             "release_id": release["release_id"],
         }
     except Exception:
