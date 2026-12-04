@@ -377,7 +377,8 @@ class EvidenceChainStore:
                 else:
                     if not isinstance(item["payload"], dict):
                         raise ValueError("payload must be an object")
-                    payload_json = cls._canonical_json(item["payload"])
+                    parsed_payload = item["payload"]
+                    payload_json = cls._canonical_json(parsed_payload)
             except (KeyError, TypeError, ValueError) as exc:
                 return {
                     "chain_valid": False,
