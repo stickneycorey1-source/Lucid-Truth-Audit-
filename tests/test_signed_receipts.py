@@ -1,8 +1,6 @@
 import base64
 import hashlib
 import json
-from datetime import datetime, timezone
-
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -19,6 +17,7 @@ def _payload():
         "evaluation_output": {"score": 0.82, "decision": "review"},
         "scoring_configuration": {"threshold": 0.8, "method": "weighted-v1"},
         "source_sha256": hashlib.sha256(b"source").hexdigest(),
+        "source_uri": "https://example.test/source",
         "claim": "The claim",
         "rule_definition_sha256": None,
     }
