@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from typing import Any, Optional
 
 
-_SCHEMA_VERSION = 2
+_SCHEMA_VERSION = 3
 _LIFECYCLE = {"draft", "active", "suspended", "retired"}
 _ALLOWED_SYSTEM_FIELDS = {
     "name", "description", "intended_purpose", "deployment_context", "lifecycle_status"
@@ -89,6 +89,12 @@ class GovernanceStore:
         with self._lock, closing(self._connect()) as conn:
             conn.execute("BEGIN IMMEDIATE")
             try:
+                existing_tables = {
+                    row["name"] for row in conn.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table' "
+                        "AND name NOT LIKE 'sqlite_%'"
+                    ).fetchall()
+                }
                 conn.execute(
                     "CREATE TABLE IF NOT EXISTS governance_schema_version "
                     "(version INTEGER NOT NULL)"
@@ -96,19 +102,49 @@ class GovernanceStore:
                 version_rows = conn.execute(
                     "SELECT version FROM governance_schema_version"
                 ).fetchall()
-                if not version_rows:
-                    conn.execute(
-                        "INSERT INTO governance_schema_version(version) VALUES (?)",
-                        (_SCHEMA_VERSION,),
-                    )
-                elif len(version_rows) != 1:
+                if len(version_rows) > 1:
                     raise RuntimeError(
                         "Invalid governance schema version metadata; expected exactly one row"
                     )
-                elif int(version_rows[0]["version"]) != _SCHEMA_VERSION:
-                    raise RuntimeError(
-                        "Unsupported governance schema version; refusing automatic migration"
-                    )
+                if not version_rows:
+                    if existing_tables:
+                        raise RuntimeError(
+                            "Unversioned governance database is not empty; refusing initialization"
+                        )
+                    starting_version = 0
+                else:
+                    try:
+                        starting_version = int(version_rows[0]["version"])
+                    except (TypeError, ValueError) as exc:
+                        raise RuntimeError("Malformed governance schema version metadata") from exc
+                    if starting_version not in {2, _SCHEMA_VERSION}:
+                        raise RuntimeError(
+                            "Unsupported governance schema version; refusing automatic migration"
+                        )
+                    if starting_version == 2:
+                        required_v2 = {
+                            "ai_systems": {"system_id", "tenant_id", "record_version"},
+                            "ai_system_versions": {"system_version_id", "tenant_id", "system_id"},
+                            "governance_events": {"event_id", "tenant_id", "event_json"},
+                        }
+                        for table, required_columns in required_v2.items():
+                            table_exists = conn.execute(
+                                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+                                (table,),
+                            ).fetchone()
+                            if table_exists is None:
+                                raise RuntimeError(
+                                    f"Invalid v2 governance schema; missing table {table}"
+                                )
+                            actual_columns = {
+                                row["name"] for row in conn.execute(
+                                    f"PRAGMA table_info({table})"
+                                ).fetchall()
+                            }
+                            if not required_columns.issubset(actual_columns):
+                                raise RuntimeError(
+                                    f"Invalid v2 governance schema; malformed table {table}"
+                                )
                 conn.execute(
                     """
                     CREATE TABLE IF NOT EXISTS ai_systems (
@@ -217,6 +253,157 @@ class GovernanceStore:
                     END
                     """
                 )
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS governance_catalogue_releases (
+                        release_id TEXT PRIMARY KEY,
+                        jurisdiction TEXT NOT NULL,
+                        legal_instrument TEXT NOT NULL,
+                        source_version TEXT NOT NULL,
+                        official_source_uri TEXT NOT NULL,
+                        published_at TEXT,
+                        effective_from TEXT,
+                        effective_to TEXT,
+                        release_status TEXT NOT NULL
+                            CHECK (release_status IN ('draft','reviewed','published','superseded')),
+                        content_sha256 TEXT NOT NULL,
+                        created_at TEXT NOT NULL
+                    )
+                    """
+                )
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS governance_requirements (
+                        requirement_id TEXT PRIMARY KEY,
+                        release_id TEXT NOT NULL,
+                        requirement_key TEXT NOT NULL,
+                        article TEXT NOT NULL DEFAULT '',
+                        paragraph TEXT NOT NULL DEFAULT '',
+                        annex TEXT NOT NULL DEFAULT '',
+                        point TEXT NOT NULL DEFAULT '',
+                        summary TEXT NOT NULL,
+                        applicability_conditions TEXT NOT NULL,
+                        operator_roles_json TEXT NOT NULL,
+                        effective_from TEXT,
+                        effective_to TEXT,
+                        review_status TEXT NOT NULL
+                            CHECK (review_status IN ('unreviewed','reviewed','superseded')),
+                        UNIQUE (release_id, requirement_key),
+                        FOREIGN KEY (release_id)
+                            REFERENCES governance_catalogue_releases(release_id)
+                            ON DELETE RESTRICT
+                    )
+                    """
+                )
+                conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_governance_requirements_release "
+                    "ON governance_requirements(release_id, requirement_key)"
+                )
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS governance_requirement_assessments (
+                        assessment_id TEXT PRIMARY KEY,
+                        tenant_id TEXT NOT NULL,
+                        system_id TEXT NOT NULL,
+                        system_version_id TEXT NOT NULL,
+                        requirement_id TEXT NOT NULL,
+                        release_id TEXT NOT NULL,
+                        applicability TEXT NOT NULL
+                            CHECK (applicability IN ('applicable','not_applicable','undetermined','pending_review')),
+                        rationale TEXT NOT NULL,
+                        missing_information TEXT NOT NULL DEFAULT '',
+                        actor_id TEXT NOT NULL,
+                        created_at TEXT NOT NULL,
+                        supersedes_assessment_id TEXT,
+                        supersession_reason TEXT NOT NULL DEFAULT '',
+                        UNIQUE (tenant_id, assessment_id),
+                        FOREIGN KEY (tenant_id, system_id)
+                            REFERENCES ai_systems(tenant_id, system_id)
+                            ON DELETE RESTRICT,
+                        FOREIGN KEY (tenant_id, system_version_id)
+                            REFERENCES ai_system_versions(tenant_id, system_version_id)
+                            ON DELETE RESTRICT,
+                        FOREIGN KEY (requirement_id)
+                            REFERENCES governance_requirements(requirement_id)
+                            ON DELETE RESTRICT,
+                        FOREIGN KEY (release_id)
+                            REFERENCES governance_catalogue_releases(release_id)
+                            ON DELETE RESTRICT,
+                        FOREIGN KEY (tenant_id, supersedes_assessment_id)
+                            REFERENCES governance_requirement_assessments(tenant_id, assessment_id)
+                            ON DELETE RESTRICT
+                    )
+                    """
+                )
+                conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_governance_requirement_assessments_tenant_system "
+                    "ON governance_requirement_assessments(tenant_id, system_id, rowid)"
+                )
+                conn.execute(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS governance_catalogue_releases_no_update
+                    BEFORE UPDATE ON governance_catalogue_releases
+                    BEGIN
+                        SELECT RAISE(ABORT, 'governance catalogue releases are immutable');
+                    END
+                    """
+                )
+                conn.execute(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS governance_catalogue_releases_no_delete
+                    BEFORE DELETE ON governance_catalogue_releases
+                    BEGIN
+                        SELECT RAISE(ABORT, 'governance catalogue releases are immutable');
+                    END
+                    """
+                )
+                conn.execute(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS governance_requirements_no_update
+                    BEFORE UPDATE ON governance_requirements
+                    BEGIN
+                        SELECT RAISE(ABORT, 'governance requirements are immutable');
+                    END
+                    """
+                )
+                conn.execute(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS governance_requirements_no_delete
+                    BEFORE DELETE ON governance_requirements
+                    BEGIN
+                        SELECT RAISE(ABORT, 'governance requirements are immutable');
+                    END
+                    """
+                )
+                conn.execute(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS governance_requirement_assessments_no_update
+                    BEFORE UPDATE ON governance_requirement_assessments
+                    BEGIN
+                        SELECT RAISE(ABORT, 'governance requirement assessments are append-only');
+                    END
+                    """
+                )
+                conn.execute(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS governance_requirement_assessments_no_delete
+                    BEFORE DELETE ON governance_requirement_assessments
+                    BEGIN
+                        SELECT RAISE(ABORT, 'governance requirement assessments are append-only');
+                    END
+                    """
+                )
+                if starting_version in {0, 2}:
+                    if starting_version == 0:
+                        conn.execute(
+                            "INSERT INTO governance_schema_version(version) VALUES (?)",
+                            (_SCHEMA_VERSION,),
+                        )
+                    else:
+                        conn.execute(
+                            "UPDATE governance_schema_version SET version=? WHERE version=2",
+                            (_SCHEMA_VERSION,),
+                        )
                 conn.execute("COMMIT")
             except Exception:
                 if conn.in_transaction:
