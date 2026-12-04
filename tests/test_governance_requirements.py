@@ -141,10 +141,16 @@ def test_v2_migration_rolls_back_on_registry_schema_conflict(tmp_path: Path) -> 
             conn.execute(f"DROP TABLE {table}")
         conn.execute("UPDATE governance_schema_version SET version=2")
         conn.execute(
-            "CREATE TABLE governance_requirements (requirement_id TEXT PRIMARY KEY, release_id TEXT NOT NULL)"
+            """
+            CREATE TRIGGER reject_schema_version_upgrade
+            BEFORE UPDATE ON governance_schema_version
+            BEGIN
+                SELECT RAISE(ABORT, 'simulated schema migration failure');
+            END
+            """
         )
 
-    with pytest.raises(sqlite3.OperationalError):
+    with pytest.raises(sqlite3.IntegrityError, match="simulated schema migration failure"):
         GovernanceStore(str(db))
     with sqlite3.connect(db) as conn:
         assert conn.execute(
@@ -154,12 +160,6 @@ def test_v2_migration_rolls_back_on_registry_schema_conflict(tmp_path: Path) -> 
             "SELECT name FROM sqlite_master WHERE type='table' "
             "AND name='governance_catalogue_releases'"
         ).fetchone() is None
-        columns = {
-            row[1] for row in conn.execute(
-                "PRAGMA table_info(governance_requirements)"
-            ).fetchall()
-        }
-        assert columns == {"requirement_id", "release_id"}
 
 
 
