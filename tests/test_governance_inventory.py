@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from lta.app import create_app
 from lta.config import Settings, TenantConfig
-from lta.governance_store import (\n    GovernanceConflict, GovernanceNotFound, GovernanceStore, GovernanceValidationError,\n)
+from lta.governance_store import GovernanceConflict, GovernanceNotFound, GovernanceStore, GovernanceValidationError
 
 
 def _settings(tmp_path: Path) -> Settings:
