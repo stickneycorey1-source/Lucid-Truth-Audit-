@@ -1,0 +1,149 @@
+import base64
+import hashlib
+import json
+from datetime import datetime, timezone
+
+import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+from app.signed_receipts import canonical_receipt_bytes, verify_signed_receipt
+
+
+def _payload():
+    return {
+        "evaluator_id": "risk-evaluator",
+        "evaluator_version": "2.1.0",
+        "evaluator_artifact_sha256": hashlib.sha256(b"artifact").hexdigest(),
+        "evaluation_input": {"claim": "example", "sample_size": 4},
+        "evaluation_output": {"score": 0.82, "decision": "review"},
+        "scoring_configuration": {"threshold": 0.8, "method": "weighted-v1"},
+        "source_sha256": hashlib.sha256(b"source").hexdigest(),
+        "rule_definition_sha256": None,
+    }
+
+
+def _digest(value):
+    return hashlib.sha256(
+        json.dumps(value, sort_keys=True, ensure_ascii=False,
+                   allow_nan=False, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+
+
+def _signed_fixture():
+    private_key = Ed25519PrivateKey.generate()
+    public_bytes = private_key.public_key().public_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PublicFormat.Raw,
+    )
+    payload = _payload()
+    body = {
+        "schema_version": 1,
+        "canonicalization": "lta-json-sort-v1",
+        "algorithm": "Ed25519",
+        "evaluator_id": "risk-evaluator",
+        "evaluator_version": "2.1.0",
+        "key_id": "risk-evaluator-key-2026-01",
+        "tenant_id": "tenant-a",
+        "evidence_id": "evidence-001",
+        "evaluator_artifact_sha256": payload["evaluator_artifact_sha256"],
+        "evaluation_input_sha256": _digest(payload["evaluation_input"]),
+        "evaluation_output_sha256": _digest(payload["evaluation_output"]),
+        "scoring_configuration_sha256": _digest(payload["scoring_configuration"]),
+        "source_sha256": payload["source_sha256"],
+        "rule_definition_sha256": None,
+        "run_id": "run-0001",
+        "issued_at": "2026-12-04T20:00:00+00:00",
+        "nonce": "nonce_value_1234567890",
+        "environment": {"runtime": "test"},
+    }
+    signature = private_key.sign(canonical_receipt_bytes(body))
+    receipt = {"body": body, "signature": base64.b64encode(signature).decode("ascii")}
+    trust_bundle = {
+        "schema_version": 1,
+        "bundle_id": "test-trust-bundle-v1",
+        "keys": [{
+            "key_id": body["key_id"],
+            "public_key": base64.b64encode(public_bytes).decode("ascii"),
+            "evaluator_id": body["evaluator_id"],
+            "tenant_ids": ["tenant-a"],
+            "not_before": "2026-01-01T00:00:00+00:00",
+            "not_after": "2027-01-01T00:00:00+00:00",
+            "revoked": False,
+        }],
+    }
+    return receipt, trust_bundle, payload
+
+
+def test_valid_signed_receipt_verifies_and_does_not_claim_truth():
+    receipt, trust, payload = _signed_fixture()
+    result = verify_signed_receipt(
+        receipt, trust, tenant_id="tenant-a", evidence_id="evidence-001",
+        payload=payload,
+    )
+    assert result["status"] == "verified_signed_receipt"
+    assert result["signature_valid"] is True
+    assert result["signer_trusted"] is True
+    assert result["evidence_binding_valid"] is True
+    assert result["claim_truth_verified"] is False
+    assert result["nonce_replay_checked"] is False
+
+
+def test_signature_tampering_is_rejected():
+    receipt, trust, payload = _signed_fixture()
+    receipt["body"]["run_id"] = "forged-run"
+    result = verify_signed_receipt(
+        receipt, trust, tenant_id="tenant-a", evidence_id="evidence-001",
+        payload=payload,
+    )
+    assert result["status"] == "invalid_receipt"
+    assert result["reason_code"] == "signature_verification_failed"
+
+
+def test_wrong_tenant_is_rejected():
+    receipt, trust, payload = _signed_fixture()
+    result = verify_signed_receipt(
+        receipt, trust, tenant_id="tenant-b", evidence_id="evidence-001",
+        payload=payload,
+    )
+    assert result["reason_code"] == "tenant_or_evidence_context_mismatch"
+
+
+def test_revoked_key_is_rejected():
+    receipt, trust, payload = _signed_fixture()
+    trust["keys"][0]["revoked"] = True
+    result = verify_signed_receipt(
+        receipt, trust, tenant_id="tenant-a", evidence_id="evidence-001",
+        payload=payload,
+    )
+    assert result["reason_code"] == "signing_key_revoked"
+
+
+def test_missing_trust_bundle_is_unverified_not_valid():
+    receipt, _, payload = _signed_fixture()
+    result = verify_signed_receipt(
+        receipt, None, tenant_id="tenant-a", evidence_id="evidence-001",
+        payload=payload,
+    )
+    assert result["status"] == "unverified_missing_trust"
+    assert result["signature_valid"] is False
+
+
+def test_payload_digest_mismatch_is_rejected():
+    receipt, trust, payload = _signed_fixture()
+    payload["evaluation_output"]["score"] = 0.1
+    result = verify_signed_receipt(
+        receipt, trust, tenant_id="tenant-a", evidence_id="evidence-001",
+        payload=payload,
+    )
+    assert result["reason_code"] == "evidence_binding_mismatch_evaluation_output_sha256"
+
+
+def test_unknown_receipt_fields_are_rejected():
+    receipt, trust, payload = _signed_fixture()
+    receipt["body"]["caller_public_key"] = "untrusted"
+    result = verify_signed_receipt(
+        receipt, trust, tenant_id="tenant-a", evidence_id="evidence-001",
+        payload=payload,
+    )
+    assert result["reason_code"] == "malformed_receipt_body"
