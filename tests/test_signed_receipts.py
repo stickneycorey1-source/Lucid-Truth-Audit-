@@ -246,14 +246,29 @@ def test_future_dated_receipt_is_rejected():
     assert result["reason_code"] == "receipt_issued_in_future"
 
 
-def test_same_nonce_is_rejected_across_store_instances(tmp_path, monkeypatch):
+def test_concurrent_same_nonce_is_accepted_only_once(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
     from app.evidence_chain import EvidenceChainStore
 
     receipt, trust_bundle, payload = _signed_fixture()
     monkeypatch.setenv("LTA_EVALUATOR_TRUST_BUNDLE_JSON", json.dumps(trust_bundle))
     db_path = str(tmp_path / "shared-signed-evidence.db")
-    first_store = EvidenceChainStore(db_path)
-    second_store = EvidenceChainStore(db_path)
-    first_store.add("tenant-a", {**payload, "signed_execution_receipt": receipt})
-    with pytest.raises(ValueError, match="nonce has already been used"):
-        second_store.add("tenant-a", {**payload, "signed_execution_receipt": receipt})
+    stores = [EvidenceChainStore(db_path), EvidenceChainStore(db_path)]
+    barrier = Barrier(2)
+
+    def attempt(store):
+        barrier.wait(timeout=5)
+        try:
+            store.add("tenant-a", {**payload, "signed_execution_receipt": receipt})
+            return "accepted"
+        except ValueError as exc:
+            assert "nonce has already been used" in str(exc)
+            return "rejected"
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        outcomes = list(pool.map(attempt, stores))
+
+    assert sorted(outcomes) == ["accepted", "rejected"]
+    assert len(stores[0].list_records("tenant-a")) == 1
