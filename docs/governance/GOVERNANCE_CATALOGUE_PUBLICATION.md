@@ -91,4 +91,3 @@ retention, idempotent replay, release-ID collision, approval confirmation,
 rejection of unreviewed packages, and transaction rollback when event append
 fails. These tests do not constitute a production migration, backup exercise,
 legal review, or approval-authentication mechanism.
-```
