@@ -90,11 +90,13 @@ signature as valid. Legacy evaluator manifests remain
 separate dimensions. The verifier always reports
 `claim_truth_verified: false`.
 
-The current implementation does not maintain a distributed nonce/replay
-ledger. It reports `nonce_replay_checked: false`; consumers must not interpret
-signature verification as proof that a receipt has never been replayed.
-Offline verification cannot establish global non-replay without a trusted
-external nonce ledger.
+Online ingestion records accepted nonces in the configured evidence SQLite
+store under a tenant/key/nonce uniqueness constraint. A repeated nonce for the
+same tenant and key is rejected transactionally. This protection is scoped to
+the configured database; it is not a distributed replay ledger across
+independent database replicas. Offline verification reports
+`nonce_replay_checked: false` because an exported record alone cannot prove
+global non-replay.
 
 ## Operational controls
 
