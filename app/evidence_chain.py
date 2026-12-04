@@ -106,7 +106,57 @@ class EvidenceChainStore:
             raise ValueError("tenant_id must be a non-empty string")
         resolved_evidence_id = (evidence_id or "").strip() or str(uuid.uuid4())
         created_at = datetime.now(timezone.utc).isoformat()
-        payload_json = self._canonical_json(payload)
+        normalized_payload = dict(payload)
+        normalized_payload.pop("conclusion_origin", None)
+        normalized_payload.pop("conclusion_schema_version", None)
+        conclusion = normalized_payload.get("conclusion")
+        if conclusion is None:
+            tests = normalized_payload.get("test_results") or []
+            counterexamples = normalized_payload.get("counterexamples") or []
+            unresolved = any(
+                isinstance(item, dict) and item.get("resolved") is not True
+                for item in counterexamples
+            )
+            if unresolved:
+                derived = {
+                    "status": "inconclusive",
+                    "rationale": "At least one submitted counterexample remains unresolved.",
+                    "confidence_score": None,
+                    "confidence_method": None,
+                }
+            elif tests and all(
+                isinstance(item, dict) and item.get("passed") is True
+                for item in tests
+            ):
+                derived = {
+                    "status": "supported",
+                    "rationale": "All submitted tests passed; this is a recorded assessment, not independent proof of claim truth.",
+                    "confidence_score": None,
+                    "confidence_method": None,
+                }
+            elif tests and any(
+                isinstance(item, dict) and item.get("passed") is False
+                for item in tests
+            ):
+                derived = {
+                    "status": "refuted",
+                    "rationale": "At least one submitted test failed; this is a recorded assessment, not independent proof of claim truth.",
+                    "confidence_score": None,
+                    "confidence_method": None,
+                }
+            else:
+                derived = {
+                    "status": "inconclusive",
+                    "rationale": "No sufficient test results were supplied to derive a conclusion.",
+                    "confidence_score": None,
+                    "confidence_method": None,
+                }
+            normalized_payload["conclusion"] = derived
+            normalized_payload["conclusion_origin"] = "derived"
+        else:
+            normalized_payload["conclusion_origin"] = "submitted"
+        normalized_payload["conclusion_schema_version"] = 1
+        payload_json = self._canonical_json(normalized_payload)
 
         # BEGIN IMMEDIATE serializes competing writers before reading
         # the previous tenant hash and inserting the next record.
@@ -160,7 +210,7 @@ class EvidenceChainStore:
             "evidence_id": resolved_evidence_id,
             "tenant_id": tenant_id,
             "created_at": created_at,
-            "payload": payload,
+            "payload": normalized_payload,
             "prev_hash": prev_hash,
             "entry_hash": entry_hash,
         }
@@ -194,11 +244,134 @@ class EvidenceChainStore:
             for row in rows
         ]
 
+    @classmethod
+    def verify_records(
+        cls,
+        records: List[Dict[str, Any]],
+        *,
+        expected_head_hash: Optional[str] = None,
+        expected_record_count: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        """Verify exported evidence records without opening the source database.
+
+        Records may contain the stored canonical payload_json string or the
+        public API's decoded payload object. Optional anchors detect incomplete
+        exports as well as altered records.
+        """
+        supplied = list(records)
+        if expected_record_count is not None and len(supplied) != expected_record_count:
+            return {
+                "chain_valid": False,
+                "checked_records": len(supplied),
+                "broken_at_record": None,
+                "error": "Export record count does not match the expected anchor.",
+                "head_hash": None,
+            }
+
+        def _record_number(item: Dict[str, Any]) -> int:
+            value = item.get("record_number", item.get("id", 0))
+            try:
+                return int(value)
+            except (TypeError, ValueError):
+                return 0
+
+        ordered = sorted(supplied, key=_record_number)
+        expected_prev = "GENESIS"
+        seen_ids = set()
+        tenant = None
+        head_hash = None
+
+        for item in ordered:
+            record_number = item.get("record_number", item.get("id"))
+            try:
+                evidence_id = str(item["evidence_id"])
+                tenant_id = str(item["tenant_id"])
+                created_at = str(item["created_at"])
+                prev_hash = str(item["prev_hash"])
+                entry_hash = str(item["entry_hash"])
+                if "payload_json" in item:
+                    payload_json = item["payload_json"]
+                    if not isinstance(payload_json, str):
+                        raise ValueError("payload_json must be a string")
+                    json.loads(payload_json)
+                else:
+                    payload_json = cls._canonical_json(item["payload"])
+            except (KeyError, TypeError, ValueError) as exc:
+                return {
+                    "chain_valid": False,
+                    "checked_records": len(ordered),
+                    "broken_at_record": record_number,
+                    "error": f"Malformed evidence record: {exc}",
+                    "head_hash": head_hash,
+                }
+
+            if tenant is None:
+                tenant = tenant_id
+            elif tenant_id != tenant:
+                return {
+                    "chain_valid": False,
+                    "checked_records": len(ordered),
+                    "broken_at_record": record_number,
+                    "error": "An export must contain records for exactly one tenant.",
+                    "head_hash": head_hash,
+                }
+
+            if evidence_id in seen_ids:
+                return {
+                    "chain_valid": False,
+                    "checked_records": len(ordered),
+                    "broken_at_record": record_number,
+                    "error": "Duplicate evidence_id in export.",
+                    "head_hash": head_hash,
+                }
+            seen_ids.add(evidence_id)
+
+            if not hmac.compare_digest(prev_hash, expected_prev):
+                return {
+                    "chain_valid": False,
+                    "checked_records": len(ordered),
+                    "broken_at_record": record_number,
+                    "error": "Broken previous-hash link.",
+                    "head_hash": head_hash,
+                }
+
+            actual = cls._hash_record(
+                evidence_id, tenant_id, created_at, payload_json, prev_hash
+            )
+            if not hmac.compare_digest(actual, entry_hash):
+                return {
+                    "chain_valid": False,
+                    "checked_records": len(ordered),
+                    "broken_at_record": record_number,
+                    "error": "Evidence entry hash mismatch.",
+                    "head_hash": head_hash,
+                }
+            expected_prev = entry_hash
+            head_hash = entry_hash
+
+        if expected_head_hash is not None:
+            if head_hash is None or not hmac.compare_digest(head_hash, expected_head_hash):
+                return {
+                    "chain_valid": False,
+                    "checked_records": len(ordered),
+                    "broken_at_record": None,
+                    "error": "Export head hash does not match the expected anchor.",
+                    "head_hash": head_hash,
+                }
+
+        return {
+            "chain_valid": True,
+            "checked_records": len(ordered),
+            "broken_at_record": None,
+            "error": None,
+            "head_hash": head_hash,
+        }
+
     def verify(self, tenant_id: str) -> Dict[str, Any]:
         with closing(self._connect()) as conn:
             rows = conn.execute(
                 """
-                SELECT id, evidence_id, tenant_id, created_at,
+                SELECT id AS record_number, evidence_id, tenant_id, created_at,
                        payload_json, prev_hash, entry_hash
                 FROM evidence_records
                 WHERE tenant_id = ?
@@ -207,32 +380,4 @@ class EvidenceChainStore:
                 (tenant_id,),
             ).fetchall()
 
-        expected_prev = "GENESIS"
-        for row in rows:
-            if not hmac.compare_digest(row["prev_hash"], expected_prev):
-                return {
-                    "chain_valid": False,
-                    "checked_records": len(rows),
-                    "broken_at_record": row["id"],
-                }
-
-            actual = self._hash_record(
-                row["evidence_id"],
-                row["tenant_id"],
-                row["created_at"],
-                row["payload_json"],
-                row["prev_hash"],
-            )
-            if not hmac.compare_digest(actual, row["entry_hash"]):
-                return {
-                    "chain_valid": False,
-                    "checked_records": len(rows),
-                    "broken_at_record": row["id"],
-                }
-            expected_prev = row["entry_hash"]
-
-        return {
-            "chain_valid": True,
-            "checked_records": len(rows),
-            "broken_at_record": None,
-        }
+        return self.verify_records([dict(row) for row in rows])
