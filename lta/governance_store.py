@@ -121,57 +121,94 @@ class GovernanceStore:
                         raise RuntimeError(
                             "Unsupported governance schema version; refusing automatic migration"
                         )
-                    if starting_version == 2:
-                        required_v2 = {
-                            "ai_systems": {"system_id", "tenant_id", "record_version"},
-                            "ai_system_versions": {"system_version_id", "tenant_id", "system_id"},
-                            "governance_events": {"event_id", "tenant_id", "event_json"},
-                        }
-                        for table, required_columns in required_v2.items():
-                            table_exists = conn.execute(
-                                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
-                                (table,),
-                            ).fetchone()
-                            if table_exists is None:
-                                raise RuntimeError(
-                                    f"Invalid v2 governance schema; missing table {table}"
-                                )
-                            actual_columns = {
-                                row["name"] for row in conn.execute(
-                                    f"PRAGMA table_info({table})"
-                                ).fetchall()
-                            }
-                            if not required_columns.issubset(actual_columns):
-                                raise RuntimeError(
-                                    f"Invalid v2 governance schema; malformed table {table}"
-                                )
-                    elif starting_version == _SCHEMA_VERSION:
-                        required_v3 = {
-                            "governance_catalogue_releases": {"release_id", "content_sha256", "release_status"},
-                            "governance_requirements": {"requirement_id", "release_id", "requirement_key", "review_status"},
-                            "governance_requirement_assessments": {
-                                "assessment_id", "tenant_id", "system_id",
-                                "system_version_id", "requirement_id", "release_id",
+                    if starting_version in {2, _SCHEMA_VERSION}:
+                        base_tables = {
+                            "governance_schema_version": {"version"},
+                            "ai_systems": {
+                                "system_id", "tenant_id", "name", "description",
+                                "intended_purpose", "deployment_context", "lifecycle_status",
+                                "record_version", "created_at", "updated_at", "created_by", "updated_by",
+                            },
+                            "ai_system_versions": {
+                                "system_version_id", "tenant_id", "system_id", "version_label",
+                                "model_provider", "model_name", "model_version", "application_version",
+                                "configuration_digest", "valid_from", "valid_to", "change_summary",
+                                "change_reason", "created_at", "created_by", "record_version",
+                            },
+                            "governance_events": {
+                                "event_id", "tenant_id", "actor_id", "event_type",
+                                "target_type", "target_id", "occurred_at", "event_json",
                             },
                         }
-                        for table, required_columns in required_v3.items():
-                            table_exists = conn.execute(
-                                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
-                                (table,),
-                            ).fetchone()
-                            if table_exists is None:
-                                raise RuntimeError(
-                                    f"Invalid v3 governance schema; missing table {table}"
-                                )
+                        expected_tables = set(base_tables)
+                        if starting_version == _SCHEMA_VERSION:
+                            expected_tables.update({
+                                "governance_catalogue_releases",
+                                "governance_requirements",
+                                "governance_requirement_assessments",
+                            })
+                            base_tables.update({
+                                "governance_catalogue_releases": {
+                                    "release_id", "jurisdiction", "legal_instrument", "source_version",
+                                    "official_source_uri", "published_at", "effective_from", "effective_to",
+                                    "release_status", "content_sha256", "created_at",
+                                },
+                                "governance_requirements": {
+                                    "requirement_id", "release_id", "requirement_key", "article",
+                                    "paragraph", "annex", "point", "summary", "applicability_conditions",
+                                    "operator_roles_json", "effective_from", "effective_to", "review_status",
+                                },
+                                "governance_requirement_assessments": {
+                                    "assessment_id", "tenant_id", "system_id", "system_version_id",
+                                    "requirement_id", "release_id", "applicability", "rationale",
+                                    "missing_information", "actor_id", "created_at",
+                                    "supersedes_assessment_id", "supersession_reason",
+                                },
+                            })
+                        actual_tables = {
+                            row["name"] for row in conn.execute(
+                                "SELECT name FROM sqlite_master WHERE type='table' "
+                                "AND name NOT LIKE 'sqlite_%'"
+                            ).fetchall()
+                        }
+                        if actual_tables != expected_tables:
+                            raise RuntimeError(
+                                f"Invalid v{starting_version} governance schema; unexpected table set"
+                            )
+                        for table, expected_columns in base_tables.items():
                             actual_columns = {
                                 row["name"] for row in conn.execute(
                                     f"PRAGMA table_info({table})"
                                 ).fetchall()
                             }
-                            if not required_columns.issubset(actual_columns):
+                            if actual_columns != expected_columns:
                                 raise RuntimeError(
-                                    f"Invalid v3 governance schema; malformed table {table}"
+                                    f"Invalid v{starting_version} governance schema; malformed table {table}"
                                 )
+                        required_triggers = {
+                            "ai_system_versions_no_update",
+                            "ai_system_versions_no_delete",
+                            "governance_events_no_update",
+                            "governance_events_no_delete",
+                        }
+                        if starting_version == _SCHEMA_VERSION:
+                            required_triggers.update({
+                                "governance_catalogue_releases_no_update",
+                                "governance_catalogue_releases_no_delete",
+                                "governance_requirements_no_update",
+                                "governance_requirements_no_delete",
+                                "governance_requirement_assessments_no_update",
+                                "governance_requirement_assessments_no_delete",
+                            })
+                        actual_triggers = {
+                            row["name"] for row in conn.execute(
+                                "SELECT name FROM sqlite_master WHERE type='trigger'"
+                            ).fetchall()
+                        }
+                        if not required_triggers.issubset(actual_triggers):
+                            raise RuntimeError(
+                                f"Invalid v{starting_version} governance schema; missing required trigger"
+                            )
                 conn.execute(
                     """
                     CREATE TABLE IF NOT EXISTS ai_systems (
