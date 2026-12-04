@@ -1,6 +1,8 @@
 import base64
 import hashlib
 import json
+from datetime import datetime, timezone
+
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -196,7 +198,7 @@ def test_expired_key_is_rejected():
     trust["keys"][0]["not_after"] = "2026-12-03T23:59:59Z"
     result = verify_signed_receipt(
         receipt, trust, tenant_id="tenant-a", evidence_id="evidence-001",
-        payload=payload, now=__import__("datetime").datetime(2026, 12, 4, tzinfo=__import__("datetime").timezone.utc),
+        payload=payload, now=datetime(2026, 12, 4, tzinfo=timezone.utc),
     )
     assert result["reason_code"] == "receipt_outside_key_validity"
 
