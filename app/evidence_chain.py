@@ -394,4 +394,10 @@ class EvidenceChainStore:
                 (tenant_id,),
             ).fetchall()
 
-        return self.verify_records([dict(row) for row in rows])
+        result = self.verify_records([dict(row) for row in rows])
+        # Preserve the established verify() response contract for callers.
+        return {
+            "chain_valid": result["chain_valid"],
+            "checked_records": result["checked_records"],
+            "broken_at_record": result["broken_at_record"],
+        }
