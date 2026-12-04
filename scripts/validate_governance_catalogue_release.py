@@ -87,7 +87,10 @@ def validate_package(manifest_path: Path, *, require_publishable: bool = False) 
 
     _require(isinstance(manifest, dict), "manifest must be a JSON object")
     _exact_keys(manifest, {"schema_version", "release", "requirements"}, "manifest")
-    _require(manifest["schema_version"] == 1, "unsupported manifest schema_version")
+    _require(
+        type(manifest["schema_version"]) is int and manifest["schema_version"] == 1,
+        "unsupported manifest schema_version",
+    )
 
     release = manifest["release"]
     _require(isinstance(release, dict), "release must be an object")
@@ -98,8 +101,11 @@ def validate_package(manifest_path: Path, *, require_publishable: bool = False) 
     parsed_uri = urlparse(source_uri)
     _require(parsed_uri.scheme == "https" and parsed_uri.hostname == "eur-lex.europa.eu",
              "official_source_uri must use HTTPS on eur-lex.europa.eu")
-    _require(release["release_status"] in {"draft", "reviewed"},
-             "release_status must be draft or reviewed; publication is a separate operation")
+    _require(
+        isinstance(release["release_status"], str)
+        and release["release_status"] in {"draft", "reviewed"},
+        "release_status must be draft or reviewed; publication is a separate operation",
+    )
 
     source_rel = Path(_nonempty(release["source_snapshot"], "release.source_snapshot", 500))
     _require(not source_rel.is_absolute() and ".." not in source_rel.parts,
@@ -149,8 +155,11 @@ def validate_package(manifest_path: Path, *, require_publishable: bool = False) 
             item["source_excerpt_sha256"], f"{field}.source_excerpt_sha256"
         ), f"{field} source excerpt SHA-256 mismatch")
 
-        _require(item["review_status"] in {"unreviewed", "reviewed"},
-                 f"{field}.review_status must be unreviewed or reviewed")
+        _require(
+            isinstance(item["review_status"], str)
+            and item["review_status"] in {"unreviewed", "reviewed"},
+            f"{field}.review_status must be unreviewed or reviewed",
+        )
         review = item["review"]
         _require(isinstance(review, dict), f"{field}.review must be an object")
         _exact_keys(review, _REVIEW_KEYS, f"{field}.review")
