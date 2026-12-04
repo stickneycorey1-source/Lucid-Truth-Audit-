@@ -443,9 +443,9 @@ def test_system_version_rejects_invalid_timestamps_and_configuration_digest(
             pass
         else:
             raise AssertionError(f"invalid version metadata must be rejected: {payload}")
-    assert store.get_system(
+    assert store.list_system_versions(
         tenant_id="tenant-a", system_id=system["system_id"]
-    )["versions"] == []
+    )["items"] == []
     assert [event["event_type"] for event in store.list_events(tenant_id="tenant-a")] == [
         "ai_system.created"
     ]
