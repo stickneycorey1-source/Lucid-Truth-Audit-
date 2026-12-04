@@ -21,6 +21,13 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 DOMAIN_SEPARATOR = b"LTA-SIGNED-EVALUATOR-RECEIPT\x00v1\x00"
 MAX_RECEIPT_BYTES = 16_384
+MAX_TRUST_BUNDLE_BYTES = 262_144
+MAX_TRUST_BUNDLE_KEYS = 1_024
+_TRUST_BUNDLE_FIELDS = {"schema_version", "bundle_id", "keys"}
+_TRUST_KEY_FIELDS = {
+    "key_id", "public_key", "evaluator_id", "tenant_ids",
+    "not_before", "not_after", "revoked",
+}
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _NONCE_RE = re.compile(r"^[A-Za-z0-9_-]{16,128}$")
 _BODY_FIELDS = {
@@ -156,22 +163,58 @@ def verify_signed_receipt(
     if body.get("environment") is not None and not isinstance(body["environment"], dict):
         return _failure("invalid_environment_claims")
 
-    if not isinstance(trust_bundle, dict) or type(trust_bundle.get("schema_version")) is not int or trust_bundle.get("schema_version") != 1:
+    try:
+        trust_bundle_size = len(
+            json.dumps(trust_bundle, ensure_ascii=False, allow_nan=False).encode("utf-8")
+        )
+    except (TypeError, ValueError):
+        trust_bundle_size = MAX_TRUST_BUNDLE_BYTES + 1
+    if (
+        not isinstance(trust_bundle, dict)
+        or set(trust_bundle) != _TRUST_BUNDLE_FIELDS
+        or type(trust_bundle.get("schema_version")) is not int
+        or trust_bundle.get("schema_version") != 1
+        or not isinstance(trust_bundle.get("bundle_id"), str)
+        or not trust_bundle["bundle_id"].strip()
+        or trust_bundle_size > MAX_TRUST_BUNDLE_BYTES
+    ):
         return {
             **_failure("missing_or_invalid_trust_bundle"),
             "status": "unverified_missing_trust",
         }
     keys = trust_bundle.get("keys")
-    if not isinstance(keys, list):
+    if not isinstance(keys, list) or not 1 <= len(keys) <= MAX_TRUST_BUNDLE_KEYS:
         return {
             **_failure("missing_or_invalid_trust_bundle"),
             "status": "unverified_missing_trust",
         }
-    matches = [entry for entry in keys if isinstance(entry, dict) and entry.get("key_id") == body["key_id"]]
+    key_ids = []
+    for entry in keys:
+        if (
+            not isinstance(entry, dict)
+            or set(entry) != _TRUST_KEY_FIELDS
+            or not isinstance(entry.get("key_id"), str)
+            or not entry["key_id"].strip()
+            or not isinstance(entry.get("evaluator_id"), str)
+            or not entry["evaluator_id"].strip()
+            or type(entry.get("revoked")) is not bool
+            or not isinstance(entry.get("tenant_ids"), list)
+            or not entry["tenant_ids"]
+            or any(not isinstance(value, str) or not value.strip() for value in entry["tenant_ids"])
+            or len(set(entry["tenant_ids"])) != len(entry["tenant_ids"])
+        ):
+            return {
+                **_failure("missing_or_invalid_trust_bundle"),
+                "status": "unverified_missing_trust",
+            }
+        key_ids.append(entry["key_id"])
+    if len(set(key_ids)) != len(key_ids):
+        return _failure("unknown_or_ambiguous_key")
+    matches = [entry for entry in keys if entry["key_id"] == body["key_id"]]
     if len(matches) != 1:
         return _failure("unknown_or_ambiguous_key")
     key_entry = matches[0]
-    if key_entry.get("revoked") is True:
+    if key_entry["revoked"]:
         return _failure("signing_key_revoked")
     if key_entry.get("evaluator_id") != body["evaluator_id"]:
         return _failure("evaluator_scope_mismatch")
