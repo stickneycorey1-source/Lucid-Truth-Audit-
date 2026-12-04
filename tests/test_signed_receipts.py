@@ -149,3 +149,39 @@ def test_unknown_receipt_fields_are_rejected():
         payload=payload,
     )
     assert result["reason_code"] == "malformed_receipt_body"
+
+
+
+def test_evidence_store_rejects_signed_receipt_without_trust_bundle(tmp_path, monkeypatch):
+    from app.evidence_chain import EvidenceChainStore
+
+    receipt, _, payload = _signed_fixture()
+    monkeypatch.delenv("LTA_EVALUATOR_TRUST_BUNDLE_JSON", raising=False)
+    store = EvidenceChainStore(str(tmp_path / "missing-trust.db"))
+    with pytest.raises(ValueError, match="requires LTA_EVALUATOR_TRUST_BUNDLE_JSON"):
+        store.add("tenant-a", {**payload, "signed_execution_receipt": receipt})
+
+
+def test_evidence_store_binds_and_offline_verifies_signed_receipt(tmp_path, monkeypatch):
+    from app.evidence_chain import EvidenceChainStore
+
+    receipt, trust_bundle, payload = _signed_fixture()
+    monkeypatch.setenv("LTA_EVALUATOR_TRUST_BUNDLE_JSON", json.dumps(trust_bundle))
+    store = EvidenceChainStore(str(tmp_path / "signed-evidence.db"))
+    created = store.add(
+        "tenant-a",
+        {**payload, "signed_execution_receipt": receipt},
+    )
+
+    assert created["evidence_id"] == "evidence-001"
+    assert created["payload"]["signed_execution_receipt"] == receipt
+    assert created["payload"]["signed_execution_receipt_verification"]["status"] == "verified_signed_receipt"
+
+    exported = store.list_records("tenant-a")
+    verified = EvidenceChainStore.verify_records(exported, trust_bundle=trust_bundle)
+    assert verified["chain_valid"] is True
+    assert verified["signed_receipts"][0]["status"] == "verified_signed_receipt"
+
+    untrusted = EvidenceChainStore.verify_records(exported)
+    assert untrusted["chain_valid"] is True
+    assert untrusted["signed_receipts"][0]["status"] == "unverified_missing_trust"
