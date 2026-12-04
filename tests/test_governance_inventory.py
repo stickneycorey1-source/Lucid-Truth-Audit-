@@ -327,6 +327,44 @@ def test_unsupported_governance_schema_version_fails_closed(tmp_path: Path) -> N
 
 
 
+
+def test_system_create_rolls_back_when_event_append_fails(tmp_path: Path) -> None:
+    db = tmp_path / "governance.db"
+    store = GovernanceStore(str(db))
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            """
+            CREATE TRIGGER reject_governance_event_insert
+            BEFORE INSERT ON governance_events
+            BEGIN
+                SELECT RAISE(ABORT, 'simulated event journal failure');
+            END
+            """
+        )
+
+    try:
+        store.create_system(
+            tenant_id="tenant-a",
+            actor_id="api-key:principal-a",
+            data=_system_payload(),
+        )
+    except sqlite3.IntegrityError as exc:
+        assert "simulated event journal failure" in str(exc)
+    else:
+        raise AssertionError("event journal failure must abort system creation")
+
+    with sqlite3.connect(db) as conn:
+        system_count = conn.execute(
+            "SELECT COUNT(*) FROM ai_systems WHERE tenant_id='tenant-a'"
+        ).fetchone()[0]
+        event_count = conn.execute(
+            "SELECT COUNT(*) FROM governance_events WHERE tenant_id='tenant-a'"
+        ).fetchone()[0]
+    assert system_count == 0
+    assert event_count == 0
+
+
+
 def test_failed_system_mutation_does_not_emit_governance_event(tmp_path: Path) -> None:
     store = GovernanceStore(str(tmp_path / "governance.db"))
     try:
