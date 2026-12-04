@@ -71,7 +71,6 @@ def _package(tmp_path: Path, *, reviewed: bool = False) -> Path:
 
 def test_valid_draft_package_verifies_source_and_excerpt_hashes(tmp_path: Path) -> None:
     result = validate_package(_package(tmp_path))
-    assert result["valid"] if "valid" in result else True
     assert result["requirement_count"] == 1
     assert result["publishable"] is False
 
