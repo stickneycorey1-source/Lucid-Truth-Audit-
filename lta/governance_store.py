@@ -145,6 +145,33 @@ class GovernanceStore:
                                 raise RuntimeError(
                                     f"Invalid v2 governance schema; malformed table {table}"
                                 )
+                    elif starting_version == _SCHEMA_VERSION:
+                        required_v3 = {
+                            "governance_catalogue_releases": {"release_id", "content_sha256", "release_status"},
+                            "governance_requirements": {"requirement_id", "release_id", "requirement_key", "review_status"},
+                            "governance_requirement_assessments": {
+                                "assessment_id", "tenant_id", "system_id",
+                                "system_version_id", "requirement_id", "release_id",
+                            },
+                        }
+                        for table, required_columns in required_v3.items():
+                            table_exists = conn.execute(
+                                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+                                (table,),
+                            ).fetchone()
+                            if table_exists is None:
+                                raise RuntimeError(
+                                    f"Invalid v3 governance schema; missing table {table}"
+                                )
+                            actual_columns = {
+                                row["name"] for row in conn.execute(
+                                    f"PRAGMA table_info({table})"
+                                ).fetchall()
+                            }
+                            if not required_columns.issubset(actual_columns):
+                                raise RuntimeError(
+                                    f"Invalid v3 governance schema; malformed table {table}"
+                                )
                 conn.execute(
                     """
                     CREATE TABLE IF NOT EXISTS ai_systems (
@@ -392,6 +419,11 @@ class GovernanceStore:
                         SELECT RAISE(ABORT, 'governance requirement assessments are append-only');
                     END
                     """
+                )
+                conn.execute(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS idx_governance_assessment_single_successor "
+                    "ON governance_requirement_assessments(tenant_id, supersedes_assessment_id) "
+                    "WHERE supersedes_assessment_id IS NOT NULL"
                 )
                 if starting_version in {0, 2}:
                     if starting_version == 0:
