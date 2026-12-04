@@ -232,6 +232,13 @@ def test_replay_rejects_missing_publication_event(tmp_path: Path) -> None:
             "DELETE FROM governance_events WHERE event_type=?",
             ("governance.catalogue.release.published",),
         )
+        conn.execute("""
+            CREATE TRIGGER governance_events_no_delete
+            BEFORE DELETE ON governance_events
+            BEGIN
+                SELECT RAISE(ABORT, 'governance events are append-only');
+            END
+        """)
     with pytest.raises(CataloguePublicationError, match="incomplete|inconsistent"):
         _publish(db, manifest)
 
@@ -267,5 +274,12 @@ def test_replay_rejects_requirement_rows_that_do_not_match_manifest(tmp_path: Pa
         conn.execute(
             "UPDATE governance_requirements SET summary='tampered' WHERE requirement_id='REQ-1'"
         )
+        conn.execute("""
+            CREATE TRIGGER governance_requirements_no_update
+            BEFORE UPDATE ON governance_requirements
+            BEGIN
+                SELECT RAISE(ABORT, 'governance requirements are immutable');
+            END
+        """)
     with pytest.raises(CataloguePublicationError, match="incomplete|inconsistent"):
         _publish(db, manifest)
