@@ -1241,13 +1241,16 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     @fastapi_app.get("/readyz")
     async def readyz(response: Response) -> Dict[str, Any]:
         ledger_ok = audit_ledger.ping()
+        governance_db_ok = governance_store.ping()
+        database_ok = ledger_ok and governance_db_ok
         packs = policy_engine.list_packs()
-        if not ledger_ok or not packs:
+        if not database_ok or not packs:
             response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
             return {
                 "ready": False,
-                "database_ok": ledger_ok,
+                "database_ok": database_ok,
                 "ledger_ok": ledger_ok,
+                "governance_db_ok": governance_db_ok,
                 "policies_loaded": len(packs),
                 "version": "2.4.0",
             }
@@ -1255,6 +1258,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             "ready": True,
             "database_ok": True,
             "ledger_ok": True,
+            "governance_db_ok": True,
             "policies_loaded": len(packs),
             "version": "2.4.0",
         }
