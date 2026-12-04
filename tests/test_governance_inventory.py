@@ -188,3 +188,43 @@ def test_governance_api_rejects_unknown_fields_and_missing_auth(tmp_path: Path) 
             json=extra,
         )
         assert rejected.status_code == 422
+
+
+
+def test_system_version_records_are_immutable_at_database_layer(tmp_path: Path) -> None:
+    import sqlite3
+
+    db = tmp_path / "governance.db"
+    store = GovernanceStore(str(db))
+    system = store.create_system(
+        tenant_id="tenant-a", actor_id="api-key:principal-a", data=_system_payload()
+    )
+    version = store.create_system_version(
+        tenant_id="tenant-a",
+        actor_id="api-key:principal-a",
+        system_id=system["system_id"],
+        data={
+            "version_label": "v1",
+            "change_summary": "Initial version",
+            "change_reason": "Initial registration",
+        },
+    )
+    with sqlite3.connect(db) as conn:
+        try:
+            conn.execute(
+                "UPDATE ai_system_versions SET version_label='tampered' WHERE system_version_id=?",
+                (version["system_version_id"],),
+            )
+        except sqlite3.IntegrityError:
+            pass
+        else:
+            raise AssertionError("version update must be rejected by database trigger")
+        try:
+            conn.execute(
+                "DELETE FROM ai_system_versions WHERE system_version_id=?",
+                (version["system_version_id"],),
+            )
+        except sqlite3.IntegrityError:
+            pass
+        else:
+            raise AssertionError("version deletion must be rejected by database trigger")
