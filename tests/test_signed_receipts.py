@@ -19,6 +19,7 @@ def _payload():
         "evaluation_output": {"score": 0.82, "decision": "review"},
         "scoring_configuration": {"threshold": 0.8, "method": "weighted-v1"},
         "source_sha256": hashlib.sha256(b"source").hexdigest(),
+        "claim": "The claim",
         "rule_definition_sha256": None,
     }
 
@@ -46,6 +47,7 @@ def _signed_fixture():
         "key_id": "risk-evaluator-key-2026-01",
         "tenant_id": "tenant-a",
         "evidence_id": "evidence-001",
+        "claim_sha256": hashlib.sha256(b"The claim").hexdigest(),
         "evaluator_artifact_sha256": payload["evaluator_artifact_sha256"],
         "evaluation_input_sha256": _digest(payload["evaluation_input"]),
         "evaluation_output_sha256": _digest(payload["evaluation_output"]),
