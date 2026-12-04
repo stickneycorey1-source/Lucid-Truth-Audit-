@@ -208,7 +208,7 @@ def test_not_yet_valid_key_is_rejected():
     trust["keys"][0]["not_before"] = "2026-12-05T00:00:00Z"
     result = verify_signed_receipt(
         receipt, trust, tenant_id="tenant-a", evidence_id="evidence-001",
-        payload=payload, now=__import__("datetime").datetime(2026, 12, 4, tzinfo=__import__("datetime").timezone.utc),
+        payload=payload, now=datetime(2026, 12, 4, tzinfo=timezone.utc),
     )
     assert result["reason_code"] == "receipt_outside_key_validity"
 
@@ -241,7 +241,7 @@ def test_future_dated_receipt_is_rejected():
     result = verify_signed_receipt(
         receipt, trust, tenant_id="tenant-a", evidence_id="evidence-001",
         payload=payload,
-        now=__import__("datetime").datetime(2026, 12, 4, tzinfo=__import__("datetime").timezone.utc),
+        now=datetime(2026, 12, 4, tzinfo=timezone.utc),
     )
     assert result["reason_code"] == "receipt_issued_in_future"
 
