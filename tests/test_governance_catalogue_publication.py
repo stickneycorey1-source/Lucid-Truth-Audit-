@@ -1,0 +1,213 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import sqlite3
+from pathlib import Path
+
+import pytest
+
+from lta.governance_store import GovernanceStore
+from scripts.publish_governance_catalogue_release import (
+    CataloguePublicationError,
+    publish_package,
+)
+
+
+def _reviewed_package(tmp_path: Path, *, release_id: str = "release-test-1") -> Path:
+    source = b"<article id='a1'>A pinned legal obligation.</article>"
+    source_dir = tmp_path / "source"
+    source_dir.mkdir(exist_ok=True)
+    (source_dir / "source.html").write_bytes(source)
+    start = source.index(b"A pinned")
+    end = source.index(b"</article>")
+    excerpt = source[start:end]
+    review = {
+        "status": "reviewed",
+        "reviewer_id": "reviewer-123",
+        "reviewed_at": "2026-12-04T12:00:00+00:00",
+        "review_reference": "https://github.com/example/repo/pull/42",
+        "rationale": "Compared against the authentic Official Journal text.",
+    }
+    manifest = {
+        "schema_version": 1,
+        "release": {
+            "release_id": release_id,
+            "jurisdiction": "EU",
+            "legal_instrument": "Regulation (EU) 2024/1689",
+            "source_version": "oj-2024-1689",
+            "official_source_uri": "https://eur-lex.europa.eu/eli/reg/2024/1689/oj",
+            "published_at": "2024-07-12",
+            "effective_from": "2024-08-01",
+            "effective_to": None,
+            "release_status": "reviewed",
+            "source_snapshot": "source/source.html",
+            "source_sha256": hashlib.sha256(source).hexdigest(),
+        },
+        "requirements": [{
+            "requirement_id": "REQ-1",
+            "requirement_key": "REQ-1",
+            "article": "9",
+            "paragraph": "1",
+            "annex": "",
+            "point": "",
+            "summary": "A concise reviewed summary.",
+            "applicability_conditions": "Only when statutory scope is met.",
+            "operator_roles": ["provider"],
+            "effective_from": None,
+            "effective_to": None,
+            "review_status": "reviewed",
+            "source_locator": "Article 9(1)",
+            "source_start_byte": start,
+            "source_end_byte": end,
+            "source_excerpt_sha256": hashlib.sha256(excerpt).hexdigest(),
+            "review": review,
+        }],
+    }
+    manifest_path = tmp_path / "catalogue-manifest.json"
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    return manifest_path
+
+
+def _database(tmp_path: Path) -> Path:
+    path = tmp_path / "governance.db"
+    GovernanceStore(str(path))
+    return path
+
+
+def _publish(db: Path, manifest: Path):
+    return publish_package(
+        db_path=db,
+        manifest_path=manifest,
+        approval_reference="https://github.com/example/repo/pull/42",
+        confirm_approval_reviewed=True,
+    )
+
+
+def test_publication_persists_digest_requirements_and_full_provenance(tmp_path: Path) -> None:
+    db = _database(tmp_path)
+    manifest_path = _reviewed_package(tmp_path)
+    result = _publish(db, manifest_path)
+
+    assert result["published"] is True
+    assert result["idempotent"] is False
+    with sqlite3.connect(db) as conn:
+        release = conn.execute(
+            "SELECT release_status, content_sha256 FROM governance_catalogue_releases "
+            "WHERE release_id='release-test-1'"
+        ).fetchone()
+        requirement = conn.execute(
+            "SELECT review_status, article, paragraph FROM governance_requirements "
+            "WHERE requirement_id='REQ-1'"
+        ).fetchone()
+        event_row = conn.execute(
+            "SELECT event_json FROM governance_events WHERE event_type=?",
+            ("governance.catalogue.release.published",),
+        ).fetchone()
+
+    assert release == ("published", result["catalogue_sha256"])
+    assert requirement == ("reviewed", "9", "1")
+    event = json.loads(event_row[0])
+    details = event["details"]
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert details["source_sha256"] == manifest["release"]["source_sha256"]
+    assert details["manifest_json"] == json.dumps(
+        manifest, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    )
+    assert details["approval_verification"] == (
+        "operator_asserted_not_independently_authenticated"
+    )
+
+
+def test_publication_is_idempotent_for_exact_same_package(tmp_path: Path) -> None:
+    db = _database(tmp_path)
+    manifest = _reviewed_package(tmp_path)
+    first = _publish(db, manifest)
+    second = _publish(db, manifest)
+    assert first["idempotent"] is False
+    assert second["idempotent"] is True
+    with sqlite3.connect(db) as conn:
+        assert conn.execute(
+            "SELECT COUNT(*) FROM governance_catalogue_releases"
+        ).fetchone()[0] == 1
+        assert conn.execute(
+            "SELECT COUNT(*) FROM governance_events "
+            "WHERE event_type='governance.catalogue.release.published'"
+        ).fetchone()[0] == 1
+
+
+def test_existing_release_id_with_different_manifest_is_rejected(tmp_path: Path) -> None:
+    db = _database(tmp_path)
+    _publish(db, _reviewed_package(tmp_path))
+    changed = _reviewed_package(tmp_path, release_id="release-test-1")
+    data = json.loads(changed.read_text(encoding="utf-8"))
+    data["requirements"][0]["summary"] = "Changed summary."
+    changed.write_text(json.dumps(data), encoding="utf-8")
+
+    with pytest.raises(Exception, match="source excerpt|already exists"):
+        _publish(db, changed)
+
+
+def test_publication_requires_explicit_approval_confirmation(tmp_path: Path) -> None:
+    db = _database(tmp_path)
+    manifest = _reviewed_package(tmp_path)
+    with pytest.raises(CataloguePublicationError, match="explicit confirmation"):
+        publish_package(
+            db_path=db,
+            manifest_path=manifest,
+            approval_reference="https://github.com/example/repo/pull/42",
+            confirm_approval_reviewed=False,
+        )
+
+
+def test_publication_rejects_non_github_approval_reference(tmp_path: Path) -> None:
+    db = _database(tmp_path)
+    manifest = _reviewed_package(tmp_path)
+    with pytest.raises(CataloguePublicationError, match="GitHub pull-request URL"):
+        publish_package(
+            db_path=db,
+            manifest_path=manifest,
+            approval_reference="https://example.com/approved",
+            confirm_approval_reviewed=True,
+        )
+
+
+def test_publication_rejects_unreviewed_package_without_writes(tmp_path: Path) -> None:
+    db = _database(tmp_path)
+    manifest = _reviewed_package(tmp_path)
+    data = json.loads(manifest.read_text(encoding="utf-8"))
+    data["release"]["release_status"] = "draft"
+    manifest.write_text(json.dumps(data), encoding="utf-8")
+
+    with pytest.raises(Exception, match="release must be reviewed"):
+        _publish(db, manifest)
+    with sqlite3.connect(db) as conn:
+        assert conn.execute(
+            "SELECT COUNT(*) FROM governance_catalogue_releases"
+        ).fetchone()[0] == 0
+
+
+def test_publication_rolls_back_catalogue_rows_if_event_append_fails(tmp_path: Path) -> None:
+    db = _database(tmp_path)
+    manifest = _reviewed_package(tmp_path)
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            """
+            CREATE TRIGGER reject_catalogue_publication_event
+            BEFORE INSERT ON governance_events
+            WHEN NEW.event_type='governance.catalogue.release.published'
+            BEGIN
+                SELECT RAISE(ABORT, 'simulated event failure');
+            END
+            """
+        )
+
+    with pytest.raises(sqlite3.IntegrityError, match="simulated event failure"):
+        _publish(db, manifest)
+    with sqlite3.connect(db) as conn:
+        assert conn.execute(
+            "SELECT COUNT(*) FROM governance_catalogue_releases"
+        ).fetchone()[0] == 0
+        assert conn.execute(
+            "SELECT COUNT(*) FROM governance_requirements"
+        ).fetchone()[0] == 0
