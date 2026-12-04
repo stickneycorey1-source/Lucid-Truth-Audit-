@@ -222,6 +222,8 @@ def verify_signed_receipt(
         elif not isinstance(actual, str) or not hmac.compare_digest(actual, str(expected).lower()):
             return _failure("evidence_binding_mismatch_" + field)
 
+    if body.get("evaluator_id") != payload.get("evaluator_id"):
+        return _failure("evidence_binding_mismatch_evaluator_id")
     if body.get("evaluator_version") != payload.get("evaluator_version"):
         return _failure("evidence_binding_mismatch_evaluator_version")
 
