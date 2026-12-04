@@ -134,6 +134,58 @@ class EvidenceChainStore:
                 "attestation_method": "caller_asserted",
             }
 
+        # Evaluator reproducibility metadata is caller-asserted. LTA computes
+        # canonical digests and binds them to the record, but does not prove
+        # that the declared evaluator artifact executed.
+        normalized_payload.pop("evaluation_manifest", None)
+        evaluation_fields = (
+            "evaluator_artifact_sha256",
+            "evaluation_input",
+            "evaluation_output",
+            "scoring_configuration",
+        )
+        evaluation_present = any(
+            normalized_payload.get(field) is not None
+            for field in evaluation_fields
+        )
+        if evaluation_present:
+            evaluator_id = normalized_payload.get("evaluator_id")
+            evaluator_version = normalized_payload.get("evaluator_version")
+            artifact_sha256 = normalized_payload.get("evaluator_artifact_sha256")
+            evaluation_input = normalized_payload.get("evaluation_input")
+            evaluation_output = normalized_payload.get("evaluation_output")
+            scoring_configuration = normalized_payload.get("scoring_configuration")
+            if not isinstance(evaluator_id, str) or not evaluator_id.strip():
+                raise ValueError("evaluator_id is required for evaluation provenance")
+            if not isinstance(evaluator_version, str) or not evaluator_version.strip():
+                raise ValueError("evaluator_version is required for evaluation provenance")
+            if (
+                not isinstance(artifact_sha256, str)
+                or len(artifact_sha256) != 64
+                or any(ch not in "0123456789abcdefABCDEF" for ch in artifact_sha256)
+            ):
+                raise ValueError("evaluator_artifact_sha256 must be a 64-character hexadecimal digest")
+            if not isinstance(evaluation_input, dict):
+                raise ValueError("evaluation_input must be an object")
+            if not isinstance(evaluation_output, dict):
+                raise ValueError("evaluation_output must be an object")
+            if not isinstance(scoring_configuration, dict):
+                raise ValueError("scoring_configuration must be an object")
+            input_json = self._canonical_json(evaluation_input)
+            output_json = self._canonical_json(evaluation_output)
+            scoring_json = self._canonical_json(scoring_configuration)
+            normalized_payload["evaluation_manifest"] = {
+                "schema_version": 1,
+                "evaluator_id": evaluator_id,
+                "evaluator_version": evaluator_version,
+                "evaluator_artifact_sha256": artifact_sha256.lower(),
+                "evaluation_input_sha256": hashlib.sha256(input_json.encode("utf-8")).hexdigest(),
+                "evaluation_output_sha256": hashlib.sha256(output_json.encode("utf-8")).hexdigest(),
+                "scoring_configuration_sha256": hashlib.sha256(scoring_json.encode("utf-8")).hexdigest(),
+                "execution_recorded_at": created_at,
+                "attestation_method": "caller_asserted",
+            }
+
         # Derive the fingerprint from the exact canonical rule definition.
         # A caller-supplied digest is never trusted; both the definition and
         # computed digest are included in the payload bound by entry_hash.
@@ -313,6 +365,55 @@ class EvidenceChainStore:
         return None
 
     @classmethod
+    def _evaluation_manifest_error(
+        cls, payload: Dict[str, Any], created_at: str
+    ) -> Optional[str]:
+        """Validate caller-asserted evaluator digests and their bound payloads."""
+        manifest = payload.get("evaluation_manifest")
+        if manifest is None:
+            return None
+        if not isinstance(manifest, dict):
+            return "Evaluation manifest must be an object."
+        if manifest.get("schema_version") != 1:
+            return "Unsupported evaluation manifest schema version."
+        if manifest.get("evaluator_id") != payload.get("evaluator_id"):
+            return "Evaluation manifest evaluator ID does not match the payload."
+        if manifest.get("evaluator_version") != payload.get("evaluator_version"):
+            return "Evaluation manifest evaluator version does not match the payload."
+
+        artifact_digest = payload.get("evaluator_artifact_sha256")
+        if (
+            not isinstance(artifact_digest, str)
+            or len(artifact_digest) != 64
+            or any(ch not in "0123456789abcdefABCDEF" for ch in artifact_digest)
+            or manifest.get("evaluator_artifact_sha256") != artifact_digest.lower()
+        ):
+            return "Evaluation manifest artifact digest does not match the payload."
+
+        for field, digest_field, label in (
+            ("evaluation_input", "evaluation_input_sha256", "input"),
+            ("evaluation_output", "evaluation_output_sha256", "output"),
+            ("scoring_configuration", "scoring_configuration_sha256", "scoring configuration"),
+        ):
+            value = payload.get(field)
+            if not isinstance(value, dict):
+                return f"Evaluation manifest {label} must be an object."
+            try:
+                canonical = cls._canonical_json(value)
+            except (TypeError, ValueError):
+                return f"Evaluation manifest {label} is not canonicalizable."
+            actual = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+            expected = manifest.get(digest_field)
+            if not isinstance(expected, str) or not hmac.compare_digest(actual, expected):
+                return f"Evaluation manifest {label} digest mismatch."
+
+        if manifest.get("execution_recorded_at") != created_at:
+            return "Evaluation manifest timestamp does not match the record timestamp."
+        if manifest.get("attestation_method") != "caller_asserted":
+            return "Unsupported evaluator attestation method."
+        return None
+
+    @classmethod
     def verify_records(
         cls,
         records: List[Dict[str, Any]],
@@ -395,6 +496,15 @@ class EvidenceChainStore:
                     "checked_records": len(ordered),
                     "broken_at_record": record_number,
                     "error": manifest_error,
+                    "head_hash": head_hash,
+                }
+            evaluation_error = cls._evaluation_manifest_error(parsed_payload, created_at)
+            if evaluation_error is not None:
+                return {
+                    "chain_valid": False,
+                    "checked_records": len(ordered),
+                    "broken_at_record": record_number,
+                    "error": evaluation_error,
                     "head_hash": head_hash,
                 }
 

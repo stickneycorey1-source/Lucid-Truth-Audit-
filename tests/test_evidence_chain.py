@@ -169,3 +169,74 @@ def test_confidence_requires_a_documented_method():
         headers=HEADERS,
     )
     assert response.status_code == 422
+
+
+
+def test_evaluator_reproducibility_manifest_is_bound_and_offline_verifiable(tmp_path):
+    from app.evidence_chain import EvidenceChainStore
+
+    store = EvidenceChainStore(str(tmp_path / "evaluator.db"))
+    evaluation = {
+        **payload(),
+        "evaluator_id": "risk-evaluator",
+        "evaluator_version": "2.1.0",
+        "evaluator_artifact_sha256": hashlib.sha256(b"evaluator-binary").hexdigest(),
+        "evaluation_input": {"claim": "The source supports the stated claim.", "sample_size": 4},
+        "evaluation_output": {"score": 0.82, "decision": "review"},
+        "scoring_configuration": {"threshold": 0.8, "method": "weighted-v1"},
+        "evaluation_manifest": {"attestation_method": "forged"},
+    }
+    created = store.add("tenant_eval", evaluation)
+    manifest = created["payload"]["evaluation_manifest"]
+
+    assert manifest["schema_version"] == 1
+    assert manifest["attestation_method"] == "caller_asserted"
+    assert manifest["evaluator_artifact_sha256"] == evaluation["evaluator_artifact_sha256"]
+    assert manifest["execution_recorded_at"] == created["created_at"]
+
+    exported = store.list_records("tenant_eval")
+    verified = EvidenceChainStore.verify_records(exported)
+    assert verified["chain_valid"] is True
+
+    exported[0]["payload"]["evaluation_output"]["score"] = 0.1
+    tampered = EvidenceChainStore.verify_records(exported)
+    assert tampered["chain_valid"] is False
+    assert "output digest mismatch" in tampered["error"]
+
+
+def test_evaluator_provenance_requires_complete_metadata():
+    response = client.post(
+        "/api/v1/evidence",
+        json={
+            **payload(),
+            "evaluator_id": "risk-evaluator",
+            "evaluator_version": "2.1.0",
+            "evaluation_input": {"claim": "x"},
+        },
+        headers=HEADERS,
+    )
+    assert response.status_code == 422
+
+
+def test_evaluator_provenance_request_creates_bound_manifest(tmp_path):
+    audit_ledger.reconfigure(str(tmp_path / "evaluator-api.db"))
+    request_payload = {
+        **payload(),
+        "evaluator_id": "risk-evaluator",
+        "evaluator_version": "2.1.0",
+        "evaluator_artifact_sha256": hashlib.sha256(b"evaluator-binary").hexdigest(),
+        "evaluation_input": {"claim": "The source supports the stated claim."},
+        "evaluation_output": {"score": 0.82, "decision": "review"},
+        "scoring_configuration": {"threshold": 0.8, "method": "weighted-v1"},
+    }
+    response = client.post(
+        "/api/v1/evidence",
+        json=request_payload,
+        headers=HEADERS,
+    )
+    assert response.status_code == 201
+    manifest = response.json()["payload"]["evaluation_manifest"]
+    assert manifest["attestation_method"] == "caller_asserted"
+    assert manifest["evaluation_output_sha256"] == hashlib.sha256(
+        b'{"decision":"review","score":0.82}'
+    ).hexdigest()
