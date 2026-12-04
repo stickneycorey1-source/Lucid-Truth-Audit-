@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
+from lta.governance_store import GovernanceStore
 from scripts.validate_governance_catalogue_release import (
     CatalogueValidationError,
     validate_package,
@@ -64,6 +65,9 @@ def publish_package(
     if not manifest_path.is_file():
         raise CataloguePublicationError("catalogue manifest does not exist")
 
+    # Reuse GovernanceStore's strict v3 schema and trigger validation.
+    # Never publish into an unversioned, malformed, or unsupported database.
+    GovernanceStore(str(db_path))
     validation = validate_package(manifest_path, require_publishable=True)
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     canonical_manifest = _canonical_json(manifest)
@@ -248,7 +252,7 @@ def main() -> int:
             approval_reference=args.approval_reference,
             confirm_approval_reviewed=args.confirm_approval_reviewed,
         )
-    except (CatalogueValidationError, CataloguePublicationError, OSError, sqlite3.Error, ValueError) as exc:
+    except (CatalogueValidationError, CataloguePublicationError, OSError, sqlite3.Error, ValueError, RuntimeError) as exc:
         print(json.dumps({"published": False, "error": str(exc)}, sort_keys=True), file=sys.stderr)
         return 2
     print(json.dumps(result, sort_keys=True))
