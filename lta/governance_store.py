@@ -376,7 +376,7 @@ class GovernanceStore:
         now = _now()
         assignments = ", ".join(f"{key}=?" for key in clean)
         params = list(clean.values()) + [now, actor_id, tenant_id, system_id, expected_version]
-        with self._lock, self._connect() as conn:
+        with self._lock, closing(self._connect()) as conn:
             conn.execute("BEGIN IMMEDIATE")
             try:
                 cur = conn.execute(
@@ -428,7 +428,7 @@ class GovernanceStore:
             "valid_from": _text(data.get("valid_from", now), "valid_from", required=True, limit=64),
             "valid_to": _text(data.get("valid_to", ""), "valid_to", limit=64) or None,
         }
-        with self._lock, self._connect() as conn:
+        with self._lock, closing(self._connect()) as conn:
             conn.execute("BEGIN IMMEDIATE")
             try:
                 exists = conn.execute(
@@ -471,7 +471,7 @@ class GovernanceStore:
 
     def ping(self) -> bool:
         try:
-            with self._connect() as conn:
+            with closing(self._connect()) as conn:
                 conn.execute("SELECT version FROM governance_schema_version LIMIT 1").fetchone()
             return True
         except (sqlite3.Error, OSError):
