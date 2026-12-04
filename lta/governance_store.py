@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 import sqlite3
 import threading
+from contextlib import closing
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Optional
@@ -84,7 +85,7 @@ class GovernanceStore:
         return conn
 
     def _initialize(self) -> None:
-        with self._lock, self._connect() as conn:
+        with self._lock, closing(self._connect()) as conn:
             conn.execute("BEGIN IMMEDIATE")
             try:
                 conn.execute(
@@ -218,7 +219,7 @@ class GovernanceStore:
             params.append(cursor)
         sql += " ORDER BY system_id ASC LIMIT ?"
         params.append(limit + 1)
-        with self._connect() as conn:
+        with closing(self._connect()) as conn:
             rows = conn.execute(sql, params).fetchall()
         has_more = len(rows) > limit
         selected = rows[:limit]
