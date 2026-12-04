@@ -131,6 +131,11 @@ def verify_signed_receipt(
     issued_at = _parse_time(body.get("issued_at"))
     if issued_at is None:
         return _failure("invalid_issued_at")
+    verification_time = now or datetime.now(timezone.utc)
+    if verification_time.tzinfo is None:
+        return _failure("invalid_verification_time")
+    if issued_at > verification_time.astimezone(timezone.utc).replace(microsecond=0):
+        return _failure("receipt_issued_in_future")
 
     for field in (
         "claim_sha256",
