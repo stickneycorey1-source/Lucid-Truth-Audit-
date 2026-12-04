@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from lta.app import create_app
 from lta.config import Settings, TenantConfig
-from lta.governance_store import GovernanceConflict, GovernanceNotFound, GovernanceStore
+from lta.governance_store import (\n    GovernanceConflict, GovernanceNotFound, GovernanceStore, GovernanceValidationError,\n)
 
 
 def _settings(tmp_path: Path) -> Settings:
@@ -273,7 +273,7 @@ def test_failed_system_mutation_does_not_emit_governance_event(tmp_path: Path) -
             actor_id="api-key:principal-a",
             data={"name": "", "intended_purpose": "purpose", "deployment_context": "context"},
         )
-    except ValueError:
+    except GovernanceValidationError:
         pass
     else:
         raise AssertionError("invalid system create must fail")
