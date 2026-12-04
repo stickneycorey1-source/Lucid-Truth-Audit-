@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import sqlite3
@@ -111,6 +112,9 @@ def test_publication_persists_digest_requirements_and_full_provenance(tmp_path: 
     details = event["details"]
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     assert details["source_sha256"] == manifest["release"]["source_sha256"]
+    source_bytes = (manifest_path.parent / manifest["release"]["source_snapshot"]).read_bytes()
+    assert base64.b64decode(details["source_snapshot_base64"], validate=True) == source_bytes
+    assert hashlib.sha256(base64.b64decode(details["source_snapshot_base64"])).hexdigest() == details["source_sha256"]
     assert details["manifest_json"] == json.dumps(
         manifest, sort_keys=True, separators=(",", ":"), ensure_ascii=False
     )
