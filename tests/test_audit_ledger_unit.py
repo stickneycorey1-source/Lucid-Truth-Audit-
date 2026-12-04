@@ -281,3 +281,52 @@ def test_sqlite_ping_false_and_rollback_on_error(tmp_path: Path) -> None:
 def test_postgres_urls_fail_closed_instead_of_using_memory(db_url: str) -> None:
     with pytest.raises(ValueError, match="PostgreSQL URLs are not supported"):
         AuditLedger(db_url)
+
+
+def test_provenance_digest_recalculation_cannot_forge_entry_hash(tmp_path: Path) -> None:
+    import hashlib
+
+    db_file = tmp_path / "ledger_provenance_attack.db"
+    ledger = AuditLedger(f"sqlite:///{db_file}")
+    try:
+        record = ledger.record(
+            tenant_id="provenance-test",
+            payload={"event": "original"},
+            policy_version="2.4.0",
+        )
+        assert ledger.verify_chain() == (True, 1, None)
+
+        forged = json.dumps(
+            {
+                "hash_binding_version": 2,
+                "audit_id": record.audit_id,
+                "seq_id": record.seq_id,
+                "tenant_id": "provenance-test",
+                "policy_version": "2.4.0",
+                "policy_sha256": "",
+                "config_fingerprint": "",
+                "prev_hash": record.prev_hash,
+                "forged": True,
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+        )
+        digest = hashlib.sha256(forged.encode("utf-8")).hexdigest()
+
+        conn = sqlite3.connect(str(db_file))
+        try:
+            conn.execute(
+                "UPDATE audit_events SET provenance_json = ?, provenance_json_sha256 = ? WHERE seq_id = ?",
+                (forged, digest, record.seq_id),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        valid, count, error = ledger.verify_chain()
+        assert valid is False
+        assert count == 0
+        assert error is not None
+    finally:
+        ledger.close()
