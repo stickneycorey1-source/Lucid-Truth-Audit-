@@ -176,6 +176,10 @@ def test_evidence_store_binds_and_offline_verifies_signed_receipt(tmp_path, monk
     assert created["evidence_id"] == "evidence-001"
     assert created["payload"]["signed_execution_receipt"] == receipt
     assert created["payload"]["signed_execution_receipt_verification"]["status"] == "verified_signed_receipt"
+    assert created["payload"]["signed_execution_receipt_verification"]["nonce_replay_checked"] is True
+    assert created["payload"]["signed_execution_receipt_verification"]["nonce_replay_scope"] == "local_evidence_store"
+    with pytest.raises(ValueError, match="nonce has already been used"):
+        store.add("tenant-a", {**payload, "signed_execution_receipt": receipt})
 
     exported = store.list_records("tenant-a")
     verified = EvidenceChainStore.verify_records(exported, trust_bundle=trust_bundle)
