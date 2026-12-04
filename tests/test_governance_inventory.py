@@ -378,3 +378,69 @@ def test_failed_system_mutation_does_not_emit_governance_event(tmp_path: Path) -
     else:
         raise AssertionError("invalid system create must fail")
     assert store.list_events(tenant_id="tenant-a") == []
+
+
+
+def test_governance_events_preserve_insertion_order_for_equal_timestamps(
+    tmp_path: Path, monkeypatch
+) -> None:
+    import lta.governance_store as governance_module
+
+    fixed_time = "2026-12-04T12:00:00.000+00:00"
+    monkeypatch.setattr(governance_module, "_now", lambda: fixed_time)
+    store = GovernanceStore(str(tmp_path / "governance.db"))
+    system = store.create_system(
+        tenant_id="tenant-a", actor_id="api-key:principal-a", data=_system_payload()
+    )
+    store.update_system(
+        tenant_id="tenant-a",
+        actor_id="api-key:principal-a",
+        system_id=system["system_id"],
+        expected_version=1,
+        changes={"description": "Second event"},
+    )
+    events = store.list_events(tenant_id="tenant-a")
+    assert [event["event_type"] for event in events] == [
+        "ai_system.created", "ai_system.updated"
+    ]
+
+
+def test_system_version_rejects_invalid_timestamps_and_configuration_digest(
+    tmp_path: Path,
+) -> None:
+    store = GovernanceStore(str(tmp_path / "governance.db"))
+    system = store.create_system(
+        tenant_id="tenant-a", actor_id="api-key:principal-a", data=_system_payload()
+    )
+    base = {
+        "version_label": "v1",
+        "change_summary": "Version registration",
+        "change_reason": "Initial registration",
+    }
+    invalid_payloads = (
+        base | {"valid_from": "not-a-date"},
+        base | {"valid_from": "2026-12-04T12:00:00"},
+        base | {
+            "valid_from": "2026-12-05T12:00:00Z",
+            "valid_to": "2026-12-04T12:00:00Z",
+        },
+        base | {"configuration_digest": "not-a-sha256"},
+    )
+    for payload in invalid_payloads:
+        try:
+            store.create_system_version(
+                tenant_id="tenant-a",
+                actor_id="api-key:principal-a",
+                system_id=system["system_id"],
+                data=payload,
+            )
+        except GovernanceValidationError:
+            pass
+        else:
+            raise AssertionError(f"invalid version metadata must be rejected: {payload}")
+    assert store.get_system(
+        tenant_id="tenant-a", system_id=system["system_id"]
+    )["versions"] == []
+    assert [event["event_type"] for event in store.list_events(tenant_id="tenant-a")] == [
+        "ai_system.created"
+    ]
