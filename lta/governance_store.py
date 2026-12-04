@@ -113,10 +113,10 @@ class GovernanceStore:
                         )
                     starting_version = 0
                 else:
-                    try:
-                        starting_version = int(version_rows[0]["version"])
-                    except (TypeError, ValueError) as exc:
-                        raise RuntimeError("Malformed governance schema version metadata") from exc
+                    version_value = version_rows[0]["version"]
+                    if not isinstance(version_value, int):
+                        raise RuntimeError("Malformed governance schema version metadata")
+                    starting_version = version_value
                     if starting_version not in {2, _SCHEMA_VERSION}:
                         raise RuntimeError(
                             "Unsupported governance schema version; refusing automatic migration"
@@ -316,6 +316,7 @@ class GovernanceStore:
                         review_status TEXT NOT NULL
                             CHECK (review_status IN ('unreviewed','reviewed','superseded')),
                         UNIQUE (release_id, requirement_key),
+                        UNIQUE (release_id, requirement_id),
                         FOREIGN KEY (release_id)
                             REFERENCES governance_catalogue_releases(release_id)
                             ON DELETE RESTRICT
@@ -350,11 +351,8 @@ class GovernanceStore:
                         FOREIGN KEY (tenant_id, system_version_id)
                             REFERENCES ai_system_versions(tenant_id, system_version_id)
                             ON DELETE RESTRICT,
-                        FOREIGN KEY (requirement_id)
-                            REFERENCES governance_requirements(requirement_id)
-                            ON DELETE RESTRICT,
-                        FOREIGN KEY (release_id)
-                            REFERENCES governance_catalogue_releases(release_id)
+                        FOREIGN KEY (release_id, requirement_id)
+                            REFERENCES governance_requirements(release_id, requirement_id)
                             ON DELETE RESTRICT,
                         FOREIGN KEY (tenant_id, supersedes_assessment_id)
                             REFERENCES governance_requirement_assessments(tenant_id, assessment_id)
