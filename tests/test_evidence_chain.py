@@ -58,6 +58,11 @@ def test_create_and_verify_evidence(tmp_path):
     assert verified.status_code == 200
     assert verified.json()["chain_valid"] is True
     assert verified.json()["checked_records"] == 1
+    assert verified.json()["claim_truth_verified"] is False
+    assert verified.json()["verification_scope"] == "cryptographic_integrity_only"
+    record = response.json()
+    assert record["payload"]["conclusion"]["status"] == "inconclusive"
+    assert record["payload"]["conclusion_origin"] == "derived"
 
 
 def test_evidence_is_tenant_isolated(tmp_path):
@@ -110,3 +115,57 @@ def test_tampered_evidence_is_detected(tmp_path):
 
     result = store.verify("tenant_a")
     assert result["chain_valid"] is False
+
+
+def test_exported_records_can_be_verified_without_database(tmp_path):
+    from app.evidence_chain import EvidenceChainStore
+
+    store = EvidenceChainStore(str(tmp_path / "offline.db"))
+    store.add("tenant_a", payload())
+    second = store.add("tenant_a", payload())
+    exported = store.list_records("tenant_a", limit=10)
+
+    result = EvidenceChainStore.verify_records(
+        exported,
+        expected_record_count=2,
+        expected_head_hash=second["entry_hash"],
+    )
+    assert result["chain_valid"] is True
+    assert result["checked_records"] == 2
+    assert result["head_hash"] == second["entry_hash"]
+
+
+def test_export_verifier_detects_truncation_and_tampering(tmp_path):
+    from app.evidence_chain import EvidenceChainStore
+
+    store = EvidenceChainStore(str(tmp_path / "offline-tamper.db"))
+    store.add("tenant_a", payload())
+    second = store.add("tenant_a", payload())
+    exported = store.list_records("tenant_a", limit=10)
+
+    truncated = EvidenceChainStore.verify_records(
+        exported[:1],
+        expected_record_count=2,
+        expected_head_hash=second["entry_hash"],
+    )
+    assert truncated["chain_valid"] is False
+
+    exported[0]["payload"]["claim"] = "altered after export"
+    tampered = EvidenceChainStore.verify_records(exported)
+    assert tampered["chain_valid"] is False
+
+
+def test_confidence_requires_a_documented_method():
+    response = client.post(
+        "/api/v1/evidence",
+        json={
+            **payload(),
+            "conclusion": {
+                "status": "supported",
+                "rationale": "The tests support the claim.",
+                "confidence_score": 0.9,
+            },
+        },
+        headers=HEADERS,
+    )
+    assert response.status_code == 422

@@ -13,7 +13,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.normalizer import normalize_text_for_inspection
 from app.security import TenantContext, authenticate_and_limit
@@ -380,6 +380,20 @@ class EvidenceCounterexample(BaseModel):
     resolved: bool
 
 
+class EvidenceConclusion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: Literal["supported", "refuted", "inconclusive"] = "inconclusive"
+    rationale: str = Field(..., min_length=1, max_length=4000)
+    confidence_score: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    confidence_method: Optional[str] = Field(default=None, min_length=1, max_length=200)
+
+    @model_validator(mode="after")
+    def require_confidence_method(self):
+        if self.confidence_score is not None and not self.confidence_method:
+            raise ValueError("confidence_method is required when confidence_score is supplied")
+        return self
+
+
 class EvidenceRecordRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     claim: str = Field(..., min_length=1, max_length=4000)
@@ -391,6 +405,7 @@ class EvidenceRecordRequest(BaseModel):
     rule_version: str = Field(..., min_length=1, max_length=64)
     test_results: List[EvidenceTestResult] = Field(default_factory=list)
     counterexamples: List[EvidenceCounterexample] = Field(default_factory=list)
+    conclusion: Optional[EvidenceConclusion] = None
 
 
 def _get_evidence_store() -> EvidenceChainStore:
@@ -515,6 +530,8 @@ async def verify_evidence_chain(
     result = store.verify(tenant.tenant_id)
     return {
         "tenant_id": tenant.tenant_id,
+        "verification_scope": "cryptographic_integrity_only",
+        "claim_truth_verified": False,
         **result,
     }
 
