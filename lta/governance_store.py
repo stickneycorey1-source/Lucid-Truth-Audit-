@@ -93,15 +93,19 @@ class GovernanceStore:
                     "CREATE TABLE IF NOT EXISTS governance_schema_version "
                     "(version INTEGER NOT NULL)"
                 )
-                version_row = conn.execute(
-                    "SELECT version FROM governance_schema_version LIMIT 1"
-                ).fetchone()
-                if version_row is None:
+                version_rows = conn.execute(
+                    "SELECT version FROM governance_schema_version"
+                ).fetchall()
+                if not version_rows:
                     conn.execute(
                         "INSERT INTO governance_schema_version(version) VALUES (?)",
                         (_SCHEMA_VERSION,),
                     )
-                elif int(version_row["version"]) != _SCHEMA_VERSION:
+                elif len(version_rows) != 1:
+                    raise RuntimeError(
+                        "Invalid governance schema version metadata; expected exactly one row"
+                    )
+                elif int(version_rows[0]["version"]) != _SCHEMA_VERSION:
                     raise RuntimeError(
                         "Unsupported governance schema version; refusing automatic migration"
                     )
