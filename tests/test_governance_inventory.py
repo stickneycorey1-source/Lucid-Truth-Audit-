@@ -228,3 +228,53 @@ def test_system_version_records_are_immutable_at_database_layer(tmp_path: Path) 
             pass
         else:
             raise AssertionError("version deletion must be rejected by database trigger")
+
+
+def test_governance_events_are_transactional_tenant_scoped_and_append_only(tmp_path: Path) -> None:
+    import sqlite3
+
+    db = tmp_path / "governance.db"
+    store = GovernanceStore(str(db))
+    system = store.create_system(
+        tenant_id="tenant-a", actor_id="api-key:principal-a", data=_system_payload()
+    )
+    store.update_system(
+        tenant_id="tenant-a",
+        actor_id="api-key:principal-a",
+        system_id=system["system_id"],
+        expected_version=1,
+        changes={"description": "Updated"},
+    )
+    events = store.list_events(tenant_id="tenant-a")
+    assert [event["event_type"] for event in events] == [
+        "ai_system.created", "ai_system.updated"
+    ]
+    assert store.list_events(tenant_id="tenant-b") == []
+    assert all(event["actor_id"] == "api-key:principal-a" for event in events)
+
+    with sqlite3.connect(db) as conn:
+        for statement in (
+            "UPDATE governance_events SET event_type='forged' WHERE event_id=?",
+            "DELETE FROM governance_events WHERE event_id=?",
+        ):
+            try:
+                conn.execute(statement, (events[0]["event_id"],))
+            except sqlite3.IntegrityError:
+                pass
+            else:
+                raise AssertionError("governance event mutation must be rejected")
+
+
+def test_failed_system_mutation_does_not_emit_governance_event(tmp_path: Path) -> None:
+    store = GovernanceStore(str(tmp_path / "governance.db"))
+    try:
+        store.create_system(
+            tenant_id="tenant-a",
+            actor_id="api-key:principal-a",
+            data={"name": "", "intended_purpose": "purpose", "deployment_context": "context"},
+        )
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("invalid system create must fail")
+    assert store.list_events(tenant_id="tenant-a") == []
