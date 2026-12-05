@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090c0b">
+  <meta name="description" content="Lucid-Truth-Audit is an evidence-oriented AI security and governance gateway for LLM applications.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none';">
+  <title>Lucid-Truth-Audit | Evidence before assurance</title>
+  <style>
+    :root{color-scheme:dark;--bg:#090c0b;--panel:#111714;--panel2:#151e19;--line:#26352d;--text:#edf4ef;--muted:#a0afa5;--green:#b6f36a;--green2:#83c94b;--max:1160px}
+    *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:radial-gradient(ellipse at 78% 0%,#1b2a1c 0,transparent 36%),var(--bg);color:var(--text);font:16px/1.6 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+    a{color:inherit;text-decoration:none}.wrap{width:min(var(--max),calc(100% - 40px));margin:auto}.top{position:sticky;top:0;z-index:5;background:#090c0beF;border-bottom:1px solid var(--line);backdrop-filter:blur(16px)}
+    nav{height:76px;display:flex;align-items:center;justify-content:space-between;gap:24px}.brand{font-weight:800;letter-spacing:-.04em;font-size:1.12rem}.brand b{color:var(--green)}.links{display:flex;align-items:center;gap:25px;color:var(--muted);font-size:.9rem}.links a:hover{color:var(--green)}
+    .button{display:inline-flex;align-items:center;justify-content:center;gap:9px;padding:12px 18px;border:1px solid var(--green);border-radius:8px;background:var(--green);color:#10170d;font-weight:800;font-size:.9rem}.button:hover{background:#c8ff83}.button.ghost{background:transparent;color:var(--text);border-color:#4a5c4f}.button.ghost:hover{border-color:var(--green);color:var(--green)}
+    .hero{padding:100px 0 82px;display:grid;grid-template-columns:1.08fr .92fr;gap:64px;align-items:center}.eyebrow{color:var(--green);font-size:.76rem;font-weight:800;letter-spacing:.16em;text-transform:uppercase}.hero h1{font-size:clamp(2.8rem,6vw,5.2rem);line-height:1.02;letter-spacing:-.065em;margin:20px 0 24px;max-width:760px}.hero h1 span{color:var(--green)}.lead{color:#bdc9c0;font-size:1.13rem;max-width:650px}.actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:32px}.note{font-size:.8rem;color:var(--muted);margin-top:18px}
+    .visual{border:1px solid var(--line);border-radius:16px;padding:22px;background:linear-gradient(145deg,#17221b,#0e1310);box-shadow:0 30px 90px #0008}.visual-head{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding-bottom:16px;margin-bottom:18px}.live{color:var(--green);font-size:.76rem}.metric{display:grid;grid-template-columns:1fr 1fr;gap:12px}.tile{background:#0b100d;border:1px solid var(--line);border-radius:10px;padding:16px}.tile small{display:block;color:var(--muted);font-size:.74rem}.tile strong{display:block;font-size:1.55rem;margin-top:8px;letter-spacing:-.04em}.tile em{display:block;color:var(--green);font-style:normal;font-size:.73rem;margin-top:4px}.trace{margin-top:14px;padding:14px;border:1px solid var(--line);border-radius:10px;font: .77rem/1.8 ui-monospace,SFMono-Regular,monospace;color:#c2d0c6}.trace span{color:var(--green)}
+    section{padding:78px 0;border-top:1px solid #1d2921}.section-head{max-width:720px;margin-bottom:32px}.section-head h2{font-size:clamp(2rem,4vw,3rem);letter-spacing:-.05em;line-height:1.1;margin:12px 0}.section-head p{color:var(--muted)}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}.card{background:linear-gradient(160deg,#141c17,#0f1411);border:1px solid var(--line);border-radius:12px;padding:24px}.icon{color:var(--green);font-size:1.25rem}.card h3{margin:12px 0 8px;font-size:1.08rem}.card p{margin:0;color:var(--muted);font-size:.92rem}.split{display:grid;grid-template-columns:1fr 1fr;gap:50px;align-items:center}.list{list-style:none;margin:22px 0 0;padding:0}.list li{padding:12px 0;border-bottom:1px solid var(--line);color:#c8d3cb}.list li:before{content:"✓";color:var(--green);margin-right:12px}.callout{background:#111a14;border:1px solid #354b37;border-radius:14px;padding:28px}.callout strong{color:var(--green)}.callout p{color:var(--muted)}
+    .disclaimer{font-size:.85rem;color:var(--muted);border-left:2px solid var(--green);padding:4px 0 4px 16px}.cta{padding:70px 0;text-align:center}.cta h2{font-size:clamp(2rem,4vw,3.3rem);letter-spacing:-.05em;margin:10px 0}.cta p{color:var(--muted);max-width:660px;margin:0 auto 25px}.footer{border-top:1px solid var(--line);padding:28px 0;color:var(--muted);font-size:.8rem}.footrow{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
+    @media(max-width:850px){.hero,.split{grid-template-columns:1fr;gap:34px}.hero{padding:70px 0}.grid{grid-template-columns:1fr 1fr}.links a:not(.button){display:none}}@media(max-width:560px){.wrap{width:min(100% - 28px,var(--max))}nav{height:66px}.grid{grid-template-columns:1fr}.hero h1{font-size:2.9rem}.visual{padding:14px}.tile{padding:12px}.links{gap:8px}.button{padding:10px 13px;font-size:.82rem}}
+  </style>
+</head>
+<body>
+<header class="top"><nav class="wrap" aria-label="Main navigation">
+  <a class="brand" href="#top">LUCID<span><b>-TRUTH-AUDIT</b></span></a>
+  <div class="links"><a href="#platform">Platform</a><a href="#evidence">Evidence model</a><a href="#governance">Governance</a><a href="https://github.com/stickneycorey1-source/Lucid-Truth-Audit-">Source</a><a class="button" href="https://lucid-truth-audit.onrender.com/dashboard">Open dashboard ↗</a></div>
+</nav></header>
+<main id="top">
+  <div class="wrap hero">
+    <div>
+      <div class="eyebrow">AI security · governance · evidence</div>
+      <h1>Evidence before <span>assurance.</span></h1>
+      <p class="lead">A security and governance gateway designed to put deterministic controls, tenant-aware records, and verifiable audit evidence around applications that use large language models.</p>
+      <div class="actions"><a class="button" href="https://lucid-truth-audit.onrender.com/dashboard">Explore the dashboard ↗</a><a class="button ghost" href="https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/API_REFERENCE.md">Read API reference</a></div>
+      <p class="note">Built for AI governance, risk and compliance teams, developers, auditors, and technical reviewers.</p>
+    </div>
+    <aside class="visual" aria-label="Illustrative governance dashboard preview">
+      <div class="visual-head"><strong>Evidence control plane</strong><span class="live">● CONTROL LAYER</span></div>
+      <div class="metric">
+        <div class="tile"><small>Request controls</small><strong>01</strong><em>Authentication + policy</em></div>
+        <div class="tile"><small>Evidence integrity</small><strong>02</strong><em>Hash-linked records</em></div>
+        <div class="tile"><small>Governance records</small><strong>03</strong><em>Tenant-scoped register</em></div>
+        <div class="tile"><small>Retention mode</small><strong>04</strong><em>Shadow ingestion option</em></div>
+      </div>
+      <div class="trace"><span>AUTH</span> ── validated principal<br><span>POLICY</span> ── deterministic checks<br><span>RECORD</span> ── digest + provenance metadata<br><span>VERIFY</span> ── chain integrity result</div>
+    </aside>
+  </div>
+
+  <section id="platform"><div class="wrap">
+    <div class="section-head"><div class="eyebrow">Platform capabilities</div><h2>Controls at the application boundary.</h2><p>LTA provides a set of runtime and governance interfaces that can be integrated into systems using LLM providers. Capabilities depend on endpoint, policy pack, and deployment configuration.</p></div>
+    <div class="grid">
+      <article class="card"><div class="icon">01 / GUARD</div><h3>Input security</h3><p>Request validation, normalization, policy evaluation, prompt-injection defenses, and configured redaction controls.</p></article>
+      <article class="card"><div class="icon">02 / GATEWAY</div><h3>Controlled model traffic</h3><p>Authenticated API paths, tenant-aware controls, rate limiting, and an OpenAI-compatible chat-completions proxy.</p></article>
+      <article class="card"><div class="icon">03 / SHADOW</div><h3>Shadow ingestion</h3><p>An optional ingestion path designed to retain request digests and risk metadata rather than raw prompt text.</p></article>
+      <article class="card"><div class="icon">04 / AUDIT</div><h3>Audit integrity</h3><p>SHA-256-linked audit records, chain verification, and optional HMAC audit events and checkpoints when configured.</p></article>
+      <article class="card"><div class="icon">05 / REGISTER</div><h3>AI system inventory</h3><p>Tenant-scoped AI-system records, version history, requirement catalogue interfaces, and linked assessments.</p></article>
+      <article class="card"><div class="icon">06 / OPERATE</div><h3>Operational visibility</h3><p>Health and readiness checks, structured API responses, and Prometheus metrics behind administrative authorization.</p></article>
+    </div>
+  </div></section>
+
+  <section id="evidence"><div class="wrap split">
+    <div><div class="eyebrow">Evidence model</div><h2>Make the status of every claim visible.</h2><p class="lead">An audit record is not the same thing as proof that an underlying claim is true. LTA is designed to make evidence integrity and provenance inspectable without overstating what a digest can establish.</p>
+      <ul class="list"><li>Verified evidence: integrity checks completed against available records.</li><li>Operator assertion: information supplied or attested by an authorized operator.</li><li>Pending review: evidence or interpretation that still requires validation.</li></ul>
+    </div>
+    <div class="callout"><strong>Integrity is not truth.</strong><p>A hash or signature can help establish whether recorded bytes have changed. It does not, by itself, establish source authority, completeness, legal currency, factual accuracy, or correct interpretation.</p><p>Actor identifiers in the current governance API identify API-key principals; they are not verified natural-person identities.</p></div>
+  </div></section>
+
+  <section id="governance"><div class="wrap split">
+    <div><div class="eyebrow">Governance support</div><h2>Structure the work. Keep conclusions reviewable.</h2><p class="lead">LTA exposes interfaces for AI-system inventory, version history, requirement records, and tenant-scoped applicability assessments. The dashboard is intended to support governance workflows—not replace legal or conformity assessment.</p></div>
+    <div class="callout"><strong>EU AI Act readiness is evidence-led.</strong><p>Requirement content must be sourced, version-pinned, and reviewed before it is relied upon. The catalogue may be empty or incomplete. LTA does not certify conformity, issue legal opinions, or guarantee compliance.</p><a class="button ghost" href="https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/tree/main/docs">Review technical documentation ↗</a></div>
+  </div></section>
+
+  <section><div class="wrap">
+    <div class="section-head"><div class="eyebrow">Architecture</div><h2>Designed around explicit boundaries.</h2><p>API-key authentication and role checks protect tenant operations. Public health endpoints disclose service state; protected endpoints require configured credentials. Production interactive API documentation is disabled by default.</p></div>
+    <div class="grid">
+      <article class="card"><h3>Tenant isolation</h3><p>Governance system records and assessments are scoped to the authenticated tenant. Requirement catalogue records are shared reference data.</p></article>
+      <article class="card"><h3>Fail-closed access</h3><p>Requests without valid configured credentials are rejected. Administrative actions require the configured admin role.</p></article>
+      <article class="card"><h3>Reviewable limitations</h3><p>Database-level controls and cryptographic digests have defined threat-model limits, including privileged infrastructure access.</p></article>
+    </div>
+  </div></section>
+
+  <div class="wrap cta"><div class="eyebrow">Lucid-Truth-Audit</div><h2>Bring your evidence into view.</h2><p>Inspect the live service, review the source, or open the authenticated governance dashboard with an authorized tenant or administrator key.</p><a class="button" href="https://lucid-truth-audit.onrender.com/dashboard">Open secure dashboard ↗</a></div>
+</main>
+<footer class="footer"><div class="wrap footrow"><span>© Lucid-Truth-Audit · Evidence-oriented AI security and governance</span><span><a href="https://lucid-truth-audit.onrender.com/healthz">API health</a> · <a href="https://lucid-truth-audit.onrender.com/readyz">Readiness</a> · <a href="https://github.com/stickneycorey1-source/Lucid-Truth-Audit-">GitHub</a></span></div></footer>
+</body>
+</html>
