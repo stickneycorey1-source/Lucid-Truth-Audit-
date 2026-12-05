@@ -69,9 +69,9 @@ _REQUIRED_TRIGGER_SQL = {
 
 def _normalize_schema_sql(sql: Optional[str]) -> str:
     """Normalize SQLite DDL whitespace/casing for exact schema comparisons."""
-    normalized = re.sub(r"\\s+", " ", (sql or "")).strip().rstrip(";")
-    normalized = re.sub(r"\\bIF NOT EXISTS\\b", "", normalized, flags=re.IGNORECASE)
-    return re.sub(r"\\s+", " ", normalized).strip().casefold()
+    normalized = re.sub(r"\s+", " ", (sql or "")).strip().rstrip(";")
+    normalized = re.sub(r"\bIF NOT EXISTS\b", "", normalized, flags=re.IGNORECASE)
+    return re.sub(r"\s+", " ", normalized).strip().casefold()
 _ALLOWED_SYSTEM_FIELDS = {
     "name", "description", "intended_purpose", "deployment_context", "lifecycle_status"
 }
