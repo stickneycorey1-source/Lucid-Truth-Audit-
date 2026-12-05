@@ -211,6 +211,13 @@ def test_publication_rolls_back_catalogue_rows_if_event_append_fails(
         def __getattr__(self, name: str):
             return getattr(self._connection, name)
 
+        def __enter__(self):
+            self._connection.__enter__()
+            return self
+
+        def __exit__(self, exc_type, exc_value, traceback):
+            return self._connection.__exit__(exc_type, exc_value, traceback)
+
         def execute(self, sql: str, parameters=()):
             if "INSERT INTO governance_events" in sql:
                 raise sqlite3.IntegrityError("simulated event failure")
