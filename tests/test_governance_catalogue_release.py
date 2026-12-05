@@ -142,5 +142,5 @@ def test_malformed_dated_eli_uri_is_rejected(tmp_path: Path) -> None:
     )
     manifest_path.write_text(json.dumps(data), encoding="utf-8")
 
-    with pytest.raises(CatalogueValidationError, match="recognized EUR-Lex ELI"):
+    with pytest.raises(CatalogueValidationError, match="valid YYYY-MM-DD date"):
         validate_package(manifest_path)
