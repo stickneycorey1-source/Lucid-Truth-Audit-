@@ -9,6 +9,7 @@ import json
 import logging
 import math
 import os
+from pathlib import Path
 import re
 import sqlite3
 import time
@@ -20,7 +21,7 @@ from dataclasses import dataclass
 from typing import Any, Dict, List, Literal, Optional, Tuple
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response, status
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from lta.audit_ledger import (
@@ -625,6 +626,24 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         openapi_url=openapi_url,
         lifespan=_app_lifespan,
     )
+
+    # Serve the public landing page and the browser console from the same origin
+    # as the API. This keeps dashboard requests same-origin and avoids a stale,
+    # separately deployed portal contract.
+    public_dir = Path(__file__).resolve().parent.parent / "public"
+
+    @fastapi_app.get("/", include_in_schema=False)
+    async def serve_homepage() -> FileResponse:
+        return FileResponse(public_dir / "index.html", media_type="text/html")
+
+    @fastapi_app.get("/dashboard", include_in_schema=False)
+    async def serve_dashboard() -> FileResponse:
+        return FileResponse(public_dir / "dashboard.html", media_type="text/html")
+
+    @fastapi_app.get("/dashboard.js", include_in_schema=False)
+    async def serve_dashboard_script() -> FileResponse:
+        return FileResponse(public_dir / "dashboard.js", media_type="application/javascript")
+
     fastapi_app.state.lta_runtime = runtime
     fastapi_app.state.audit_ledger = audit_ledger
     fastapi_app.state.ledger = audit_ledger

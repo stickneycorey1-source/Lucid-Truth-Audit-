@@ -13,6 +13,7 @@ COPY app ./app
 COPY lta ./lta
 COPY policy_packs ./policy_packs
 COPY static ./static
+COPY public ./public
 
 RUN adduser --disabled-password --gecos "" appuser \
     && mkdir -p /var/data \
