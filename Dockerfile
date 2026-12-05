@@ -12,7 +12,6 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
 COPY lta ./lta
 COPY policy_packs ./policy_packs
-COPY static ./static
 COPY index.html ./index.html
 COPY web ./web
 
