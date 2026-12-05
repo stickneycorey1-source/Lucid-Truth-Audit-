@@ -225,7 +225,8 @@ def test_publication_rolls_back_catalogue_rows_if_event_append_fails(
 
     def connect_with_event_failure(*args, **kwargs):
         connection = real_connect(*args, **kwargs)
-        if kwargs.get("uri") or (args and isinstance(args[0], str) and "mode=ro" in args[0]):
+        database = args[0] if args else kwargs.get("database")
+        if kwargs.get("uri") or str(database) != str(db):
             return connection
         return FailingEventConnection(connection)
 
@@ -377,16 +378,31 @@ def test_schema_preflight_rejects_missing_required_index(tmp_path: Path) -> None
         _publish(db, manifest)
 
 
-def test_schema_preflight_rejects_wrong_foreign_key_target(tmp_path: Path) -> None:
-    db = _database(tmp_path)
-    manifest = _reviewed_package(tmp_path)
+
+def _rewrite_table_sql(db: Path, table: str, old: str, new: str) -> None:
     with sqlite3.connect(db) as conn:
+        row = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (table,)
+        ).fetchone()
+        assert row is not None and row[0]
+        rewritten = row[0].replace(old, new, 1)
+        assert rewritten != row[0], f"expected schema fragment not found in {table}"
         conn.execute("PRAGMA writable_schema=ON")
         conn.execute(
-            "UPDATE sqlite_master SET sql=replace(sql, 'governance_catalogue_releases(release_id)', 'missing_catalogue_releases(release_id)') WHERE type='table' AND name='governance_requirements'"
+            "UPDATE sqlite_master SET sql=? WHERE type='table' AND name=?",
+            (rewritten, table),
         )
         conn.execute("PRAGMA schema_version=999")
         conn.execute("PRAGMA writable_schema=OFF")
+
+def test_schema_preflight_rejects_wrong_foreign_key_target(tmp_path: Path) -> None:
+    db = _database(tmp_path)
+    manifest = _reviewed_package(tmp_path)
+    _rewrite_table_sql(
+        db, "governance_requirements",
+        "governance_catalogue_releases(release_id)",
+        "missing_catalogue_releases(release_id)",
+    )
     with pytest.raises(CataloguePublicationError, match="foreign-key contract"):
         _publish(db, manifest)
 
@@ -394,13 +410,9 @@ def test_schema_preflight_rejects_wrong_foreign_key_target(tmp_path: Path) -> No
 def test_schema_preflight_rejects_wrong_column_type(tmp_path: Path) -> None:
     db = _database(tmp_path)
     manifest = _reviewed_package(tmp_path)
-    with sqlite3.connect(db) as conn:
-        conn.execute("PRAGMA writable_schema=ON")
-        conn.execute(
-            "UPDATE sqlite_master SET sql=replace(sql, 'system_id TEXT PRIMARY KEY', 'system_id BLOB PRIMARY KEY') WHERE type='table' AND name='ai_systems'"
-        )
-        conn.execute("PRAGMA schema_version=999")
-        conn.execute("PRAGMA writable_schema=OFF")
+    _rewrite_table_sql(
+        db, "ai_systems", "system_id TEXT PRIMARY KEY", "system_id BLOB PRIMARY KEY"
+    )
     with pytest.raises(CataloguePublicationError, match="column metadata"):
         _publish(db, manifest)
 
@@ -408,13 +420,9 @@ def test_schema_preflight_rejects_wrong_column_type(tmp_path: Path) -> None:
 def test_schema_preflight_rejects_missing_check_constraint(tmp_path: Path) -> None:
     db = _database(tmp_path)
     manifest = _reviewed_package(tmp_path)
-    with sqlite3.connect(db) as conn:
-        conn.execute("PRAGMA writable_schema=ON")
-        conn.execute(
-            "UPDATE sqlite_master SET sql=replace(sql, 'record_version >= 1', 'record_version >= 0') WHERE type='table' AND name='ai_systems'"
-        )
-        conn.execute("PRAGMA schema_version=999")
-        conn.execute("PRAGMA writable_schema=OFF")
+    _rewrite_table_sql(
+        db, "ai_systems", "record_version >= 1", "record_version >= 0"
+    )
     with pytest.raises(CataloguePublicationError, match="CHECK constraint"):
         _publish(db, manifest)
 
@@ -422,14 +430,45 @@ def test_schema_preflight_rejects_missing_check_constraint(tmp_path: Path) -> No
 def test_schema_preflight_rejects_missing_unique_constraint(tmp_path: Path) -> None:
     db = _database(tmp_path)
     manifest = _reviewed_package(tmp_path)
-    with sqlite3.connect(db) as conn:
-        conn.execute("PRAGMA writable_schema=ON")
-        conn.execute(
-            "UPDATE sqlite_master SET sql=replace(sql, 'UNIQUE (tenant_id, system_id)', 'UNIQUE (tenant_id, name)') WHERE type='table' AND name='ai_systems'"
-        )
-        conn.execute("PRAGMA schema_version=999")
-        conn.execute("PRAGMA writable_schema=OFF")
+    _rewrite_table_sql(
+        db, "ai_systems", "UNIQUE (tenant_id, system_id)", "UNIQUE (tenant_id, name)"
+    )
     with pytest.raises(CataloguePublicationError, match="UNIQUE constraint"):
+        _publish(db, manifest)
+
+
+
+def test_schema_preflight_rejects_permissive_check_mutation(tmp_path: Path) -> None:
+    db = _database(tmp_path)
+    manifest = _reviewed_package(tmp_path)
+    _rewrite_table_sql(
+        db, "ai_systems", "record_version >= 1",
+        "record_version >= 1 OR 1=1",
+    )
+    with pytest.raises(CataloguePublicationError, match="DDL does not exactly match"):
+        _publish(db, manifest)
+
+
+def test_schema_preflight_rejects_unexpected_unique_constraint(tmp_path: Path) -> None:
+    db = _database(tmp_path)
+    manifest = _reviewed_package(tmp_path)
+    _rewrite_table_sql(
+        db, "ai_systems", "UNIQUE (tenant_id, system_id)",
+        "UNIQUE (tenant_id, system_id), UNIQUE (tenant_id, name)",
+    )
+    with pytest.raises(CataloguePublicationError, match="DDL does not exactly match"):
+        _publish(db, manifest)
+
+
+def test_schema_preflight_rejects_split_composite_foreign_key(tmp_path: Path) -> None:
+    db = _database(tmp_path)
+    manifest = _reviewed_package(tmp_path)
+    _rewrite_table_sql(
+        db, "ai_system_versions",
+        "FOREIGN KEY (tenant_id, system_id)\\n                            REFERENCES ai_systems(tenant_id, system_id)\\n                            ON DELETE RESTRICT",
+        "FOREIGN KEY (tenant_id) REFERENCES ai_systems(tenant_id) ON DELETE RESTRICT,\\n                        FOREIGN KEY (system_id) REFERENCES ai_systems(system_id) ON DELETE RESTRICT",
+    )
+    with pytest.raises(CataloguePublicationError, match="DDL does not exactly match"):
         _publish(db, manifest)
 
 
