@@ -12,7 +12,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
 COPY lta ./lta
 COPY policy_packs ./policy_packs
-COPY index.html ./index.html
+COPY public ./public
 COPY web ./web
 
 RUN adduser --disabled-password --gecos "" appuser \
