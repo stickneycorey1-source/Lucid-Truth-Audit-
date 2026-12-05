@@ -257,18 +257,16 @@ def test_replay_rejects_missing_publication_event(tmp_path: Path) -> None:
     manifest = _reviewed_package(tmp_path)
     _publish(db, manifest)
     with sqlite3.connect(db) as conn:
+        trigger_sql = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?",
+            ("governance_events_no_delete",),
+        ).fetchone()[0]
         conn.execute("DROP TRIGGER governance_events_no_delete")
         conn.execute(
             "DELETE FROM governance_events WHERE event_type=?",
             ("governance.catalogue.release.published",),
         )
-        conn.execute("""
-            CREATE TRIGGER governance_events_no_delete
-            BEFORE DELETE ON governance_events
-            BEGIN
-                SELECT RAISE(ABORT, 'governance events are append-only');
-            END
-        """)
+        conn.execute(trigger_sql)
     with pytest.raises(CataloguePublicationError, match="incomplete|inconsistent"):
         _publish(db, manifest)
 
@@ -300,17 +298,15 @@ def test_replay_rejects_requirement_rows_that_do_not_match_manifest(tmp_path: Pa
     manifest = _reviewed_package(tmp_path)
     _publish(db, manifest)
     with sqlite3.connect(db) as conn:
+        trigger_sql = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?",
+            ("governance_requirements_no_update",),
+        ).fetchone()[0]
         conn.execute("DROP TRIGGER governance_requirements_no_update")
         conn.execute(
             "UPDATE governance_requirements SET summary='tampered' WHERE requirement_id='REQ-1'"
         )
-        conn.execute("""
-            CREATE TRIGGER governance_requirements_no_update
-            BEFORE UPDATE ON governance_requirements
-            BEGIN
-                SELECT RAISE(ABORT, 'governance requirements are immutable');
-            END
-        """)
+        conn.execute(trigger_sql)
     with pytest.raises(CataloguePublicationError, match="incomplete|inconsistent"):
         _publish(db, manifest)
 
