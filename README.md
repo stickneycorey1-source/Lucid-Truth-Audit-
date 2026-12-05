@@ -14,11 +14,12 @@
 
 Lucid-Truth-Audit (LTA) is a FastAPI service designed to place deterministic security controls, tenant-aware governance records, and verifiable audit evidence around LLM application traffic. It provides a guarded API path, an OpenAI-compatible chat-completions proxy, shadow-ingestion support, and administrative audit interfaces.
 
-- **Live API:** https://lucid-truth-audit.onrender.com
-- **Interactive API documentation:** https://lucid-truth-audit.onrender.com/docs
-- **Health:** https://lucid-truth-audit.onrender.com/healthz
+- **Public website:** https://lucid-truth-audit.onrender.com
+- **Governance dashboard:** https://lucid-truth-audit.onrender.com/dashboard (API key required for data)
+- **API health:** https://lucid-truth-audit.onrender.com/healthz
 - **Readiness:** https://lucid-truth-audit.onrender.com/readyz
 - **API reference:** [docs/API_REFERENCE.md](docs/API_REFERENCE.md)
+- **Interactive API documentation:** disabled in production by default
 - **Security policy:** [SECURITY.md](SECURITY.md)
 - **Issues and feature requests:** [GitHub Issues](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/issues)
 
