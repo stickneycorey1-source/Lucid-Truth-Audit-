@@ -460,13 +460,19 @@ def test_schema_preflight_rejects_unexpected_unique_constraint(tmp_path: Path) -
         _publish(db, manifest)
 
 
-def test_schema_preflight_rejects_split_composite_foreign_key(tmp_path: Path) -> None:
+def test_schema_preflight_rejects_reordered_composite_foreign_key(tmp_path: Path) -> None:
     db = _database(tmp_path)
     manifest = _reviewed_package(tmp_path)
+    # Add a supporting reversed unique key, then reverse the composite FK pair.
+    # The mutated schema remains structurally valid, but is not the app contract.
+    _rewrite_table_sql(
+        db, "ai_systems", "UNIQUE (tenant_id, system_id)",
+        "UNIQUE (tenant_id, system_id), UNIQUE (system_id, tenant_id)",
+    )
     _rewrite_table_sql(
         db, "ai_system_versions",
-        "FOREIGN KEY (tenant_id, system_id)\\n                            REFERENCES ai_systems(tenant_id, system_id)\\n                            ON DELETE RESTRICT",
-        "FOREIGN KEY (tenant_id) REFERENCES ai_systems(tenant_id) ON DELETE RESTRICT,\\n                        FOREIGN KEY (system_id) REFERENCES ai_systems(system_id) ON DELETE RESTRICT",
+        "FOREIGN KEY (tenant_id, system_id)\\n                            REFERENCES ai_systems(tenant_id, system_id)",
+        "FOREIGN KEY (system_id, tenant_id)\\n                            REFERENCES ai_systems(system_id, tenant_id)",
     )
     with pytest.raises(CataloguePublicationError, match="DDL does not exactly match"):
         _publish(db, manifest)
