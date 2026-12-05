@@ -471,8 +471,8 @@ def test_schema_preflight_rejects_reordered_composite_foreign_key(tmp_path: Path
     )
     _rewrite_table_sql(
         db, "ai_system_versions",
-        "FOREIGN KEY (tenant_id, system_id)\\n                            REFERENCES ai_systems(tenant_id, system_id)",
-        "FOREIGN KEY (system_id, tenant_id)\\n                            REFERENCES ai_systems(system_id, tenant_id)",
+        "FOREIGN KEY (tenant_id, system_id)\n                            REFERENCES ai_systems(tenant_id, system_id)",
+        "FOREIGN KEY (system_id, tenant_id)\n                            REFERENCES ai_systems(system_id, tenant_id)",
     )
     with pytest.raises(CataloguePublicationError, match="DDL does not exactly match"):
         _publish(db, manifest)
