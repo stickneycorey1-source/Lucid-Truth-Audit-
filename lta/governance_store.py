@@ -1101,9 +1101,16 @@ class GovernanceStore:
         return self._row(row)
 
     def ping(self) -> bool:
+        """Return healthy only when schema metadata is exactly the supported version."""
         try:
             with closing(self._connect()) as conn:
-                conn.execute("SELECT version FROM governance_schema_version LIMIT 1").fetchone()
-            return True
+                rows = conn.execute(
+                    "SELECT version FROM governance_schema_version"
+                ).fetchall()
+            return (
+                len(rows) == 1
+                and type(rows[0]["version"]) is int
+                and rows[0]["version"] == _SCHEMA_VERSION
+            )
         except (sqlite3.Error, OSError):
             return False

@@ -53,3 +53,32 @@ def test_weakened_governance_trigger_definition_fails_closed(tmp_path):
 
     with pytest.raises(RuntimeError, match="trigger definition mismatch"):
         GovernanceStore(str(db))
+
+
+def test_governance_schema_ping_requires_exact_supported_version(tmp_path):
+    db = tmp_path / "schema-ping.db"
+    store = GovernanceStore(str(db))
+
+    assert store.ping() is True
+
+    with sqlite3.connect(db) as conn:
+        conn.execute("UPDATE governance_schema_version SET version=2")
+    assert store.ping() is False
+
+    with sqlite3.connect(db) as conn:
+        conn.execute("UPDATE governance_schema_version SET version=3")
+        conn.execute("INSERT INTO governance_schema_version(version) VALUES (3)")
+    assert store.ping() is False
+
+    with sqlite3.connect(db) as conn:
+        conn.execute("DELETE FROM governance_schema_version")
+    assert store.ping() is False
+
+
+def test_governance_schema_ping_rejects_non_integer_version(tmp_path):
+    db = tmp_path / "schema-ping-malformed.db"
+    store = GovernanceStore(str(db))
+
+    with sqlite3.connect(db) as conn:
+        conn.execute("UPDATE governance_schema_version SET version='not-an-integer'")
+    assert store.ping() is False
