@@ -1,0 +1,550 @@
+"""Tenant-scoped AI system inventory persistence.
+
+This store is deliberately separate from the immutable gateway audit ledger.
+Every query is scoped by the authenticated tenant supplied by the API layer.
+"""
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import threading
+from contextlib import closing
+import uuid
+from datetime import datetime, timezone
+from typing import Any, Optional
+
+
+_SCHEMA_VERSION = 2
+_LIFECYCLE = {"draft", "active", "suspended", "retired"}
+_ALLOWED_SYSTEM_FIELDS = {
+    "name", "description", "intended_purpose", "deployment_context", "lifecycle_status"
+}
+
+
+class GovernanceStoreError(Exception):
+    """Base error for governance persistence."""
+
+
+class GovernanceNotFound(GovernanceStoreError):
+    """The tenant-scoped record does not exist."""
+
+
+class GovernanceConflict(GovernanceStoreError):
+    """An optimistic-concurrency version did not match."""
+
+
+class GovernanceValidationError(GovernanceStoreError):
+    """A governance field failed validation."""
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+
+
+def _text(value: Any, field: str, *, required: bool = False, limit: int = 4000) -> str:
+    if not isinstance(value, str):
+        raise GovernanceValidationError(f"{field} must be a string")
+    value = value.strip()
+    if required and not value:
+        raise GovernanceValidationError(f"{field} must not be empty")
+    if len(value) > limit:
+        raise GovernanceValidationError(f"{field} exceeds {limit} characters")
+    return value
+
+
+class GovernanceStore:
+    """SQLite repository with per-operation connections and tenant-scoped SQL."""
+
+    def __init__(self, db_path: str) -> None:
+        raw = (db_path or "").strip()
+        if not raw or raw == ":memory:":
+            raise ValueError("governance database requires a persistent file path")
+        if raw.startswith("sqlite:///"):
+            raw = raw[len("sqlite:///"):]
+        elif raw.startswith("sqlite://"):
+            raw = raw[len("sqlite://"):]
+        self.db_path = raw
+        parent = os.path.dirname(os.path.abspath(self.db_path))
+        os.makedirs(parent, exist_ok=True)
+        self._lock = threading.RLock()
+        self._initialize()
+        try:
+            os.chmod(self.db_path, 0o600)
+        except OSError:
+            pass
+
+    def _connect(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(
+            self.db_path, timeout=5.0, isolation_level=None, check_same_thread=False
+        )
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys=ON")
+        conn.execute("PRAGMA busy_timeout=5000")
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA synchronous=FULL")
+        return conn
+
+    def _initialize(self) -> None:
+        with self._lock, closing(self._connect()) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                conn.execute(
+                    "CREATE TABLE IF NOT EXISTS governance_schema_version "
+                    "(version INTEGER NOT NULL)"
+                )
+                version_rows = conn.execute(
+                    "SELECT version FROM governance_schema_version"
+                ).fetchall()
+                if not version_rows:
+                    conn.execute(
+                        "INSERT INTO governance_schema_version(version) VALUES (?)",
+                        (_SCHEMA_VERSION,),
+                    )
+                elif len(version_rows) != 1:
+                    raise RuntimeError(
+                        "Invalid governance schema version metadata; expected exactly one row"
+                    )
+                elif int(version_rows[0]["version"]) != _SCHEMA_VERSION:
+                    raise RuntimeError(
+                        "Unsupported governance schema version; refusing automatic migration"
+                    )
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS ai_systems (
+                        system_id TEXT PRIMARY KEY,
+                        tenant_id TEXT NOT NULL,
+                        name TEXT NOT NULL,
+                        description TEXT NOT NULL DEFAULT '',
+                        intended_purpose TEXT NOT NULL,
+                        deployment_context TEXT NOT NULL,
+                        lifecycle_status TEXT NOT NULL
+                            CHECK (lifecycle_status IN ('draft','active','suspended','retired')),
+                        record_version INTEGER NOT NULL DEFAULT 1 CHECK (record_version >= 1),
+                        created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL,
+                        created_by TEXT NOT NULL,
+                        updated_by TEXT NOT NULL,
+                        UNIQUE (tenant_id, system_id)
+                    )
+                    """
+                )
+                conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_ai_systems_tenant_updated "
+                    "ON ai_systems(tenant_id, updated_at DESC, system_id)"
+                )
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS ai_system_versions (
+                        system_version_id TEXT PRIMARY KEY,
+                        tenant_id TEXT NOT NULL,
+                        system_id TEXT NOT NULL,
+                        version_label TEXT NOT NULL,
+                        model_provider TEXT NOT NULL DEFAULT '',
+                        model_name TEXT NOT NULL DEFAULT '',
+                        model_version TEXT NOT NULL DEFAULT '',
+                        application_version TEXT NOT NULL DEFAULT '',
+                        configuration_digest TEXT NOT NULL DEFAULT '',
+                        valid_from TEXT NOT NULL,
+                        valid_to TEXT,
+                        change_summary TEXT NOT NULL,
+                        change_reason TEXT NOT NULL,
+                        created_at TEXT NOT NULL,
+                        created_by TEXT NOT NULL,
+                        record_version INTEGER NOT NULL DEFAULT 1 CHECK (record_version = 1),
+                        UNIQUE (tenant_id, system_version_id),
+                        FOREIGN KEY (tenant_id, system_id)
+                            REFERENCES ai_systems(tenant_id, system_id)
+                            ON DELETE RESTRICT
+                    )
+                    """
+                )
+                conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_ai_system_versions_tenant_system "
+                    "ON ai_system_versions(tenant_id, system_id, created_at)"
+                )
+                conn.execute(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS ai_system_versions_no_update
+                    BEFORE UPDATE ON ai_system_versions
+                    BEGIN
+                        SELECT RAISE(ABORT, 'AI system version records are immutable');
+                    END
+                    """
+                )
+                conn.execute(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS ai_system_versions_no_delete
+                    BEFORE DELETE ON ai_system_versions
+                    BEGIN
+                        SELECT RAISE(ABORT, 'AI system version records are immutable');
+                    END
+                    """
+                )
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS governance_events (
+                        event_id TEXT PRIMARY KEY,
+                        tenant_id TEXT NOT NULL,
+                        actor_id TEXT NOT NULL,
+                        event_type TEXT NOT NULL,
+                        target_type TEXT NOT NULL,
+                        target_id TEXT NOT NULL,
+                        occurred_at TEXT NOT NULL,
+                        event_json TEXT NOT NULL
+                    )
+                    """
+                )
+                conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_governance_events_tenant_time "
+                    "ON governance_events(tenant_id, occurred_at, event_id)"
+                )
+                conn.execute(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS governance_events_no_update
+                    BEFORE UPDATE ON governance_events
+                    BEGIN
+                        SELECT RAISE(ABORT, 'governance events are append-only');
+                    END
+                    """
+                )
+                conn.execute(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS governance_events_no_delete
+                    BEFORE DELETE ON governance_events
+                    BEGIN
+                        SELECT RAISE(ABORT, 'governance events are append-only');
+                    END
+                    """
+                )
+                conn.execute("COMMIT")
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK")
+                raise
+
+    @staticmethod
+    def _row(row: Optional[sqlite3.Row]) -> Optional[dict[str, Any]]:
+        return dict(row) if row is not None else None
+
+    @staticmethod
+    def _append_event(
+        conn: sqlite3.Connection, *, tenant_id: str, actor_id: str,
+        event_type: str, target_type: str, target_id: str, occurred_at: str,
+        details: dict[str, Any]
+    ) -> None:
+        event_id = str(uuid.uuid4())
+        event = {
+            "schema_version": 1,
+            "event_id": event_id,
+            "tenant_id": tenant_id,
+            "actor_id": actor_id,
+            "event_type": event_type,
+            "target_type": target_type,
+            "target_id": target_id,
+            "occurred_at": occurred_at,
+            "details": details,
+        }
+        event_json = json.dumps(
+            event, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        )
+        conn.execute(
+            """
+            INSERT INTO governance_events (
+                event_id, tenant_id, actor_id, event_type, target_type,
+                target_id, occurred_at, event_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (event_id, tenant_id, actor_id, event_type, target_type,
+             target_id, occurred_at, event_json),
+        )
+
+    def list_events(
+        self, *, tenant_id: str, limit: int = 100
+    ) -> list[dict[str, Any]]:
+        limit = max(1, min(int(limit), 500))
+        with closing(self._connect()) as conn:
+            rows = conn.execute(
+                "SELECT event_json FROM governance_events "
+                "WHERE tenant_id=? ORDER BY rowid ASC LIMIT ?",
+                (tenant_id, limit),
+            ).fetchall()
+        return [json.loads(row["event_json"]) for row in rows]
+
+    def create_system(
+        self, *, tenant_id: str, actor_id: str, data: dict[str, Any]
+    ) -> dict[str, Any]:
+        if not isinstance(tenant_id, str) or not tenant_id.strip():
+            raise GovernanceValidationError("tenant_id is required")
+        if not isinstance(actor_id, str) or not actor_id.strip():
+            raise GovernanceValidationError("authenticated actor is required")
+        name = _text(data.get("name"), "name", required=True, limit=160)
+        purpose = _text(data.get("intended_purpose"), "intended_purpose", required=True)
+        context = _text(data.get("deployment_context"), "deployment_context", required=True)
+        description = _text(data.get("description", ""), "description", limit=2000)
+        lifecycle = data.get("lifecycle_status", "draft")
+        if lifecycle not in _LIFECYCLE:
+            raise GovernanceValidationError("invalid lifecycle_status")
+        now, system_id = _now(), str(uuid.uuid4())
+        with self._lock, closing(self._connect()) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                conn.execute(
+                    """
+                    INSERT INTO ai_systems (
+                        system_id, tenant_id, name, description, intended_purpose,
+                        deployment_context, lifecycle_status, record_version,
+                        created_at, updated_at, created_by, updated_by
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
+                    """,
+                    (system_id, tenant_id, name, description, purpose, context,
+                     lifecycle, now, now, actor_id, actor_id),
+                )
+                row = conn.execute(
+                    "SELECT * FROM ai_systems WHERE tenant_id=? AND system_id=?",
+                    (tenant_id, system_id),
+                ).fetchone()
+                self._append_event(
+                    conn, tenant_id=tenant_id, actor_id=actor_id,
+                    event_type="ai_system.created", target_type="ai_system",
+                    target_id=system_id, occurred_at=now,
+                    details={"record_version": 1, "lifecycle_status": lifecycle},
+                )
+                conn.execute("COMMIT")
+                return self._row(row) or {}
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK")
+                raise
+
+    def list_systems(
+        self, *, tenant_id: str, limit: int = 50, cursor: Optional[str] = None
+    ) -> dict[str, Any]:
+        limit = max(1, min(int(limit), 100))
+        params: list[Any] = [tenant_id]
+        sql = "SELECT * FROM ai_systems WHERE tenant_id=?"
+        if cursor:
+            sql += " AND system_id > ?"
+            params.append(cursor)
+        sql += " ORDER BY system_id ASC LIMIT ?"
+        params.append(limit + 1)
+        with closing(self._connect()) as conn:
+            rows = conn.execute(sql, params).fetchall()
+        has_more = len(rows) > limit
+        selected = rows[:limit]
+        return {
+            "items": [dict(row) for row in selected],
+            "next_cursor": selected[-1]["system_id"] if has_more and selected else None,
+        }
+
+    def get_system(self, *, tenant_id: str, system_id: str) -> Optional[dict[str, Any]]:
+        with closing(self._connect()) as conn:
+            row = conn.execute(
+                "SELECT * FROM ai_systems WHERE tenant_id=? AND system_id=?",
+                (tenant_id, system_id),
+            ).fetchone()
+        return self._row(row)
+
+    def list_system_versions(
+        self, *, tenant_id: str, system_id: str,
+        limit: int = 50, cursor: Optional[str] = None
+    ) -> dict[str, Any]:
+        limit = max(1, min(int(limit), 100))
+        params: list[Any] = [tenant_id, system_id]
+        cursor_clause = ""
+        if cursor:
+            cursor_clause = (
+                " AND rowid > (SELECT rowid FROM ai_system_versions "
+                "WHERE tenant_id=? AND system_id=? AND system_version_id=?)"
+            )
+            params.extend([tenant_id, system_id, cursor])
+        params.append(limit + 1)
+        with closing(self._connect()) as conn:
+            system = conn.execute(
+                "SELECT 1 FROM ai_systems WHERE tenant_id=? AND system_id=?",
+                (tenant_id, system_id),
+            ).fetchone()
+            if system is None:
+                raise GovernanceNotFound("AI system not found")
+            if cursor:
+                cursor_row = conn.execute(
+                    "SELECT 1 FROM ai_system_versions "
+                    "WHERE tenant_id=? AND system_id=? AND system_version_id=?",
+                    (tenant_id, system_id, cursor),
+                ).fetchone()
+                if cursor_row is None:
+                    raise GovernanceValidationError("invalid version cursor")
+            rows = conn.execute(
+                "SELECT rowid AS _sequence, * FROM ai_system_versions "
+                "WHERE tenant_id=? AND system_id=?" + cursor_clause +
+                " ORDER BY rowid ASC LIMIT ?",
+                params,
+            ).fetchall()
+        has_more = len(rows) > limit
+        selected = rows[:limit]
+        items = []
+        for row in selected:
+            item = dict(row)
+            item.pop("_sequence", None)
+            items.append(item)
+        return {
+            "items": items,
+            "next_cursor": selected[-1]["system_version_id"] if has_more and selected else None,
+        }
+
+    def update_system(
+        self, *, tenant_id: str, actor_id: str, system_id: str,
+        expected_version: int, changes: dict[str, Any]
+    ) -> dict[str, Any]:
+        if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
+            raise GovernanceValidationError("record_version must be a positive integer")
+        unknown = set(changes) - _ALLOWED_SYSTEM_FIELDS
+        if unknown:
+            raise GovernanceValidationError("unsupported system fields")
+        if not changes:
+            raise GovernanceValidationError("at least one mutable field is required")
+        clean: dict[str, Any] = {}
+        for key, value in changes.items():
+            if key == "lifecycle_status":
+                if value not in _LIFECYCLE:
+                    raise GovernanceValidationError("invalid lifecycle_status")
+                clean[key] = value
+            else:
+                limits = {"name": 160, "description": 2000}
+                clean[key] = _text(
+                    value, key, required=key in {"name", "intended_purpose", "deployment_context"},
+                    limit=limits.get(key, 4000)
+                )
+        now = _now()
+        assignments = ", ".join(f"{key}=?" for key in clean)
+        params = list(clean.values()) + [now, actor_id, tenant_id, system_id, expected_version]
+        with self._lock, closing(self._connect()) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                cur = conn.execute(
+                    f"UPDATE ai_systems SET {assignments}, updated_at=?, updated_by=?, "
+                    "record_version=record_version+1 "
+                    "WHERE tenant_id=? AND system_id=? AND record_version=?",
+                    params,
+                )
+                if cur.rowcount != 1:
+                    exists = conn.execute(
+                        "SELECT 1 FROM ai_systems WHERE tenant_id=? AND system_id=?",
+                        (tenant_id, system_id),
+                    ).fetchone()
+                    if exists is None:
+                        raise GovernanceNotFound("AI system not found")
+                    raise GovernanceConflict("record_version does not match current version")
+                row = conn.execute(
+                    "SELECT * FROM ai_systems WHERE tenant_id=? AND system_id=?",
+                    (tenant_id, system_id),
+                ).fetchone()
+                self._append_event(
+                    conn, tenant_id=tenant_id, actor_id=actor_id,
+                    event_type="ai_system.updated", target_type="ai_system",
+                    target_id=system_id, occurred_at=now,
+                    details={"record_version": row["record_version"], "changed_fields": sorted(clean)},
+                )
+                conn.execute("COMMIT")
+                return self._row(row) or {}
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK")
+                raise
+
+    def create_system_version(
+        self, *, tenant_id: str, actor_id: str, system_id: str,
+        data: dict[str, Any]
+    ) -> dict[str, Any]:
+        version_label = _text(data.get("version_label"), "version_label", required=True, limit=120)
+        change_summary = _text(data.get("change_summary"), "change_summary", required=True, limit=2000)
+        change_reason = _text(data.get("change_reason"), "change_reason", required=True, limit=2000)
+        now = _now()
+        version_id = str(uuid.uuid4())
+        fields = {
+            "model_provider": _text(data.get("model_provider", ""), "model_provider", limit=160),
+            "model_name": _text(data.get("model_name", ""), "model_name", limit=160),
+            "model_version": _text(data.get("model_version", ""), "model_version", limit=160),
+            "application_version": _text(data.get("application_version", ""), "application_version", limit=160),
+            "configuration_digest": _text(data.get("configuration_digest", ""), "configuration_digest", limit=128),
+            "valid_from": _text(data.get("valid_from", now), "valid_from", required=True, limit=64),
+            "valid_to": _text(data.get("valid_to", ""), "valid_to", limit=64) or None,
+        }
+
+        def _parse_timestamp(value: str, field: str) -> datetime:
+            try:
+                parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            except ValueError as exc:
+                raise GovernanceValidationError(
+                    f"{field} must be an ISO 8601 timestamp"
+                ) from exc
+            if parsed.tzinfo is None or parsed.utcoffset() is None:
+                raise GovernanceValidationError(
+                    f"{field} must include a timezone offset"
+                )
+            return parsed
+
+        valid_from_dt = _parse_timestamp(fields["valid_from"], "valid_from")
+        if fields["valid_to"] is not None:
+            valid_to_dt = _parse_timestamp(fields["valid_to"], "valid_to")
+            if valid_to_dt < valid_from_dt:
+                raise GovernanceValidationError(
+                    "valid_to must be greater than or equal to valid_from"
+                )
+
+        digest = fields["configuration_digest"]
+        if digest and (
+            len(digest) != 64
+            or any(char not in "0123456789abcdefABCDEF" for char in digest)
+        ):
+            raise GovernanceValidationError(
+                "configuration_digest must be a 64-character SHA-256 hex digest"
+            )
+        with self._lock, closing(self._connect()) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                exists = conn.execute(
+                    "SELECT 1 FROM ai_systems WHERE tenant_id=? AND system_id=?",
+                    (tenant_id, system_id),
+                ).fetchone()
+                if exists is None:
+                    raise GovernanceNotFound("AI system not found")
+                conn.execute(
+                    """
+                    INSERT INTO ai_system_versions (
+                        system_version_id, tenant_id, system_id, version_label,
+                        model_provider, model_name, model_version, application_version,
+                        configuration_digest, valid_from, valid_to, change_summary,
+                        change_reason, created_at, created_by, record_version
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+                    """,
+                    (version_id, tenant_id, system_id, version_label,
+                     fields["model_provider"], fields["model_name"], fields["model_version"],
+                     fields["application_version"], fields["configuration_digest"],
+                     fields["valid_from"], fields["valid_to"], change_summary,
+                     change_reason, now, actor_id),
+                )
+                row = conn.execute(
+                    "SELECT * FROM ai_system_versions WHERE tenant_id=? AND system_version_id=?",
+                    (tenant_id, version_id),
+                ).fetchone()
+                self._append_event(
+                    conn, tenant_id=tenant_id, actor_id=actor_id,
+                    event_type="ai_system.version.created", target_type="ai_system",
+                    target_id=system_id, occurred_at=now,
+                    details={"system_version_id": version_id, "version_label": version_label},
+                )
+                conn.execute("COMMIT")
+                return self._row(row) or {}
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK")
+                raise
+
+    def ping(self) -> bool:
+        try:
+            with closing(self._connect()) as conn:
+                conn.execute("SELECT version FROM governance_schema_version LIMIT 1").fetchone()
+            return True
+        except (sqlite3.Error, OSError):
+            return False
