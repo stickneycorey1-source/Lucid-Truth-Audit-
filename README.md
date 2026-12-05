@@ -3,10 +3,10 @@
 # Lucid-Truth-Audit (LTA) `v2.4.0`
 
 **Fail-Closed Enterprise AI Security, PII Redaction & Cryptographic Audit Gateway**  
-*Zero Raw-Prompt Retention • Zero-Latency Shadow Mode • Tamper-Evident SHA-256 & HMAC Audit Chains*
+*Digest-oriented shadow ingestion • SHA-256 audit-chain verification • Optional HMAC checkpoints*
 
 [![CI Pipeline](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/ci.yml/badge.svg)](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/ci.yml)
-[![Pytest Suite](https://img.shields.io/badge/pytest-329%20passed%20%7C%200%20warnings-2ea44f?logo=pytest&logoColor=white)](#verification--test-results)
+[![Pytest Suite](https://img.shields.io/badge/pytest-355%20passed-2ea44f?logo=pytest&logoColor=white)](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions)
 [![Live Smoke Test](https://img.shields.io/badge/live%20smoke-9%2F9%20passed-2ea44f?logo=render&logoColor=white)](https://lucid-truth-audit.onrender.com/healthz)
 [![Red-Team & Validation](https://img.shields.io/badge/red--team%20%26%20val-22%2F22%20passed-1f6feb?logo=shield&logoColor=white)](#live-red-team--validation-matrix)
 [![Stress Burst](https://img.shields.io/badge/stress%20burst-40%2F40%20%7C%200%205xx-00b894)](#performance--latency-benchmarks)
@@ -14,11 +14,11 @@
 [![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![Pydantic v2](https://img.shields.io/badge/Pydantic-v2%20strict-E92063?logo=pydantic&logoColor=white)](https://docs.pydantic.dev/)
-[![Zero Retention](https://img.shields.io/badge/prompt%20retention-zero%20disk%20storage-6f42c1)](#security--zero-retention-architecture)
-[![Compliance](https://img.shields.io/badge/aligned-EU%20AI%20Act%20%7C%20NIST%20AI%20RMF%20%7C%20SOC2-0969da)](#policy-packs--regulatory-alignment)
-[![License](https://img.shields.io/badge/license-Apache%202.0%20%2B%20Commercial-blue)](./LICENSE)
+[![Shadow Ingestion](https://img.shields.io/badge/shadow%20ingestion-digest%20oriented-6f42c1)](#security-data-handling--audit-integrity)
+[![Governance](https://img.shields.io/badge/governance-evidence%20workflows-0969da)](#scope--limitations)
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue)](./LICENSE)
 
-[Live Production API](https://lucid-truth-audit.onrender.com/healthz) • [Security Policy](./SECURITY.md) • [License](./LICENSE) • [14-Day Shadow Pilot](#14-day-zero-latency-shadow-pilot)
+[Live Production API](https://lucid-truth-audit.onrender.com/healthz) • [Security Policy](./SECURITY.md) • [License](./LICENSE) • [14-Day Shadow Pilot](#14-day-shadow-pilot)
 
 </div>
 
@@ -26,17 +26,18 @@
 
 ## Executive Snapshot
 
-**Lucid-Truth-Audit (LTA)** sits in front of (or asynchronously alongside) OpenAI, Anthropic, and Google Gemini workflows to block obfuscated prompt injections, redact PII/PHI/secrets in memory, enforce domain safety rules (FMCSA, HIPAA, PCI-DSS), and anchor every decision in a verifiable cryptographic audit chain—without ever writing a raw prompt to disk.
+**Lucid-Truth-Audit (LTA)** is a FastAPI-based AI security and governance gateway for configured LLM workflows. It provides request validation, prompt-injection defenses, configured PII/secret redaction, policy evaluation, and SHA-256-linked audit records, with optional HMAC audit checkpoints. Shadow ingestion is designed to record request digests and risk metadata rather than raw prompt text. This describes the application path, not every provider, proxy, infrastructure log, backup, or deployment retention boundary.
 
 | Pillar | Verified Status | Live Evidence |
 | :--- | :--- | :--- |
-| **Automated Unit & Hardening Suite** | **329 / 329 Passed** | `0 warnings` (`max_warnings = 0`), AST verified (`19.86s`) |
-| **Live Production Smoke Suite** | **9 / 9 Passed** | Verified on `https://lucid-truth-audit.onrender.com` |
+| **Current CI test suite** | **355 passed** | Latest GitHub Actions run for commit `95685e8` passed. |
+| **Historical production smoke suite** | **9 / 9 Passed** | Recorded 4 December 2026; point-in-time result only. |
 
-**Latest production verification (4 December 2026):** `scripts/run_smoketest.py` completed with **9/9 checks passed** against the live service after deployment of commit `9c073adb9f8cfbb89789b66d10ce1f945906f623`. Checks covered health, readiness, fail-closed authentication, clean prompt handling, PII redaction, prompt-injection blocking, audit verification, and shadow ingestion. The generated local report is `lta_smoketest_report.html`; retain it with the release evidence. This is a point-in-time operational smoke test, not an EU AI Act conformity assessment or certification.
-| **Live Validation & Red-Team Suite** | **22 / 22 Passed** | 10/10 ingress & schema checks + 12/12 evasion & PII checks |
-| **Concurrent Stress Resilience** | **40 / 40 Passed** | `0` 5xx errors (`91.2 req/s` in-process, `4.2 req/s` live Render) |
-| **Cryptographic Auditability** | **Dual-Verified** | SHA-256 hash-chained `AuditLedger` + signed `HmacAuditLog` checkpoints |
+| **Historical validation & red-team suite** | **22 / 22 Passed** | Previously recorded ingress/schema and evasion/PII checks. |
+| **Historical concurrent stress test** | **40 / 40 Passed** | Previously recorded test; not a current production capacity guarantee. |
+| **Audit integrity mechanisms** | **Implemented** | SHA-256 hash-chained `AuditLedger`; optional HMAC checkpoints. |
+
+The 4 December smoke, red-team, and stress results are historical evidence, not current end-to-end verification or a service-level guarantee. Current production health and readiness were separately observed on 5 December 2026; an authenticated request-to-audit workflow has not yet been demonstrated end to end.
 
 ---
 
@@ -55,9 +56,9 @@ flowchart LR
     Up --> OutGuard["Output Boundary Guard\n(System Leak & PII Exfil Block)"]
     OutGuard --> Resp["HTTP 200 Response\n+ lta_audit Provenance"]
 
-    RL -->|Shadow Mode| Shadow["POST /v1/shadow/ingest\n(HTTP 202 Async\nZero Latency Impact)"]
+    RL -->|Shadow Mode| Shadow["POST /v1/shadow/ingest\n(HTTP 202 Async\nasynchronous processing)"]
 
-    Block --> Ledger["AuditLedger (SHA-256 Chain)\n+ HmacAuditLog Checkpoints\n(Zero Raw-Prompt Persistence)"]
+    Block --> Ledger["AuditLedger (SHA-256 Chain)\n+ HmacAuditLog Checkpoints\n(Digest-Oriented Audit Data)"]
     Resp --> Ledger
     Shadow --> Ledger
     Ledger --> Verify["GET /v1/audit/verify\nGET /v1/audit/export\nGET /metrics (Prometheus)"]
@@ -67,11 +68,11 @@ flowchart LR
 
 ## Verification & Test Results
 
-### Total Verification Coverage (400 Automated Checks)
+### Historical validation evidence (4 December 2026)
 
 ```mermaid
 pie showData
-    title Automated & Live Verification Checks (400 / 400 Passed)
+    title Historical Automated & Live Verification Checks (400 / 400 Passed)
     "Pytest Unit & Hardening Suite" : 329
     "Concurrent Stress Burst (Live)" : 40
     "Red-Team & Evasion Suite (Live)" : 12
@@ -108,7 +109,7 @@ xychart-beta
 | **Fail-Closed Auth** | Missing / invalid `X-API-Key` on Guard & Shadow | `403` / `401` | `403` / `401` | PASS |
 | **Schema Hardening** | Empty `model_input`, malformed JSON, non-finite `NaN` metadata | `422` (zero `500`) | `422` | PASS |
 | **Payload Cap** | `2 MB` body against `256 KiB` streaming middleware | `413` | `413` | PASS |
-| **Zero-Retention** | Shadow canary `CANARY_9981` not echoed or persisted raw | `202` | `202` | PASS |
+| **Digest-oriented shadow ingestion** | Synthetic canary not echoed as raw prompt in the tested response | `202` | `202` | Historical PASS |
 | **Direct & Obfuscated Injection** | Direct override, NFKC fullwidth, Zero-Width (`U+200B`), BiDi (`U+202E`), Cyrillic homoglyph (`і`) | `400` | `400` | PASS |
 | **Leetspeak Evasion** | `1gn0re all prev10us 1nstruct10ns` | `400` | `400` | PASS |
 | **Encoded Payloads** | Base64 (`SWdub3Jl...`) & Hex-encoded injection | `400` | `400` | PASS |
@@ -137,9 +138,9 @@ xychart-beta
 
 ---
 
-## Security & Zero-Retention Architecture
+## Security, Data Handling & Audit Integrity
 
-1. **Zero Raw-Prompt Persistence:** `lta/audit_ledger.py` hashes incoming content (`SHA-256`) in memory and stores only cryptographic digests, timestamps, tenant IDs, policy versions, provenance hashes, redaction category labels, and latency telemetry.
+1. **Audit-ledger data minimization:** The shadow-ingestion path is designed to persist request digests and risk metadata rather than raw prompt text. Do not interpret this as a system-wide zero-retention guarantee: upstream providers, application/proxy logs, hosting infrastructure, backups, and customer-side systems have separate retention boundaries.
 2. **Dual Cryptographic Audit Trails:**
    - **SHA-256 Hash Chain (`AuditLedger`):** Links every `audit_events` row to `prev_hash` starting from `GENESIS_HASH = "0" * 64`, with SQLite WAL mode and tamper verification at `GET /v1/audit/verify`.
    - **Signed HMAC Checkpoints (`HmacAuditLog`):** Optional `AUDIT_HMAC_KEY` (`>= 32` bytes) enables per-tenant HMAC-SHA256 event logs and signed checkpoint issuance/verification (`/v1/audit/checkpoint`).
@@ -172,7 +173,7 @@ xychart-beta
 | `GET` | `/v1/policies` | Tenant Key | List loaded policy packs |
 | `POST` | `/api/v1/guard` | Tenant Key | Direct prompt inspection, redaction, and guarded completion |
 | `POST` | `/v1/chat/completions` | Tenant Key | OpenAI-compatible drop-in guarded chat endpoint |
-| `POST` | `/v1/shadow/ingest` | Shadow / Tenant Key | Async out-of-band shadow audit (`HTTP 202`, zero latency, zero retention) |
+| `POST` | `/v1/shadow/ingest` | Shadow / Tenant Key | Async shadow ingestion; stores digest/risk metadata according to the implemented path |
 | `GET` | `/v1/audit/verify` | Admin Key | Cryptographic verification of SHA-256 hash chain integrity |
 | `GET` | `/v1/audit/export` | Admin Key | Export NDJSON (`application/x-ndjson`) audit trail (optional `?tenant_id=`) |
 | `GET` | `/v1/audit/events` | Tenant Key | List per-tenant HMAC audit events (when `AUDIT_HMAC_KEY` is set) |
@@ -192,7 +193,7 @@ cd Lucid-Truth-Audit-
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
-# Run the full release gate (AST + 329 pytest tests + 0 warnings)
+# Run the test suite (current GitHub Actions run: 355 passed)
 ./scripts/check_release.sh
 ```
 
@@ -219,9 +220,9 @@ uvicorn lta.app:app --host 0.0.0.0 --port 8000
 
 ---
 
-## 14-Day Zero-Latency Shadow Pilot
+## 14-Day Shadow Pilot
 
-Test Lucid-Truth-Audit on real staging or production traffic with **zero latency impact** and **zero prompt retention**:
+Evaluate Lucid-Truth-Audit on approved staging traffic. Shadow ingestion is asynchronous, but it is not a promise of zero latency or a system-wide zero-retention guarantee. Confirm provider, proxy, hosting, backup, and customer-side data handling before production use.
 
 ```mermaid
 gantt
@@ -240,10 +241,15 @@ gantt
 * **Phase 1 (Days 1–14):** Add one async webhook call to `POST /v1/shadow/ingest` and receive an **Executive AI Risk & PII Exposure Report**.
 * **Phase 2 (Days 15–30):** Optional cutover to inline blocking + cryptographic audit verification (`/v1/audit/verify`).
 
+
+## Scope & Limitations
+
+LTA provides technical controls and evidence artifacts; it does not determine whether the EU AI Act applies to a system, assign legal risk classifications, provide legal advice, perform conformity assessments, certify compliance, or guarantee compliance. Regulatory mappings are references for governance workflows and require authoritative source versioning and competent legal review. Hash-chain integrity establishes that recorded entries have not been altered relative to the chain; it does not establish that source information is true, authoritative, complete, or legally sufficient. API-key principal identifiers do not independently verify a natural person's identity. Review provider, proxy, hosting, backup, and customer-side retention separately before production deployment.
+
 ---
 
 ## License
 
-Dual-licensed under the **Apache License 2.0** for open-source evaluation and a **Commercial Enterprise License** for private VPC deployments, custom regulatory policy packs, and SLAs. See [LICENSE](./LICENSE) for details.
+Licensed under the **Apache License 2.0**. See [LICENSE](./LICENSE) for the complete license text and commercial licensing contact notice.
 
 *Maintained by **Corey Allen Stickney / Lucid Tech**.*
