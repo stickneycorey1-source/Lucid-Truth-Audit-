@@ -9,6 +9,7 @@ import json
 import logging
 import math
 import os
+from pathlib import Path
 import re
 import sqlite3
 import time
@@ -20,7 +21,7 @@ from dataclasses import dataclass
 from typing import Any, Dict, List, Literal, Optional, Tuple
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response, status
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from lta.audit_ledger import (
@@ -680,6 +681,36 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         openapi_url=openapi_url,
         lifespan=_app_lifespan,
     )
+
+    # Serve the public site and dashboard shell from the API origin. The dashboard
+    # itself contains no tenant data; its API requests remain protected by the
+    # existing tenant/admin authentication dependencies.
+    site_root = Path(__file__).resolve().parent.parent
+
+    @fastapi_app.get("/", include_in_schema=False)
+    async def public_site() -> FileResponse:
+        return FileResponse(
+            site_root / "index.html",
+            media_type="text/html",
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @fastapi_app.get("/dashboard", include_in_schema=False)
+    async def governance_dashboard() -> FileResponse:
+        return FileResponse(
+            site_root / "web" / "dashboard.html",
+            media_type="text/html",
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @fastapi_app.get("/dashboard.js", include_in_schema=False)
+    async def governance_dashboard_script() -> FileResponse:
+        return FileResponse(
+            site_root / "web" / "dashboard.js",
+            media_type="application/javascript",
+            headers={"Cache-Control": "no-store"},
+        )
+
     fastapi_app.state.lta_runtime = runtime
     fastapi_app.state.audit_ledger = audit_ledger
     fastapi_app.state.governance_store = governance_store
