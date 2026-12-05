@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
 import threading
 from contextlib import closing
@@ -17,6 +18,60 @@ from typing import Any, Optional
 
 _SCHEMA_VERSION = 3
 _LIFECYCLE = {"draft", "active", "suspended", "retired"}
+
+_REQUIRED_TRIGGER_SQL = {
+    "ai_system_versions_no_update": (
+        "CREATE TRIGGER ai_system_versions_no_update BEFORE UPDATE ON ai_system_versions "
+        "BEGIN SELECT RAISE(ABORT, 'AI system version records are immutable'); END"
+    ),
+    "ai_system_versions_no_delete": (
+        "CREATE TRIGGER ai_system_versions_no_delete BEFORE DELETE ON ai_system_versions "
+        "BEGIN SELECT RAISE(ABORT, 'AI system version records are immutable'); END"
+    ),
+    "governance_events_no_update": (
+        "CREATE TRIGGER governance_events_no_update BEFORE UPDATE ON governance_events "
+        "BEGIN SELECT RAISE(ABORT, 'governance events are append-only'); END"
+    ),
+    "governance_events_no_delete": (
+        "CREATE TRIGGER governance_events_no_delete BEFORE DELETE ON governance_events "
+        "BEGIN SELECT RAISE(ABORT, 'governance events are append-only'); END"
+    ),
+    "governance_catalogue_releases_no_update": (
+        "CREATE TRIGGER governance_catalogue_releases_no_update "
+        "BEFORE UPDATE ON governance_catalogue_releases "
+        "BEGIN SELECT RAISE(ABORT, 'governance catalogue releases are immutable'); END"
+    ),
+    "governance_catalogue_releases_no_delete": (
+        "CREATE TRIGGER governance_catalogue_releases_no_delete "
+        "BEFORE DELETE ON governance_catalogue_releases "
+        "BEGIN SELECT RAISE(ABORT, 'governance catalogue releases are immutable'); END"
+    ),
+    "governance_requirements_no_update": (
+        "CREATE TRIGGER governance_requirements_no_update BEFORE UPDATE ON governance_requirements "
+        "BEGIN SELECT RAISE(ABORT, 'governance requirements are immutable'); END"
+    ),
+    "governance_requirements_no_delete": (
+        "CREATE TRIGGER governance_requirements_no_delete BEFORE DELETE ON governance_requirements "
+        "BEGIN SELECT RAISE(ABORT, 'governance requirements are immutable'); END"
+    ),
+    "governance_requirement_assessments_no_update": (
+        "CREATE TRIGGER governance_requirement_assessments_no_update "
+        "BEFORE UPDATE ON governance_requirement_assessments "
+        "BEGIN SELECT RAISE(ABORT, 'governance requirement assessments are append-only'); END"
+    ),
+    "governance_requirement_assessments_no_delete": (
+        "CREATE TRIGGER governance_requirement_assessments_no_delete "
+        "BEFORE DELETE ON governance_requirement_assessments "
+        "BEGIN SELECT RAISE(ABORT, 'governance requirement assessments are append-only'); END"
+    ),
+}
+
+
+def _normalize_schema_sql(sql: Optional[str]) -> str:
+    """Normalize SQLite DDL whitespace/casing for exact schema comparisons."""
+    normalized = re.sub(r"\\s+", " ", (sql or "")).strip().rstrip(";")
+    normalized = re.sub(r"\\bIF NOT EXISTS\\b", "", normalized, flags=re.IGNORECASE)
+    return re.sub(r"\\s+", " ", normalized).strip().casefold()
 _ALLOWED_SYSTEM_FIELDS = {
     "name", "description", "intended_purpose", "deployment_context", "lifecycle_status"
 }
@@ -200,15 +255,25 @@ class GovernanceStore:
                                 "governance_requirement_assessments_no_update",
                                 "governance_requirement_assessments_no_delete",
                             })
-                        actual_triggers = {
-                            row["name"] for row in conn.execute(
-                                "SELECT name FROM sqlite_master WHERE type='trigger'"
+                        actual_trigger_sql = {
+                            row["name"]: row["sql"]
+                            for row in conn.execute(
+                                "SELECT name, sql FROM sqlite_master WHERE type='trigger'"
                             ).fetchall()
                         }
-                        if not required_triggers.issubset(actual_triggers):
-                            raise RuntimeError(
-                                f"Invalid v{starting_version} governance schema; missing required trigger"
-                            )
+                        for trigger_name in required_triggers:
+                            actual_sql = actual_trigger_sql.get(trigger_name)
+                            expected_sql = _REQUIRED_TRIGGER_SQL[trigger_name]
+                            if (
+                                actual_sql is None
+                                or _normalize_schema_sql(actual_sql)
+                                != _normalize_schema_sql(expected_sql)
+                            ):
+                                raise RuntimeError(
+                                    "Invalid v{} governance schema; trigger definition mismatch: {}".format(
+                                        starting_version, trigger_name
+                                    )
+                                )
                 conn.execute(
                     """
                     CREATE TABLE IF NOT EXISTS ai_systems (
