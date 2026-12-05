@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-_EMAIL_RE = re.compile(r"^[^@\\s]{1,64}@[^@\\s]{1,255}\\.[^@\\s]{2,63}$")
+_EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,255}\.[^@\s]{2,63}$")
 RETENTION_DAYS = 90
 
 class InquirySubmission(BaseModel):
