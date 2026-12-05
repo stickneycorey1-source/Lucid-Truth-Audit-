@@ -81,3 +81,22 @@ def test_guard_and_shadow_audit_flow_with_api_key(real_lta_client: TestClient) -
 
     export_res = real_lta_client.get("/v1/audit/export", headers=AUTH_HEADERS)
     assert export_res.status_code in {200, 204}
+
+
+
+def test_public_homepage_and_dashboard_assets_are_served(real_lta_client: TestClient) -> None:
+    home = real_lta_client.get("/")
+    assert home.status_code == 200
+    assert "Evidence before" in home.text
+    assert "/dashboard" in home.text
+
+    dashboard = real_lta_client.get("/dashboard")
+    assert dashboard.status_code == 200
+    assert "LTA Governance Console" in dashboard.text
+    assert 'src="/dashboard.js"' in dashboard.text
+
+    script = real_lta_client.get("/dashboard.js")
+    assert script.status_code == 200
+    assert "api/v1/guard" in script.text
+    assert "v1/shadow/ingest" in script.text
+    assert "v1/audit/verify" in script.text
