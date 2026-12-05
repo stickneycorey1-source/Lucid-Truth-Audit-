@@ -13,6 +13,10 @@ from scripts.publish_governance_catalogue_release import (
     CataloguePublicationError,
     publish_package,
 )
+from scripts.validate_governance_catalogue_release import (
+    CatalogueValidationError,
+    validate_package,
+)
 
 
 def _reviewed_package(tmp_path: Path, *, release_id: str = "release-test-1") -> Path:
@@ -68,6 +72,51 @@ def _reviewed_package(tmp_path: Path, *, release_id: str = "release-test-1") -> 
     manifest_path = tmp_path / "catalogue-manifest.json"
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
     return manifest_path
+
+
+@pytest.mark.parametrize(
+    "source_uri",
+    [
+        "https://user@eur-lex.europa.eu/eli/reg/2024/1689/oj",
+        "https://user:password@eur-lex.europa.eu/eli/reg/2024/1689/oj",
+        "https://eur-lex.europa.eu:8443/eli/reg/2024/1689/oj",
+        "https://eur-lex.europa.eu/not-a-legal-document",
+        "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/../../other",
+        "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=not-celex",
+        "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32024R1689&redirected=true",
+    ],
+)
+def test_validator_rejects_noncanonical_or_unrecognized_official_source_uri(
+    tmp_path: Path, source_uri: str
+) -> None:
+    manifest = _reviewed_package(tmp_path)
+    data = json.loads(manifest.read_text(encoding="utf-8"))
+    data["release"]["official_source_uri"] = source_uri
+    manifest.write_text(json.dumps(data), encoding="utf-8")
+
+    with pytest.raises(CatalogueValidationError, match="official_source_uri"):
+        validate_package(manifest, require_publishable=True)
+
+
+@pytest.mark.parametrize(
+    "source_uri",
+    [
+        "https://eur-lex.europa.eu/eli/reg/2024/1689/oj",
+        "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng",
+        "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32024R1689",
+        "https://eur-lex.europa.eu:443/eli/reg/2024/1689/oj",
+    ],
+)
+def test_validator_accepts_canonical_eur_lex_document_uris(
+    tmp_path: Path, source_uri: str
+) -> None:
+    manifest = _reviewed_package(tmp_path)
+    data = json.loads(manifest.read_text(encoding="utf-8"))
+    data["release"]["official_source_uri"] = source_uri
+    manifest.write_text(json.dumps(data), encoding="utf-8")
+
+    result = validate_package(manifest, require_publishable=True)
+    assert result["publishable"] is True
 
 
 def _database(tmp_path: Path) -> Path:
