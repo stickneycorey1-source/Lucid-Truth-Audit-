@@ -39,7 +39,7 @@
       <div class="metric">
         <div class="tile"><small>Request controls</small><strong>01</strong><em>Authentication + policy</em></div>
         <div class="tile"><small>Evidence integrity</small><strong>02</strong><em>Hash-linked records</em></div>
-        <div class="tile"><small>Governance records</small><strong>03</strong><em>Tenant-scoped register</em></div>
+        <div class="tile"><small>Policy access</small><strong>03</strong><em>Tenant-authenticated packs</em></div>
         <div class="tile"><small>Retention mode</small><strong>04</strong><em>Shadow ingestion option</em></div>
       </div>
       <div class="trace"><span>AUTH</span> ── validated principal<br><span>POLICY</span> ── deterministic checks<br><span>RECORD</span> ── digest + provenance metadata<br><span>VERIFY</span> ── chain integrity result</div>
@@ -53,7 +53,7 @@
       <article class="card"><div class="icon">02 / GATEWAY</div><h3>Controlled model traffic</h3><p>Authenticated API paths, tenant-aware controls, rate limiting, and an OpenAI-compatible chat-completions proxy.</p></article>
       <article class="card"><div class="icon">03 / SHADOW</div><h3>Shadow ingestion</h3><p>An optional ingestion path designed to retain request digests and risk metadata rather than raw prompt text.</p></article>
       <article class="card"><div class="icon">04 / AUDIT</div><h3>Audit integrity</h3><p>SHA-256-linked audit records, chain verification, and optional HMAC audit events and checkpoints when configured.</p></article>
-      <article class="card"><div class="icon">05 / REGISTER</div><h3>AI system inventory</h3><p>Tenant-scoped AI-system records, version history, requirement catalogue interfaces, and linked assessments.</p></article>
+      <article class="card"><div class="icon">05 / POLICY</div><h3>Policy pack access</h3><p>Authenticated policy listing and configured policy selection for the deployed gateway.</p></article>
       <article class="card"><div class="icon">06 / OPERATE</div><h3>Operational visibility</h3><p>Health and readiness checks, structured API responses, and Prometheus metrics behind administrative authorization.</p></article>
     </div>
   </div></section>
@@ -66,8 +66,8 @@
   </div></section>
 
   <section id="governance"><div class="wrap split">
-    <div><div class="eyebrow">Governance support</div><h2>Structure the work. Keep conclusions reviewable.</h2><p class="lead">LTA exposes interfaces for AI-system inventory, version history, requirement records, and tenant-scoped applicability assessments. The dashboard is intended to support governance workflows—not replace legal or conformity assessment.</p></div>
-    <div class="callout"><strong>EU AI Act readiness is evidence-led.</strong><p>Requirement content must be sourced, version-pinned, and reviewed before it is relied upon. The catalogue may be empty or incomplete. LTA does not certify conformity, issue legal opinions, or guarantee compliance.</p><a class="button ghost" href="https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/tree/main/docs">Review technical documentation ↗</a></div>
+    <div><div class="eyebrow">Governance support</div><h2>Structure the work. Keep conclusions reviewable.</h2><p class="lead">The deployed gateway exposes authenticated policy listing, guarded requests, shadow ingestion, and audit-chain verification. These runtime controls can contribute technical evidence to a wider governance process; this deployment is not a complete AI-system register or requirement-assessment platform.</p></div>
+    <div class="callout"><strong>EU AI Act work requires authoritative evidence.</strong><p>Organizations must source, version, and review applicable legal requirements and assess their own systems and controls. This deployment does not provide a complete legal requirement catalogue, AI-system inventory, or conformity assessment. LTA does not certify compliance or issue legal opinions.</p><a class="button ghost" href="https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/tree/main/docs">Review technical documentation ↗</a></div>
   </div></section>
 
   <section><div class="wrap">
