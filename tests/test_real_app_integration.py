@@ -23,9 +23,11 @@ def real_lta_client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
         if mod_name == "lta_app" or mod_name.startswith("lta."):
             del sys.modules[mod_name]
     try:
-        mod = importlib.import_module("lta_app")
+        # Exercise the exact production entry point configured on Render:
+        # uvicorn lta.app:app. The legacy lta_app module is not deployed.
+        mod = importlib.import_module("lta.app")
     except ImportError as exc:
-        pytest.skip(f"lta_app not importable: {exc}")
+        pytest.skip(f"lta.app not importable: {exc}")
 
     app = getattr(mod, "app", None)
     if not isinstance(app, FastAPI) and hasattr(mod, "create_app"):
