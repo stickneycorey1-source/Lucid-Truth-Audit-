@@ -1,0 +1,54 @@
+# Lucid-Truth-Audit — Product Overview
+
+## One-sentence description
+
+Lucid-Truth-Audit (LTA) is an application-layer AI security and governance service that combines configurable LLM request controls, tenant-scoped governance records, and cryptographically verifiable audit metadata.
+
+## The problem it addresses
+
+LLM applications often need more than a model API call: they need request validation, policy enforcement, sensitive-data handling, traceable decisions, system inventories, and evidence that can be reviewed later. LTA provides technical interfaces for some of these tasks in one service.
+
+## Product components
+
+1. **Guard API:** accepts a single input and evaluates it against configured policy controls.
+2. **Chat-completions gateway:** provides an OpenAI-style route through configured provider and policy handling.
+3. **Shadow ingestion:** evaluates a supplied prompt and records its digest and related evaluation metadata without sending the raw prompt to the audit ledger.
+4. **Audit ledger:** stores structured audit records linked by SHA-256 hashes; version-2 entries bind the provenance JSON digest into the entry hash.
+5. **Optional HMAC audit:** records tenant-scoped events and creates/verifies checkpoints when configured.
+6. **Governance register:** stores tenant-scoped AI systems, versions, and applicability assessments against shared, release-aware requirements.
+7. **Governance console:** provides a read-only browser view of systems, requirements, and admin audit-chain verification.
+
+## Intended users
+
+- Developers integrating policy controls into LLM applications.
+- Security and platform teams operating model gateways.
+- AI governance and risk teams maintaining system inventories and assessment evidence.
+- Auditors and technical reviewers examining records and control operation.
+
+LTA does not replace a security operations program, model evaluation program, identity governance platform, legal counsel, or independent auditor.
+
+## Deployment model
+
+The repository provides a Python/FastAPI application and Docker/Render deployment configuration. The current audit and governance stores are SQLite. A production deployment requires persistent storage, secret management, TLS, network controls, backups, monitoring, and tested recovery procedures.
+
+## Evidence principles
+
+- Distinguish system-generated records from operator assertions and externally sourced evidence.
+- Preserve source, timestamp, version, and provenance context where available.
+- Treat requirement catalogues as versioned data that require authoritative sourcing and legal review.
+- Treat cryptographic verification as an integrity check—not a truth test.
+- Preserve human review and accountability for legal and risk conclusions.
+
+## Regulatory scope
+
+LTA can support technical evidence collection and governance workflows that an organization may map to selected EU AI Act and other framework topics. It does not decide whether the Act applies, classify a system, certify conformity, or guarantee compliance. No regulatory mapping should be relied upon until the relevant requirement source and version have been reviewed by competent personnel.
+
+## Current release and links
+
+- [Latest release: v2.4.0](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/releases/tag/v2.4.0)
+- [Live website](https://lucid-truth-audit.onrender.com/)
+- [Read-only governance console](https://lucid-truth-audit.onrender.com/dashboard)
+- [API reference](API_REFERENCE.md)
+- [Architecture](ARCHITECTURE.md)
+- [Security policy](../SECURITY.md)
+- [Pricing and licensing](PRICING.md)
