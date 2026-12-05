@@ -1,6 +1,7 @@
 """Public commercial inquiry intake with admin-only review and bounded retention."""
 from __future__ import annotations
 import os, re, sqlite3, time, uuid
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -54,7 +55,19 @@ def build_intake_router(db_path: str, admin_dependency: Any, rate_limiter: Any) 
         conn.execute("PRAGMA busy_timeout=5000")
         return conn
 
-    with connect() as conn:
+    @contextmanager
+    def db_connection():
+        conn = connect()
+        try:
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+    with db_connection() as conn:
         conn.execute("PRAGMA journal_mode=WAL")
         conn.execute("PRAGMA synchronous=FULL")
         conn.execute("""
@@ -86,7 +99,7 @@ def build_intake_router(db_path: str, admin_dependency: Any, rate_limiter: Any) 
         if body.website:
             return {"accepted": True, "message": "Your inquiry has been received."}
         inquiry_id, created_at = uuid.uuid4().hex, int(time.time())
-        with connect() as conn:
+        with db_connection() as conn:
             purge_expired(conn)
             conn.execute("""
                 INSERT INTO commercial_inquiries
@@ -99,7 +112,7 @@ def build_intake_router(db_path: str, admin_dependency: Any, rate_limiter: Any) 
     @router.get("/v1/admin/inquiries")
     async def list_inquiries(limit: int = Query(default=50, ge=1, le=100),
                              _admin: Any = Depends(admin_dependency)) -> dict[str, Any]:
-        with connect() as conn:
+        with db_connection() as conn:
             purge_expired(conn)
             rows = conn.execute("""
                 SELECT id, created_at, kind, name, email, organization, role, deployment,
