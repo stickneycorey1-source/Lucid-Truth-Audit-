@@ -80,5 +80,5 @@ def test_governance_schema_ping_rejects_non_integer_version(tmp_path):
     store = GovernanceStore(str(db))
 
     with sqlite3.connect(db) as conn:
-        conn.execute("UPDATE governance_schema_version SET version='3'")
+        conn.execute("UPDATE governance_schema_version SET version='not-an-integer'")
     assert store.ping() is False
