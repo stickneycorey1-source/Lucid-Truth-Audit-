@@ -20,6 +20,8 @@ services:
         value: "general_enterprise"
       - key: LTA_AUDIT_DB_URL
         value: "sqlite:////var/data/lta_audit_ledger.db"
+      - key: LTA_GOVERNANCE_DB_PATH
+        value: "/var/data/lta_governance.db"
       - key: LTA_CORS_ORIGINS
         value: ""
       - key: LTA_RATE_LIMIT_RPM

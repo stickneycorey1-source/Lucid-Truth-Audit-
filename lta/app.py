@@ -31,6 +31,12 @@ from lta.audit_ledger import (
 )
 from lta.config import Settings, TenantConfig
 from lta.hmac_audit import HmacAuditLog
+from lta.governance_store import (
+    GovernanceConflict,
+    GovernanceNotFound,
+    GovernanceStore,
+    GovernanceValidationError,
+)
 from lta.metrics import MetricsRegistry
 from lta.policy_engine import PolicyEngine
 from lta.providers import UpstreamProviderError, call_upstream
@@ -99,6 +105,54 @@ class LegacyGuardRequest(BaseModel):
     @classmethod
     def _validate_metadata(cls, value: Dict[str, Any]) -> Dict[str, Any]:
         return _validate_metadata_finite(value)
+
+
+class AISystemCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(..., min_length=1, max_length=160)
+    description: str = Field(default="", max_length=2000)
+    intended_purpose: str = Field(..., min_length=1, max_length=4000)
+    deployment_context: str = Field(..., min_length=1, max_length=4000)
+    lifecycle_status: Literal["draft", "active", "suspended", "retired"] = "draft"
+
+
+class AISystemUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    record_version: int = Field(..., ge=1)
+    name: Optional[str] = Field(default=None, min_length=1, max_length=160)
+    description: Optional[str] = Field(default=None, max_length=2000)
+    intended_purpose: Optional[str] = Field(default=None, min_length=1, max_length=4000)
+    deployment_context: Optional[str] = Field(default=None, min_length=1, max_length=4000)
+    lifecycle_status: Optional[Literal["draft", "active", "suspended", "retired"]] = None
+
+
+class AISystemVersionCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    version_label: str = Field(..., min_length=1, max_length=120)
+    model_provider: str = Field(default="", max_length=160)
+    model_name: str = Field(default="", max_length=160)
+    model_version: str = Field(default="", max_length=160)
+    application_version: str = Field(default="", max_length=160)
+    configuration_digest: str = Field(default="", max_length=128)
+    valid_from: Optional[str] = Field(default=None, max_length=64)
+    valid_to: Optional[str] = Field(default=None, max_length=64)
+    change_summary: str = Field(..., min_length=1, max_length=2000)
+    change_reason: str = Field(..., min_length=1, max_length=2000)
+
+
+class GovernanceRequirementAssessmentCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    system_version_id: str = Field(..., min_length=1, max_length=64)
+    requirement_id: str = Field(..., min_length=1, max_length=128)
+    applicability: Literal["applicable", "not_applicable", "undetermined", "pending_review"]
+    rationale: str = Field(..., min_length=1, max_length=4000)
+    missing_information: str = Field(default="", max_length=4000)
+    supersedes_assessment_id: Optional[str] = Field(default=None, max_length=64)
+    supersession_reason: str = Field(default="", max_length=2000)
 
 
 class ShadowIngestRequest(BaseModel):
@@ -588,6 +642,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     cfg = settings or Settings.from_env()
     policy_engine = PolicyEngine(cfg.policy_dir)
     audit_ledger = AuditLedger(cfg.audit_db_url)
+    governance_store = GovernanceStore(cfg.governance_db_path)
     rate_limiter = SlidingWindowRateLimiter(redis_url=cfg.redis_url)
     auth_fail_limiter = SlidingWindowRateLimiter(redis_url=cfg.redis_url)
     auth_fail_limit_rpm = int(os.getenv("LTA_AUTH_FAIL_LIMIT_RPM", "20"))
@@ -627,6 +682,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     )
     fastapi_app.state.lta_runtime = runtime
     fastapi_app.state.audit_ledger = audit_ledger
+    fastapi_app.state.governance_store = governance_store
     fastapi_app.state.ledger = audit_ledger
     fastapi_app.state.rate_limiter = rate_limiter
     fastapi_app.state.auth_fail_limiter = auth_fail_limiter
@@ -1197,13 +1253,16 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     @fastapi_app.get("/readyz")
     async def readyz(response: Response) -> Dict[str, Any]:
         ledger_ok = audit_ledger.ping()
+        governance_db_ok = governance_store.ping()
+        database_ok = ledger_ok and governance_db_ok
         packs = policy_engine.list_packs()
-        if not ledger_ok or not packs:
+        if not database_ok or not packs:
             response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
             return {
                 "ready": False,
-                "database_ok": ledger_ok,
+                "database_ok": database_ok,
                 "ledger_ok": ledger_ok,
+                "governance_db_ok": governance_db_ok,
                 "policies_loaded": len(packs),
                 "version": "2.4.0",
             }
@@ -1211,6 +1270,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             "ready": True,
             "database_ok": True,
             "ledger_ok": True,
+            "governance_db_ok": True,
             "policies_loaded": len(packs),
             "version": "2.4.0",
         }
@@ -1220,6 +1280,203 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         tenant: TenantConfig = Depends(_authenticate_tenant),
     ) -> Dict[str, Any]:
         return {"tenant_id": tenant.tenant_id, "policies": policy_engine.list_packs()}
+
+    def _governance_actor(tenant: TenantConfig) -> str:
+        # This identifies the authenticated API-key principal, not a verified human user.
+        return f"api-key:{tenant.key_hash[:16]}"
+
+    def _record_governance_audit(tenant: TenantConfig, event_type: str, system_id: str) -> None:
+        try:
+            audit_ledger.record(
+                tenant_id=tenant.tenant_id,
+                endpoint="/api/v1/governance/systems",
+                event_type=event_type,
+                action="ALLOW",
+                provider="governance",
+                payload={"system_id": system_id, "actor_id": _governance_actor(tenant)},
+            )
+        except Exception as exc:
+            logger.error("Governance mutation audit write failed: %s", type(exc).__name__)
+
+    def _governance_error(exc: Exception) -> None:
+        if isinstance(exc, GovernanceNotFound):
+            raise HTTPException(status_code=404, detail=_blocked_detail("governance.not_found", "AI system not found"))
+        if isinstance(exc, GovernanceConflict):
+            raise HTTPException(status_code=409, detail=_blocked_detail("governance.version_conflict", str(exc)))
+        if isinstance(exc, GovernanceValidationError):
+            raise HTTPException(status_code=422, detail=_blocked_detail("governance.invalid_request", str(exc)))
+        raise exc
+
+    @fastapi_app.post("/api/v1/governance/systems", status_code=status.HTTP_201_CREATED)
+    async def create_governance_system(
+        body: AISystemCreateRequest,
+        tenant: TenantConfig = Depends(_require_admin),
+    ) -> Dict[str, Any]:
+        try:
+            result = governance_store.create_system(
+                tenant_id=tenant.tenant_id,
+                actor_id=_governance_actor(tenant),
+                data=body.model_dump(),
+            )
+        except (GovernanceNotFound, GovernanceConflict, GovernanceValidationError) as exc:
+            _governance_error(exc)
+        _record_governance_audit(tenant, "governance.system.created", result["system_id"])
+        return result
+
+    @fastapi_app.get("/api/v1/governance/systems")
+    async def list_governance_systems(
+        limit: int = Query(default=50, ge=1, le=100),
+        cursor: Optional[str] = Query(default=None, max_length=64),
+        tenant: TenantConfig = Depends(_authenticate_tenant),
+    ) -> Dict[str, Any]:
+        return governance_store.list_systems(tenant_id=tenant.tenant_id, limit=limit, cursor=cursor)
+
+    @fastapi_app.get("/api/v1/governance/systems/{system_id}")
+    async def get_governance_system(
+        system_id: str,
+        tenant: TenantConfig = Depends(_authenticate_tenant),
+    ) -> Dict[str, Any]:
+        result = governance_store.get_system(tenant_id=tenant.tenant_id, system_id=system_id)
+        if result is None:
+            raise HTTPException(status_code=404, detail=_blocked_detail("governance.not_found", "AI system not found"))
+        return result
+
+    @fastapi_app.get("/api/v1/governance/systems/{system_id}/versions")
+    async def list_governance_system_versions(
+        system_id: str,
+        limit: int = Query(default=50, ge=1, le=100),
+        cursor: Optional[str] = Query(default=None, max_length=64),
+        tenant: TenantConfig = Depends(_authenticate_tenant),
+    ) -> Dict[str, Any]:
+        try:
+            return governance_store.list_system_versions(
+                tenant_id=tenant.tenant_id,
+                system_id=system_id,
+                limit=limit,
+                cursor=cursor,
+            )
+        except (GovernanceNotFound, GovernanceValidationError) as exc:
+            _governance_error(exc)
+
+    @fastapi_app.patch("/api/v1/governance/systems/{system_id}")
+    async def update_governance_system(
+        system_id: str,
+        body: AISystemUpdateRequest,
+        tenant: TenantConfig = Depends(_require_admin),
+    ) -> Dict[str, Any]:
+        changes = body.model_dump(exclude={"record_version"}, exclude_unset=True)
+        changes = {key: value for key, value in changes.items() if value is not None}
+        try:
+            result = governance_store.update_system(
+                tenant_id=tenant.tenant_id,
+                actor_id=_governance_actor(tenant),
+                system_id=system_id,
+                expected_version=body.record_version,
+                changes=changes,
+            )
+        except (GovernanceNotFound, GovernanceConflict, GovernanceValidationError) as exc:
+            _governance_error(exc)
+        _record_governance_audit(tenant, "governance.system.updated", system_id)
+        return result
+
+    @fastapi_app.post("/api/v1/governance/systems/{system_id}/versions", status_code=status.HTTP_201_CREATED)
+    async def create_governance_system_version(
+        system_id: str,
+        body: AISystemVersionCreateRequest,
+        tenant: TenantConfig = Depends(_require_admin),
+    ) -> Dict[str, Any]:
+        payload = body.model_dump(exclude_none=True)
+        try:
+            result = governance_store.create_system_version(
+                tenant_id=tenant.tenant_id,
+                actor_id=_governance_actor(tenant),
+                system_id=system_id,
+                data=payload,
+            )
+        except (GovernanceNotFound, GovernanceConflict, GovernanceValidationError) as exc:
+            _governance_error(exc)
+        _record_governance_audit(tenant, "governance.system.version.created", system_id)
+        return result
+
+    @fastapi_app.get("/api/v1/governance/requirements")
+    async def list_governance_requirements(
+        limit: int = Query(default=50, ge=1, le=100),
+        cursor: Optional[str] = Query(default=None, max_length=128),
+        jurisdiction: Optional[str] = Query(default=None, max_length=80),
+        legal_instrument: Optional[str] = Query(default=None, max_length=160),
+        release_id: Optional[str] = Query(default=None, max_length=128),
+        tenant: TenantConfig = Depends(_authenticate_tenant),
+    ) -> Dict[str, Any]:
+        return governance_store.list_requirements(
+            limit=limit, cursor=cursor, jurisdiction=jurisdiction,
+            legal_instrument=legal_instrument, release_id=release_id,
+        )
+
+    @fastapi_app.get("/api/v1/governance/requirements/{requirement_id}")
+    async def get_governance_requirement(
+        requirement_id: str,
+        tenant: TenantConfig = Depends(_authenticate_tenant),
+    ) -> Dict[str, Any]:
+        result = governance_store.get_requirement(requirement_id=requirement_id)
+        if result is None:
+            raise HTTPException(
+                status_code=404,
+                detail=_blocked_detail("governance.not_found", "Requirement not found"),
+            )
+        return result
+
+    @fastapi_app.post(
+        "/api/v1/governance/systems/{system_id}/requirements",
+        status_code=status.HTTP_201_CREATED,
+    )
+    async def create_governance_requirement_assessment(
+        system_id: str,
+        body: GovernanceRequirementAssessmentCreateRequest,
+        tenant: TenantConfig = Depends(_require_admin),
+    ) -> Dict[str, Any]:
+        try:
+            result = governance_store.create_requirement_assessment(
+                tenant_id=tenant.tenant_id,
+                actor_id=_governance_actor(tenant),
+                system_id=system_id,
+                data=body.model_dump(),
+            )
+        except (GovernanceNotFound, GovernanceConflict, GovernanceValidationError) as exc:
+            _governance_error(exc)
+        _record_governance_audit(
+            tenant, "governance.requirement.assessment.created", system_id
+        )
+        return result
+
+    @fastapi_app.get("/api/v1/governance/systems/{system_id}/requirements")
+    async def list_governance_requirement_assessments(
+        system_id: str,
+        limit: int = Query(default=50, ge=1, le=100),
+        cursor: Optional[str] = Query(default=None, max_length=64),
+        tenant: TenantConfig = Depends(_authenticate_tenant),
+    ) -> Dict[str, Any]:
+        try:
+            return governance_store.list_requirement_assessments(
+                tenant_id=tenant.tenant_id, system_id=system_id,
+                limit=limit, cursor=cursor,
+            )
+        except (GovernanceNotFound, GovernanceValidationError) as exc:
+            _governance_error(exc)
+
+    @fastapi_app.get("/api/v1/governance/requirement-assessments/{assessment_id}")
+    async def get_governance_requirement_assessment(
+        assessment_id: str,
+        tenant: TenantConfig = Depends(_authenticate_tenant),
+    ) -> Dict[str, Any]:
+        result = governance_store.get_requirement_assessment(
+            tenant_id=tenant.tenant_id, assessment_id=assessment_id
+        )
+        if result is None:
+            raise HTTPException(
+                status_code=404,
+                detail=_blocked_detail("governance.not_found", "Requirement assessment not found"),
+            )
+        return result
 
     @fastapi_app.post("/v1/chat/completions")
     async def chat_completions(
