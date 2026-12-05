@@ -32,3 +32,24 @@ def test_duplicate_governance_schema_version_rows_fail_closed(tmp_path):
 
     assert versions == [(2,), (2,)]
     assert "ai_systems" not in tables
+
+
+
+def test_weakened_governance_trigger_definition_fails_closed(tmp_path):
+    db = tmp_path / "weakened-trigger.db"
+    GovernanceStore(str(db))
+
+    with sqlite3.connect(db) as conn:
+        conn.execute("DROP TRIGGER ai_system_versions_no_update")
+        conn.execute(
+            """
+            CREATE TRIGGER ai_system_versions_no_update
+            BEFORE UPDATE ON ai_system_versions
+            BEGIN
+                SELECT 1;
+            END
+            """
+        )
+
+    with pytest.raises(RuntimeError, match="trigger definition mismatch"):
+        GovernanceStore(str(db))
