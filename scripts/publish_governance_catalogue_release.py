@@ -171,6 +171,166 @@ def _preflight_existing_v3_database(db_path: Path) -> None:
                         f"target database has an invalid schema-v3 column contract for {table}"
                     )
 
+            # Validate the actual v3 column contract, not merely column names.
+            # SQLite reports TEXT PRIMARY KEY columns with notnull=0 unless the
+            # DDL also says NOT NULL; keep primary-key membership separate.
+            primary_keys = {
+                "governance_schema_version": {"version"},
+                "ai_systems": {"system_id"},
+                "ai_system_versions": {"system_version_id"},
+                "governance_events": {"event_id"},
+                "governance_catalogue_releases": {"release_id"},
+                "governance_requirements": {"requirement_id"},
+                "governance_requirement_assessments": {"assessment_id"},
+            }
+            nullable_columns = {
+                "ai_system_versions": {"valid_to"},
+                "governance_catalogue_releases": {"published_at", "effective_from", "effective_to"},
+                "governance_requirements": {"effective_from", "effective_to"},
+                "governance_requirement_assessments": {"supersedes_assessment_id"},
+            }
+            integer_columns = {
+                "governance_schema_version": {"version"},
+                "ai_systems": {"record_version"},
+                "ai_system_versions": {"record_version"},
+            }
+            default_values = {
+                ("ai_systems", "description"): "''",
+                ("ai_systems", "record_version"): "1",
+                ("ai_system_versions", "model_provider"): "''",
+                ("ai_system_versions", "model_name"): "''",
+                ("ai_system_versions", "model_version"): "''",
+                ("ai_system_versions", "application_version"): "''",
+                ("ai_system_versions", "configuration_digest"): "''",
+                ("ai_system_versions", "record_version"): "1",
+                ("governance_requirements", "article"): "''",
+                ("governance_requirements", "paragraph"): "''",
+                ("governance_requirements", "annex"): "''",
+                ("governance_requirements", "point"): "''",
+                ("governance_requirement_assessments", "missing_information"): "''",
+                ("governance_requirement_assessments", "supersession_reason"): "''",
+            }
+            for table, names in expected_columns.items():
+                rows = conn.execute(f"PRAGMA table_info({table})").fetchall()
+                for row in rows:
+                    name = row["name"]
+                    expected_type = "INTEGER" if name in integer_columns.get(table, set()) else "TEXT"
+                    expected_notnull = int(name not in primary_keys[table] and name not in nullable_columns.get(table, set()))
+                    expected_default = default_values.get((table, name))
+                    if (
+                        row["type"].upper() != expected_type
+                        or row["notnull"] != expected_notnull
+                        or row["dflt_value"] != expected_default
+                        or row["pk"] != int(name in primary_keys[table])
+                    ):
+                        raise CataloguePublicationError(
+                            f"target database has invalid schema-v3 column metadata for {table}.{name}"
+                        )
+
+            # Foreign-key actions and composite key order are part of the contract.
+            expected_foreign_keys = {
+                "ai_system_versions": {("ai_systems", "tenant_id", "tenant_id", "RESTRICT"), ("ai_systems", "system_id", "system_id", "RESTRICT")},
+                "governance_requirements": {("governance_catalogue_releases", "release_id", "release_id", "RESTRICT")},
+                "governance_requirement_assessments": {
+                    ("ai_systems", "tenant_id", "tenant_id", "RESTRICT"),
+                    ("ai_systems", "system_id", "system_id", "RESTRICT"),
+                    ("ai_system_versions", "tenant_id", "tenant_id", "RESTRICT"),
+                    ("ai_system_versions", "system_version_id", "system_version_id", "RESTRICT"),
+                    ("governance_requirements", "release_id", "release_id", "RESTRICT"),
+                    ("governance_requirements", "requirement_id", "requirement_id", "RESTRICT"),
+                    ("governance_requirement_assessments", "tenant_id", "tenant_id", "RESTRICT"),
+                    ("governance_requirement_assessments", "supersedes_assessment_id", "assessment_id", "RESTRICT"),
+                },
+            }
+            for table in expected_columns:
+                actual_fks = {
+                    (row["table"], row["from"], row["to"], row["on_delete"].upper())
+                    for row in conn.execute(f"PRAGMA foreign_key_list({table})").fetchall()
+                }
+                if actual_fks != expected_foreign_keys.get(table, set()):
+                    raise CataloguePublicationError(
+                        f"target database has an invalid schema-v3 foreign-key contract for {table}"
+                    )
+
+            # Verify required named indexes, including sort order and the partial
+            # unique successor guard. Also verify UNIQUE constraints via index metadata.
+            expected_indexes = {
+                "idx_ai_systems_tenant_updated": ("ai_systems", "CREATE INDEX idx_ai_systems_tenant_updated ON ai_systems(tenant_id, updated_at DESC, system_id)"),
+                "idx_ai_system_versions_tenant_system": ("ai_system_versions", "CREATE INDEX idx_ai_system_versions_tenant_system ON ai_system_versions(tenant_id, system_id, created_at)"),
+                "idx_governance_events_tenant_time": ("governance_events", "CREATE INDEX idx_governance_events_tenant_time ON governance_events(tenant_id, occurred_at, event_id)"),
+                "idx_governance_requirements_release": ("governance_requirements", "CREATE INDEX idx_governance_requirements_release ON governance_requirements(release_id, requirement_key)"),
+                "idx_governance_requirement_assessments_tenant_system": ("governance_requirement_assessments", "CREATE INDEX idx_governance_requirement_assessments_tenant_system ON governance_requirement_assessments(tenant_id, system_id, created_at, assessment_id)"),
+                "idx_governance_assessment_single_successor": ("governance_requirement_assessments", "CREATE UNIQUE INDEX idx_governance_assessment_single_successor ON governance_requirement_assessments(tenant_id, supersedes_assessment_id) WHERE supersedes_assessment_id IS NOT NULL"),
+            }
+            index_rows = {
+                row["name"]: row for row in conn.execute(
+                    "SELECT name, tbl_name, sql FROM sqlite_master WHERE type='index' AND sql IS NOT NULL"
+                ).fetchall()
+            }
+            for name, (table, expected_sql) in expected_indexes.items():
+                row = index_rows.get(name)
+                if row is None or row["tbl_name"] != table or _normalized_sql(row["sql"]) != _normalized_sql(expected_sql):
+                    raise CataloguePublicationError(
+                        f"target database has a missing or invalid schema-v3 index: {name}"
+                    )
+
+            expected_unique_columns = {
+                "ai_systems": {("system_id",), ("tenant_id", "system_id")},
+                "ai_system_versions": {("system_version_id",), ("tenant_id", "system_version_id")},
+                "governance_events": {("event_id",)},
+                "governance_catalogue_releases": {("release_id",)},
+                "governance_requirements": {("requirement_id",), ("release_id", "requirement_key"), ("release_id", "requirement_id")},
+                "governance_requirement_assessments": {("assessment_id",), ("tenant_id", "assessment_id")},
+            }
+            for table, required_unique in expected_unique_columns.items():
+                actual_unique = set()
+                for idx in conn.execute(f"PRAGMA index_list({table})").fetchall():
+                    if idx["unique"]:
+                        cols = tuple(
+                            item["name"] for item in conn.execute(
+                                f"PRAGMA index_info({idx['name']})"
+                            ).fetchall()
+                        )
+                        actual_unique.add(cols)
+                if not required_unique.issubset(actual_unique):
+                    raise CataloguePublicationError(
+                        f"target database has a missing schema-v3 UNIQUE constraint for {table}"
+                    )
+
+            # CHECK clauses are not exposed through PRAGMA; require each expected
+            # expression in the canonical sqlite_master table definition.
+            required_checks = {
+                "ai_systems": ["lifecycle_statusin('draft','active','suspended','retired')", "record_version>=1"],
+                "ai_system_versions": ["record_version=1"],
+                "governance_catalogue_releases": [
+                    "length(trim(jurisdiction))>0", "length(trim(legal_instrument))>0",
+                    "length(trim(source_version))>0", "length(trim(official_source_uri))>0",
+                    "release_statusin('draft','reviewed','published','superseded')",
+                    "length(content_sha256)=64", "content_sha256notglob'*[^0-9a-fA-F]*'",
+                ],
+                "governance_requirements": [
+                    "length(trim(requirement_key))>0", "length(trim(summary))>0",
+                    "length(trim(applicability_conditions))>0",
+                    "review_statusin('unreviewed','reviewed','superseded')",
+                ],
+                "governance_requirement_assessments": [
+                    "applicabilityin('applicable','not_applicable','undetermined','pending_review')",
+                    "length(trim(rationale))>0", "length(trim(actor_id))>0",
+                    "supersedes_assessment_idisnullandsupersession_reason=''",
+                    "supersedes_assessment_idisnotnullandlength(trim(supersession_reason))>0",
+                ],
+            }
+            for table, fragments in required_checks.items():
+                row = conn.execute(
+                    "SELECT sql FROM sqlite_master WHERE type='table' AND name=?",
+                    (table,),
+                ).fetchone()
+                normalized = _normalized_sql(row["sql"] or "") if row else ""
+                if any(fragment not in normalized for fragment in fragments):
+                    raise CataloguePublicationError(
+                        f"target database has a missing or invalid schema-v3 CHECK constraint for {table}"
+                    )
+
             versions = conn.execute(
                 "SELECT version FROM governance_schema_version"
             ).fetchall()

@@ -360,6 +360,72 @@ def test_schema_preflight_rejects_missing_v3_column(tmp_path: Path) -> None:
         _publish(db, manifest)
 
 
+
+def test_schema_preflight_rejects_missing_required_index(tmp_path: Path) -> None:
+    db = _database(tmp_path)
+    manifest = _reviewed_package(tmp_path)
+    with sqlite3.connect(db) as conn:
+        conn.execute("DROP INDEX idx_governance_requirements_release")
+    with pytest.raises(CataloguePublicationError, match="missing or invalid schema-v3 index"):
+        _publish(db, manifest)
+
+
+def test_schema_preflight_rejects_wrong_foreign_key_target(tmp_path: Path) -> None:
+    db = _database(tmp_path)
+    manifest = _reviewed_package(tmp_path)
+    with sqlite3.connect(db) as conn:
+        conn.execute("PRAGMA writable_schema=ON")
+        conn.execute(
+            "UPDATE sqlite_master SET sql=replace(sql, 'governance_catalogue_releases(release_id)', 'missing_catalogue_releases(release_id)') WHERE type='table' AND name='governance_requirements'"
+        )
+        conn.execute("PRAGMA schema_version=999")
+        conn.execute("PRAGMA writable_schema=OFF")
+    with pytest.raises(CataloguePublicationError, match="foreign-key contract"):
+        _publish(db, manifest)
+
+
+def test_schema_preflight_rejects_wrong_column_type(tmp_path: Path) -> None:
+    db = _database(tmp_path)
+    manifest = _reviewed_package(tmp_path)
+    with sqlite3.connect(db) as conn:
+        conn.execute("PRAGMA writable_schema=ON")
+        conn.execute(
+            "UPDATE sqlite_master SET sql=replace(sql, 'system_id TEXT PRIMARY KEY', 'system_id BLOB PRIMARY KEY') WHERE type='table' AND name='ai_systems'"
+        )
+        conn.execute("PRAGMA schema_version=999")
+        conn.execute("PRAGMA writable_schema=OFF")
+    with pytest.raises(CataloguePublicationError, match="column metadata"):
+        _publish(db, manifest)
+
+
+def test_schema_preflight_rejects_missing_check_constraint(tmp_path: Path) -> None:
+    db = _database(tmp_path)
+    manifest = _reviewed_package(tmp_path)
+    with sqlite3.connect(db) as conn:
+        conn.execute("PRAGMA writable_schema=ON")
+        conn.execute(
+            "UPDATE sqlite_master SET sql=replace(sql, 'record_version >= 1', 'record_version >= 0') WHERE type='table' AND name='ai_systems'"
+        )
+        conn.execute("PRAGMA schema_version=999")
+        conn.execute("PRAGMA writable_schema=OFF")
+    with pytest.raises(CataloguePublicationError, match="CHECK constraint"):
+        _publish(db, manifest)
+
+
+def test_schema_preflight_rejects_missing_unique_constraint(tmp_path: Path) -> None:
+    db = _database(tmp_path)
+    manifest = _reviewed_package(tmp_path)
+    with sqlite3.connect(db) as conn:
+        conn.execute("PRAGMA writable_schema=ON")
+        conn.execute(
+            "UPDATE sqlite_master SET sql=replace(sql, 'UNIQUE (tenant_id, system_id)', 'UNIQUE (tenant_id, name)') WHERE type='table' AND name='ai_systems'"
+        )
+        conn.execute("PRAGMA schema_version=999")
+        conn.execute("PRAGMA writable_schema=OFF")
+    with pytest.raises(CataloguePublicationError, match="UNIQUE constraint"):
+        _publish(db, manifest)
+
+
 def test_schema_preflight_rejects_same_name_noop_trigger(tmp_path: Path) -> None:
     db = _database(tmp_path)
     manifest = _reviewed_package(tmp_path)
