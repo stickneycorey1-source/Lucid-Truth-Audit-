@@ -99,7 +99,7 @@ def _validate_official_source_uri(source_uri: str) -> None:
     # views only. Reject arbitrary paths, traversal segments, and unrelated
     # query parameters so metadata cannot masquerade as an official citation.
     eli_path = re.fullmatch(
-        r"/eli/[a-z-]+/[0-9]{4}/[0-9]+/oj(?:/[a-z]{3})?/?",
+        r"/eli/[a-z-]+/[0-9]{4}/[0-9]+/(?:oj(?:/[a-z]{3})?|[0-9]{4}-[0-9]{2}-[0-9]{2}/[a-z]{3})/?",
         parsed_uri.path,
     )
     celex_path = re.fullmatch(
