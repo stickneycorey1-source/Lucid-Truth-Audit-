@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090c0b">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none';">
+  <title>LTA Governance Console</title>
+  <style>
+    :root{color-scheme:dark;--bg:#090c0b;--panel:#121914;--panel2:#17211a;--line:#2a392e;--text:#edf4ef;--muted:#a0afa5;--green:#b6f36a;--red:#ff8585;--amber:#f3cb78}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}.wrap{max-width:1180px;width:calc(100% - 36px);margin:auto}header{border-bottom:1px solid var(--line);background:#0e1410;padding:17px 0}.bar{display:flex;align-items:center;justify-content:space-between;gap:18px}.brand{font-weight:850;letter-spacing:-.04em}.brand span{color:var(--green)}a{color:var(--green);text-decoration:none}.muted{color:var(--muted)}.eyebrow{color:var(--green);font-size:.73rem;letter-spacing:.15em;font-weight:800;text-transform:uppercase}.intro{padding:34px 0 22px}.intro h1{font-size:clamp(2rem,5vw,3.4rem);line-height:1.08;letter-spacing:-.05em;margin:9px 0}.intro p{color:var(--muted);max-width:760px}.auth,.panel,.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px}.auth{padding:20px;margin:18px 0 22px}.authrow{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:end}.field label{display:block;font-size:.78rem;color:var(--muted);margin-bottom:6px}.field input{width:100%;padding:12px;border-radius:7px;border:1px solid var(--line);background:#080d09;color:var(--text);font:inherit}.btn{border:1px solid var(--green);background:var(--green);color:#10170d;padding:12px 16px;border-radius:7px;font-weight:800;cursor:pointer}.btn.secondary{background:transparent;color:var(--text);border-color:var(--line)}.btn:focus,input:focus{outline:2px solid var(--green);outline-offset:2px}.hint{font-size:.78rem;color:var(--muted);margin:10px 0 0}.status{font-size:.82rem;margin-top:12px;color:var(--muted)}.status.good{color:var(--green)}.status.bad{color:var(--red)}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:13px;margin:20px 0}.stat{padding:18px}.stat small{color:var(--muted)}.stat strong{display:block;font-size:1.8rem;letter-spacing:-.04em;margin-top:5px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.panel{padding:20px;min-width:0}.panel h2{font-size:1.05rem;margin:0 0 5px}.panel p{color:var(--muted);font-size:.83rem;margin:0 0 15px}.panel.wide{grid-column:1/-1}.out{background:#080d09;border:1px solid var(--line);border-radius:8px;padding:14px;min-height:110px;max-height:360px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;color:#cbd8ce;font: .78rem/1.55 ui-monospace,SFMono-Regular,monospace}.actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.pill{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:3px 9px;color:var(--muted);font-size:.72rem}.warning{border-left:3px solid var(--amber);padding:9px 13px;background:#19170f;color:#d6c69f;font-size:.8rem;margin:16px 0}.footer{padding:30px 0;color:var(--muted);font-size:.78rem}.hidden{display:none}
+    @media(max-width:720px){.authrow{grid-template-columns:1fr 1fr}.authrow .field{grid-column:1/-1}.grid{grid-template-columns:1fr}.panel.wide{grid-column:auto}.stats{grid-template-columns:1fr 1fr}.bar{align-items:flex-start;flex-direction:column}}@media(max-width:430px){.wrap{width:calc(100% - 24px)}.stats{grid-template-columns:1fr}.btn{padding:11px 12px}}
+  </style>
+</head>
+<body>
+<header><div class="wrap bar"><a class="brand" href="/">LUCID<span>-TRUTH-AUDIT</span> / GOVERNANCE CONSOLE</a><a href="/">← Public site</a></div></header>
+<main class="wrap">
+  <div class="intro"><div class="eyebrow">Authenticated workspace</div><h1>Governance evidence console</h1><p>Read tenant-scoped AI-system records, inspect the available requirements catalogue, and verify the audit hash chain. This initial console is read-only; it does not create records or alter production data.</p></div>
+  <section class="auth" aria-labelledby="auth-title"><h2 id="auth-title">Connect with an authorized API key</h2><div class="authrow"><div class="field"><label for="apiKey">Tenant or administrator API key</label><input id="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste API key"></div><button class="btn" id="connectBtn" type="button">Connect</button><button class="btn secondary" id="clearBtn" type="button">Clear key</button></div><p class="hint">The key remains in this page's memory only. It is not written to local storage, cookies, or sent to third-party services. Use HTTPS and a trusted device.</p><div id="connectionStatus" class="status" role="status" aria-live="polite">Not connected.</div></section>
+  <div class="warning">Evidence integrity is not proof of factual truth or legal conformity. Requirement catalogue content may be empty, incomplete, or awaiting legal review. API-key principal identifiers do not verify a natural person's identity.</div>
+  <section id="workspace" class="hidden">
+    <div class="stats">
+      <div class="stat"><small>AI systems returned</small><strong id="systemCount">—</strong><span class="pill">Tenant scoped</span></div>
+      <div class="stat"><small>Requirement records returned</small><strong id="requirementCount">—</strong><span class="pill">Catalogue</span></div>
+      <div class="stat"><small>Audit chain</small><strong id="chainStatus">—</strong><span class="pill">Administrator access</span></div>
+    </div>
+    <div class="grid">
+      <article class="panel"><h2>AI system inventory</h2><p>GET /api/v1/governance/systems · authenticated tenant</p><div class="actions"><button class="btn secondary" type="button" data-load="systems">Refresh inventory</button></div><pre class="out" id="systemsOut">Connect to load records.</pre></article>
+      <article class="panel"><h2>Requirements catalogue</h2><p>GET /api/v1/governance/requirements · authenticated tenant</p><div class="actions"><button class="btn secondary" type="button" data-load="requirements">Refresh catalogue</button></div><pre class="out" id="requirementsOut">Connect to load records.</pre></article>
+      <article class="panel wide"><h2>Audit-chain verification</h2><p>GET /v1/audit/verify · administrator role required</p><div class="actions"><button class="btn secondary" type="button" data-load="verify">Verify chain</button></div><pre class="out" id="verifyOut">Connect with an administrator key to verify the chain.</pre></article>
+    </div>
+  </section>
+</main>
+<footer class="wrap footer">Lucid-Truth-Audit · Read-only dashboard · <a href="https://github.com/stickneycorey1-source/Lucid-Truth-Audit-">Source repository</a></footer>
+<script>
+(function(){
+  "use strict";
+  var keyInput=document.getElementById("apiKey");
+  var statusEl=document.getElementById("connectionStatus");
+  var workspace=document.getElementById("workspace");
+  var endpoints={
+    systems:{url:"/api/v1/governance/systems?limit=50",out:"systemsOut",count:"systemCount"},
+    requirements:{url:"/api/v1/governance/requirements?limit=50",out:"requirementsOut",count:"requirementCount"},
+    verify:{url:"/v1/audit/verify",out:"verifyOut"}
+  };
+  function showStatus(message,kind){statusEl.textContent=message;statusEl.className="status "+(kind||"");}
+  function pretty(value){return JSON.stringify(value,null,2);}
+  function countItems(value){
+    if(Array.isArray(value))return value.length;
+    if(value&&typeof value==="object"){
+      var keys=["items","systems","requirements","records","results"];
+      for(var i=0;i<keys.length;i++){if(Array.isArray(value[keys[i]]))return value[keys[i]].length;}
+      if(typeof value.total==="number")return value.total;
+    }
+    return "—";
+  }
+  async function load(name){
+    var item=endpoints[name],out=document.getElementById(item.out),key=keyInput.value.trim();
+    if(!key){out.textContent="Enter an API key first.";return;}
+    out.textContent="Loading…";
+    try{
+      var response=await fetch(item.url,{method:"GET",headers:{"X-API-Key":key,"Accept":"application/json"},cache:"no-store",credentials:"omit"});
+      var body=await response.json().catch(function(){return {detail:"Response was not JSON"};});
+      if(!response.ok){out.textContent="HTTP "+response.status+"\n"+pretty(body);if(name==="verify"&&response.status===403)document.getElementById("chainStatus").textContent="Admin only";return;}
+      out.textContent=pretty(body);
+      if(item.count){document.getElementById(item.count).textContent=countItems(body);}
+      if(name==="verify"){
+        var valid=body.chain_valid===true;
+        document.getElementById("chainStatus").textContent=valid?"VALID":(body.chain_valid===false?"INVALID":"UNKNOWN");
+        document.getElementById("chainStatus").style.color=valid?"var(--green)":"var(--amber)";
+      }
+    }catch(error){out.textContent="Request failed: "+String(error&&error.message||error);}
+  }
+  document.getElementById("connectBtn").addEventListener("click",async function(){
+    if(!keyInput.value.trim()){showStatus("Enter an API key to continue.","bad");return;}
+    workspace.classList.remove("hidden");
+    showStatus("Loading tenant-scoped records. Administrator-only verification may return 403.","good");
+    await Promise.all([load("systems"),load("requirements"),load("verify")]);
+    showStatus("Requests completed. Review each endpoint result and access status.","good");
+  });
+  document.getElementById("clearBtn").addEventListener("click",function(){
+    keyInput.value="";
+    workspace.classList.add("hidden");
+    ["systemsOut","requirementsOut","verifyOut"].forEach(function(id){document.getElementById(id).textContent="Cleared. Connect to load records.";});
+    ["systemCount","requirementCount","chainStatus"].forEach(function(id){document.getElementById(id).textContent="—";});
+    showStatus("API key cleared from the page.","");
+  });
+  document.querySelectorAll("[data-load]").forEach(function(button){button.addEventListener("click",function(){load(button.getAttribute("data-load"));});});
+})();
+</script>
+</body>
+</html>
