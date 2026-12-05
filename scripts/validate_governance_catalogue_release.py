@@ -15,7 +15,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 
 _HEX_256 = re.compile(r"^[0-9a-f]{64}$")
@@ -78,6 +78,67 @@ def _exact_keys(value: dict[str, Any], expected: set[str], field: str) -> None:
     _require(not extra, f"{field} has unknown keys: {', '.join(sorted(extra))}")
 
 
+def _validate_official_source_uri(source_uri: str) -> None:
+    try:
+        parsed_uri = urlparse(source_uri)
+        port = parsed_uri.port
+    except ValueError as exc:
+        raise CatalogueValidationError("official_source_uri is malformed") from exc
+
+    _require(
+        parsed_uri.scheme == "https"
+        and parsed_uri.hostname == "eur-lex.europa.eu"
+        and parsed_uri.username is None
+        and parsed_uri.password is None
+        and port in (None, 443),
+        "official_source_uri must use the canonical HTTPS EUR-Lex authority "
+        "without credentials or a non-default port",
+    )
+
+    # Accept canonical ELI document identifiers and EUR-Lex CELEX document
+    # views only. Reject arbitrary paths, traversal segments, and unrelated
+    # query parameters so metadata cannot masquerade as an official citation.
+    eli_path = re.fullmatch(
+        r"/eli/[a-z-]+/[0-9]{4}/[0-9]+/(?:oj(?:/[a-z]{3})?|([0-9]{4}-[0-9]{2}-[0-9]{2})/[a-z]{3})/?",
+        parsed_uri.path,
+    )
+    if eli_path and eli_path.group(1):
+        try:
+            datetime.strptime(eli_path.group(1), "%Y-%m-%d")
+        except ValueError as exc:
+            raise CatalogueValidationError(
+                "official_source_uri ELI version date must be a valid YYYY-MM-DD date"
+            ) from exc
+    celex_path = re.fullmatch(
+        r"/legal-content/[A-Z]{2}/(?:TXT|HTML|ALL)(?:/HTML)?/?",
+        parsed_uri.path,
+    )
+    if eli_path:
+        _require(not parsed_uri.query and not parsed_uri.fragment,
+                 "official_source_uri ELI reference must not include a query or fragment")
+        return
+
+    if celex_path:
+        try:
+            query = parse_qs(parsed_uri.query, keep_blank_values=True, strict_parsing=True)
+        except ValueError as exc:
+            raise CatalogueValidationError(
+                "official_source_uri CELEX query is malformed"
+            ) from exc
+        _require(
+            set(query) == {"uri"}
+            and len(query["uri"]) == 1
+            and re.fullmatch(r"CELEX:[0-9A-Z]{4,}", query["uri"][0]) is not None
+            and not parsed_uri.fragment,
+            "official_source_uri CELEX reference must contain one valid CELEX uri parameter",
+        )
+        return
+
+    raise CatalogueValidationError(
+        "official_source_uri must use a recognized EUR-Lex ELI or CELEX document path"
+    )
+
+
 def validate_package(manifest_path: Path, *, require_publishable: bool = False) -> dict[str, Any]:
     manifest_path = manifest_path.resolve()
     try:
@@ -98,9 +159,7 @@ def validate_package(manifest_path: Path, *, require_publishable: bool = False) 
     for field in ("release_id", "jurisdiction", "legal_instrument", "source_version"):
         _nonempty(release[field], f"release.{field}", 200)
     source_uri = _nonempty(release["official_source_uri"], "release.official_source_uri", 2000)
-    parsed_uri = urlparse(source_uri)
-    _require(parsed_uri.scheme == "https" and parsed_uri.hostname == "eur-lex.europa.eu",
-             "official_source_uri must use HTTPS on eur-lex.europa.eu")
+    _validate_official_source_uri(source_uri)
     _require(
         isinstance(release["release_status"], str)
         and release["release_status"] in {"draft", "reviewed"},
