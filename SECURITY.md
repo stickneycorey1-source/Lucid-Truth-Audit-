@@ -1,38 +1,65 @@
-# Security Policy & Architecture Posture
+# Security Policy
 
-## Supported Versions
+## Supported release
 
-| Version | Status | Support & Security Updates |
-| :--- | :--- | :--- |
-| `2.4.x` | **Active** | Full security patches, evasion normalizer updates, and zero-warning CI verification |
-| `< 2.4.0` | Unsupported | Upgrade to `2.4.0` or later |
+The latest published release is [v2.4.0](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/releases/tag/v2.4.0). Security fixes should be applied from the current maintained branch/release. Older releases may not contain current fixes. This project does not publish a contractual security-response SLA.
 
----
+## Report a vulnerability privately
 
-## Security & Zero-Retention Guarantees
+Do not publish exploit details, credentials, or unpatched vulnerability information in public issues or discussions.
 
-* **Zero Raw-Prompt Persistence:** `lta/audit_ledger.py` computes a SHA-256 digest (`payload_sha256`) of incoming content in memory and persists only cryptographic hashes, timestamps, tenant IDs, policy versions, provenance hashes, redaction category labels (e.g., `["MRN", "SSN", "CDL"]`), and latency telemetry. Raw prompts and raw PII/PHI never touch disk.
-* **Dual Tamper-Evident Audit Chains:**
-  * `AuditLedger` links every record to `prev_hash` (starting from `GENESIS_HASH = "0" * 64`) in SQLite WAL mode (or PostgreSQL), verifiable at `GET /v1/audit/verify`.
-  * `HmacAuditLog` (enabled via `AUDIT_HMAC_KEY >= 32` bytes) provides per-tenant HMAC-SHA256 event logs and signed checkpoints at `POST /v1/audit/checkpoint` and `POST /v1/audit/checkpoint/verify`.
-* **Evasion & Input Hardening:**
-  * Normalizes NFKC/fullwidth text, strips zero-width and BiDi override characters (`U+200B–U+200F`, `U+202A–U+202E`), folds Cyrillic/Greek homoglyphs and ASCII leetspeak (`013457@$`), and decodes nested Base64 and Hex payloads.
-  * Custom `RequestValidationError` handler sanitizes non-finite floats (`NaN`, `Inf`), raw `bytes`, and exceptions into deterministic `HTTP 422` responses (preventing `500` JSON serialization crashes).
-* **Fail-Closed Authentication, RBAC & Proxy Hardening:**
-  * Unconfigured keyrings fail closed (`500 auth.unconfigured`); missing or invalid keys are rejected (`403` / `401`) and throttled per IP via `auth_fail_limiter` (`429`).
-  * Set `TRUSTED_PROXY_HOPS=1` behind Render or any reverse proxy so IP rate limiting reads the trusted proxy hop rather than a spoofable `X-Forwarded-For` header.
-  * Non-admin tenants cannot override `X-LTA-Policy` / `X-LTA-Provider` (`403`) or access `/v1/audit/verify`, `/v1/audit/export`, or `/metrics`.
-* **Transport & Payload Limits:**
-  * Pure-ASGI `StreamingBodyLimitMiddleware` enforces `LTA_MAX_BODY_BYTES` (`256 KiB` default, `413` on overflow) on both `Content-Length` and chunked transfers without buffering oversized bodies in memory.
-  * Non-local upstream provider URLs must use `https://` (`validate_upstream_url`), private IPs are blocked, and upstream error messages scrub bearer tokens and API keys (`sk-...`, `ghp_...`, `AIza...`) before logging.
-  * Responses include `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `X-Request-ID`.
+Submit a private report through [GitHub Security Advisories](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/security/advisories/new). Include, where possible:
 
----
+- Affected release, commit, endpoint, and deployment type.
+- Reproduction steps and a minimal sanitized proof of concept.
+- Expected and observed behavior.
+- Security impact and any relevant logs with secrets and personal data removed.
 
-## Reporting a Vulnerability
+Do not include live API keys, HMAC keys, provider credentials, personal data, or production customer records. If the advisory feature is unavailable, use the repository's maintainer contact path on GitHub without posting technical exploit details publicly.
 
-Please **do not** open public GitHub issues for suspected security vulnerabilities, policy bypasses, or credential exposures.
+## Security controls represented in the current code
 
-* **Contact:** Corey Allen Stickney / Lucid Tech via GitHub Security Advisories (`https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/security/advisories/new`).
-* **Include:** Affected endpoint or policy pack, reproduction steps or sanitized payload, expected vs. actual behavior, and impact assessment.
-* **Response Target:** Initial acknowledgment within **48 hours** and remediation plan within **5 business days**.
+The project implements controls including:
+
+- API-key tenant authentication and administrator authorization.
+- Request-model validation, request-size limits, and rate limiting.
+- Unicode normalization and policy checks for configured prompt-injection/evasion patterns.
+- Configurable sensitive-data redaction and output checks.
+- Upstream URL validation and sanitization of selected provider error details.
+- Defensive response headers and request identifiers.
+- SQLite-backed SHA-256 audit-chain records and chain verification.
+- Provenance JSON digest binding in version-2 audit entry hashing.
+- Optional HMAC audit events/checkpoints when an HMAC key of sufficient length is configured.
+- Tenant-scoped governance data with immutable requirement records and append-only assessment history.
+
+These are implementation features, not a claim that every deployment is secure against every attacker. Configuration, dependency versions, hosting controls, secrets, network boundaries, and operator practices materially affect security.
+
+## Retention and data handling
+
+Do not describe the entire service as zero-retention. The shadow-ingestion route hashes the submitted prompt and passes the digest—not the raw prompt—to the audit ledger. Other request paths, upstream providers, application logs, reverse proxies, observability systems, hosting platforms, backups, and client applications have separate data-handling behavior and retention policies.
+
+The audit ledger stores structured records and cryptographic digests in SQLite. A digest is not anonymization and may remain linkable to a source record or request. Treat audit metadata, tenant identifiers, redaction labels, timestamps, and exported records as potentially sensitive.
+
+Before production use:
+
+1. Define data classification, purpose, lawful basis, and retention periods.
+2. Configure provider, proxy, application, tracing, and hosting log retention.
+3. Store API keys and HMAC secrets in a managed secret store; rotate them.
+4. Use TLS and restrict network access to administrative endpoints.
+5. Protect SQLite files and backups with appropriate filesystem and platform controls.
+6. Test backup restoration, schema migrations, incident response, and key rotation.
+7. Review dependencies and GitHub Actions permissions for each release.
+
+## Known scope limitations
+
+- The audit ledger currently uses SQLite and rejects PostgreSQL connection URLs. Do not assume PostgreSQL support.
+- Hash-chain verification detects certain forms of record alteration; it does not prevent a privileged operator or infrastructure attacker from changing both data and verification context.
+- HMAC checkpoint strength depends on secret-key protection and independent retention of checkpoints.
+- API-key principal identifiers are not verified natural-person identities and do not provide enterprise SSO.
+- The governance dashboard is read-only; authenticated API routes include administrative mutation operations.
+- Policy checks are heuristic/configuration-dependent controls and cannot guarantee detection of every prompt injection, secret, or unsafe output.
+- LTA does not provide legal advice, EU AI Act conformity assessment, certification, or a compliance guarantee.
+
+## Security contact and disclosure
+
+Use the private [GitHub Security Advisories](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/security/advisories/new) channel. Please allow maintainers a reasonable opportunity to validate and address a report before coordinated public disclosure. No response-time or remediation-time commitment is promised by this policy.
