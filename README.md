@@ -1,132 +1,148 @@
 # Lucid-Truth-Audit (LTA)
 
-[![CI Pipeline](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/ci.yml/badge.svg)](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/ci.yml)
-[![Live API](https://img.shields.io/website?url=https%3A%2F%2Flucid-truth-audit.onrender.com%2Fhealthz&up_message=Render%20Active&down_message=Offline&label=Live%20Endpoint&logo=fastapi&logoColor=white&color=38bdf8)](https://lucid-truth-audit.onrender.com/docs)
-[![Release](https://img.shields.io/badge/Version-v2.4.1-0f172a?style=flat&logo=semanticrelease&logoColor=white)](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/releases)
-[![Last Commit](https://img.shields.io/github/last-commit/stickneycorey1-source/Lucid-Truth-Audit-?style=flat&logo=github&color=334155)](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/commits/main)
-[![License](https://img.shields.io/badge/License-Proprietary_(Evaluation_Only)-dc2626?style=flat)](./LICENSE)
+[![CI](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/ci.yml/badge.svg)](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/ci.yml)
+[![Security suite](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/security-suite.yml/badge.svg)](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/security-suite.yml)
+[![CodeQL](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/codeql.yml/badge.svg)](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/codeql.yml)
+[![API health](https://img.shields.io/website?url=https%3A%2F%2Flucid-truth-audit.onrender.com%2Fhealthz&label=API%20health)](https://lucid-truth-audit.onrender.com/healthz)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 
-[![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12-3776ab?style=flat&logo=python&logoColor=white)](https://www.python.org/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688?style=flat&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-[![Pydantic](https://img.shields.io/badge/Pydantic-v2_Strict-e92063?style=flat&logo=pydantic&logoColor=white)](https://docs.pydantic.dev/latest/)
-[![Pytest](https://img.shields.io/badge/Pytest-Hardening_Suite-10b981?style=flat&logo=pytest&logoColor=white)](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions)
-[![Docker VPC](https://img.shields.io/badge/Deployment-Docker_VPC_%7C_BYO--LLM-2496ed?style=flat&logo=docker&logoColor=white)](https://www.docker.com/)
+**Evidence-oriented security and governance infrastructure for applications that use large language models.**
 
-[![Audit Ledger](https://img.shields.io/badge/Audit_Ledger-SHA--256_Hash_Chain-7c3aed?style=flat&logo=letsencrypt&logoColor=white)](https://lucid-truth-audit.onrender.com/v1/audit/verify)
-[![Zero Retention](https://img.shields.io/badge/Data_Policy-Zero_Raw--Prompt_Retention-059669?style=flat)](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-)
-[![EU AI Act](https://img.shields.io/badge/EU_AI_Act-Art._9_%7C_12_%7C_15-6366f1?style=flat)](https://artificialintelligenceact.eu/)
-[![ISO 42001](https://img.shields.io/badge/ISO%2FIEC-42001_Aligned-4f46e5?style=flat)](https://www.iso.org/standard/81230.html)
-[![NIST AI RMF](https://img.shields.io/badge/NIST-AI_RMF_1.0-1d4ed8?style=flat)](https://www.nist.gov/itl/ai-risk-management-framework)
-[![OWASP LLM](https://img.shields.io/badge/OWASP-LLM_Top_10-ea580c?style=flat&logo=owasp&logoColor=white)](https://owasp.org/www-project-top-10-for-large-language-model-applications/)
-[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/16CiLbuL5_bBpIBlHTPYi_Cp1-ouzVs74)
+Lucid-Truth-Audit (LTA) is a Python/FastAPI service that places configurable request controls, tenant-scoped AI governance records, and verifiable audit metadata around LLM application traffic. It includes authenticated guard and chat-completions routes, shadow ingestion, audit-chain verification, and a read-only governance console.
 
-**Fail-Closed Enterprise AI Security, Deterministic Compliance, and Cryptographic Audit Gateway for Production LLM APIs.**
+## Live service and project links
 
-Lucid-Truth-Audit (LTA) wraps LLM endpoints in a defense-in-depth FastAPI and Pydantic v2 strict gateway. Every request passes through fail-closed authentication, Unicode/encoding canonicalization, structural prompt isolation, deterministic vertical policy checks (including FMCSA logistics controls), and output boundary validation—producing a tamper-evident **SHA-256 / HMAC hash-chained audit ledger** with zero raw-prompt retention.
+| Resource | Link | What it is |
+|---|---|---|
+| Public website | [lucid-truth-audit.onrender.com](https://lucid-truth-audit.onrender.com/) | Product overview |
+| Governance console | [Open dashboard](https://lucid-truth-audit.onrender.com/dashboard) | Read-only browser console; authorized API key required to load tenant data |
+| Liveness | [`/healthz`](https://lucid-truth-audit.onrender.com/healthz) | Public process/service health |
+| Readiness | [`/readyz`](https://lucid-truth-audit.onrender.com/readyz) | Database and policy readiness |
+| Latest release | [v2.4.0](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/releases/tag/v2.4.0) | Published release |
+| Source repository | [GitHub](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-) | Code, issues, changes |
+| Documentation index | [docs/](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/tree/main/docs) | Technical documentation |
+| API reference | [API_REFERENCE.md](docs/API_REFERENCE.md) | Current route summary |
+| Architecture | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Components, trust boundaries, storage |
+| Product overview | [OVERVIEW.md](docs/OVERVIEW.md) | Scope and operating model |
+| Security policy | [SECURITY.md](SECURITY.md) | Vulnerability reporting and security posture |
+| Pricing | [PRICING.md](docs/PRICING.md) | Licensing and pricing transparency |
+| License | [Apache License 2.0](LICENSE) | Software license |
 
-* **Live API & Swagger Docs:** [https://lucid-truth-audit.onrender.com/docs](https://lucid-truth-audit.onrender.com/docs)
-* **GitHub Repository:** [https://github.com/stickneycorey1-source/Lucid-Truth-Audit-](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-)
-* **Repository Insights:** [Pulse](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/pulse) · [Commit Activity](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/graphs/commit-activity) · [Code Frequency](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/graphs/code-frequency)
-* **Enterprise Shadow Pilot:** 30-day zero-retention shadow deployment available via [GitHub Issues](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/issues).
+Production interactive API documentation at `/docs` is disabled by default. Use the versioned API reference in this repository; do not treat a production `/docs` URL as a supported link.
 
----
+## What LTA does
 
-## Defense-in-Depth Architecture
+### Runtime security gateway
+- API-key authentication with tenant and administrator roles.
+- Strict request models and bounded request handling.
+- Input normalization and policy evaluation for suspicious text, prompt-injection patterns, and configured sensitive-data categories.
+- Configurable input/output redaction and policy decisions.
+- Authenticated chat-completions proxy and single-input guard endpoint.
+- Rate limiting and upstream-provider URL/error controls.
+
+### Audit and provenance
+- SQLite-backed SHA-256 hash-linked audit records.
+- Provenance metadata whose digest is included in version-2 audit entry hashing.
+- Audit-chain verification and NDJSON export for administrators.
+- Optional HMAC audit events and tenant checkpoints when a sufficiently long HMAC key is configured.
+- Shadow ingestion that evaluates a prompt in memory and submits a digest—not the raw prompt—to the audit ledger.
+
+### AI governance records
+- Tenant-scoped AI-system inventory and version history.
+- Versioned requirement catalogue records.
+- Tenant-scoped applicability assessments linked to a system version and catalogue release.
+- Immutable requirement and append-only assessment records, with supersession rather than silent replacement.
+- Schema-version and database integrity checks.
+
+The browser governance console is read-only. The authenticated API also exposes administrative mutation routes for authorized integrations; see the API reference.
+
+## Request and evidence flow
 
 ```mermaid
 flowchart TD
-    A[Incoming Request] --> B{1. Fail-Closed Auth & Rate Limit}
-    B -->|Missing / Invalid Key| C[403 Forbidden]
-    B -->|Unconfigured Secret| D[500 Fail-Closed]
-    B -->|Valid Tenant Key| E{2. Pydantic v2 Strict Schema}
-    E -->|extra='forbid' Violation| F[422 Unprocessable Entity]
-    E -->|Valid Payload| G{3. Canonicalization & Guardrails}
-    G -->|BiDi / Homoglyph / Base64 / Hex / Policy Block| H[400 Bad Request]
-    G -->|Clean Input| I[4. XML Sandwich Isolation & BYO-LLM]
-    I --> J{5. Output Boundary & PII Validator}
-    J -->|Leak Detected| K[500 Output Rejected]
-    J -->|Validated| L[200 OK + SHA-256 Audit Ledger Entry]
+    A[Client] --> B[Authentication and rate limits]
+    B -->|Rejected| X[Reject]
+    B -->|Accepted| C[Request validation]
+    C --> D[Normalization and policy evaluation]
+    D -->|Blocked| Y[Block and record event]
+    D -->|Allowed| E[Configured provider or shadow path]
+    E --> F[Output checks and redaction]
+    F --> G[Audit metadata and response]
 ```
 
----
+The exact path depends on endpoint and configuration. A policy allow decision does not establish that a model response is true, complete, unbiased, or appropriate for a particular use.
 
-## Request & Audit Ledger Flow
+## API route summary
 
-```mermaid
-sequenceDiagram
-    participant Client
-    participant Gateway as LTA FastAPI Gateway
-    participant Policy as Normalizer & Policy Engine
-    participant LLM as Upstream BYO-LLM
-    participant Ledger as SHA-256 Audit Ledger
+All paths are relative to the deployed service base URL. All non-health routes require the applicable configured credential unless noted.
 
-    Client->>Gateway: POST /api/v1/guard (x-api-key)
-    Gateway->>Policy: Canonicalize (BiDi, Homoglyph, Base64/Hex)
-    alt Blocked Input
-        Policy-->>Ledger: Append security.input_blocked hash
-        Gateway-->>Client: 400 Bad Request
-    else Valid Input
-        Policy->>LLM: XML <user_input> Isolated Prompt
-        LLM-->>Gateway: Model Output
-        Gateway->>Policy: Output Boundary & PII Redaction Check
-        Policy-->>Ledger: Append SHA-256 Chained Record (Zero Raw Prompt)
-        Gateway-->>Client: 200 OK + Redacted Payload & Receipt
-    end
-```
+| Method | Route | Access | Purpose |
+|---|---|---|---|
+| GET | `/healthz` | Public | Liveness and version |
+| GET | `/readyz` | Public | Readiness of audit DB, governance DB, and policy packs |
+| GET | `/version` | Public | Build/commit metadata |
+| GET | `/v1/policies` | Tenant | List loaded policy packs |
+| POST | `/api/v1/guard` | Tenant | Guard a single input |
+| POST | `/v1/chat/completions` | Tenant | OpenAI-style chat-completions proxy |
+| POST | `/v1/shadow/ingest` | Shadow credential | Evaluate and record a shadow prompt digest |
+| GET | `/v1/audit/verify` | Admin | Verify the SHA-256 audit chain |
+| GET | `/v1/audit/export` | Admin | Export audit records as NDJSON |
+| GET | `/v1/audit/events` | Tenant | Read configured HMAC audit events |
+| POST | `/v1/audit/checkpoint` | Tenant | Create an HMAC checkpoint |
+| POST | `/v1/audit/checkpoint/verify` | Tenant | Verify a checkpoint |
+| GET | `/metrics` | Admin | Prometheus metrics |
+| GET/POST/PATCH | `/api/v1/governance/systems...` | Tenant read; admin write | AI-system inventory and versions |
+| GET | `/api/v1/governance/requirements...` | Tenant | Requirement catalogue |
+| GET/POST | `/api/v1/governance/.../requirements...` | Tenant read; admin write | Applicability assessments |
 
----
+For exact request/response details and route parameters, see [API_REFERENCE.md](docs/API_REFERENCE.md).
 
-## API Endpoints
+## Quickstart
 
-| Endpoint | Method | Purpose | Auth Required |
-| :--- | :--- | :--- | :--- |
-| `/healthz` | `GET` | Liveness probe | No |
-| `/readyz` | `GET` | Readiness & config check | No |
-| `/api/v1/guard` | `POST` | Fail-closed inline LLM guardrail gateway | `x-api-key` |
-| `/v1/shadow/ingest` | `POST` | Zero-retention 30-day shadow pilot ingestion | `x-api-key` |
-| `/v1/audit/verify` | `GET` | Verify cryptographic SHA-256 audit chain integrity | `x-api-key` |
-
-### `POST /api/v1/guard` Contract
-
-```json
-{
-  "model_input": "Validate FMCSA Hours of Service compliance for this dispatch."
-}
-```
-
-| HTTP Status | Trigger Condition | Structured Audit Event |
-| :--- | :--- | :--- |
-| **`200 OK`** | Input clears canonicalization & output passes Pydantic v2 validation | Clean execution + chained receipt |
-| **`400 Bad Request`** | Prompt injection, BiDi/zero-width, homoglyph, Base64/Hex, or policy violation | `security.input_blocked` |
-| **`403 Forbidden`** | Missing or invalid `x-api-key` header | `security.authentication_rejected` |
-| **`422 Unprocessable`** | Unexpected JSON keys (`extra="forbid"`) or malformed types | Schema validation failure |
-| **`500 Internal Error`** | Unconfigured server secret (fail-closed) or output leak intercepted | `security.configuration_error` / `security.output_rejected` |
-
----
-
-## Regulatory & Compliance Alignment
-
-| Framework | Controls Covered |
-| :--- | :--- |
-| **EU AI Act (2024/1689)** | Art. 9 (Risk Management), Art. 12 (Automated Record-Keeping), Art. 15 (Robustness & Cybersecurity) |
-| **ISO/IEC 42001** | AI Management System risk controls and verifiable evidence trails |
-| **NIST AI RMF 1.0** | Govern, Map, Measure, and Manage runtime enforcement |
-| **OWASP LLM Top 10** | Prompt Injection (LLM01), Sensitive Information Disclosure (LLM02), Improper Output Handling (LLM05) |
-
----
-
-## Quickstart (Local & Termux)
+Requirements: Python 3.11 or 3.12, Git, and the dependencies in `requirements.txt`.
 
 ```bash
-git clone [https://github.com/stickneycorey1-source/Lucid-Truth-Audit-.git](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-.git)
+git clone https://github.com/stickneycorey1-source/Lucid-Truth-Audit-.git
 cd Lucid-Truth-Audit-
-python -m venv .venv && source .venv/bin/activate
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
 pip install -r requirements.txt
-pytest --cov=lta --cov-branch
+pytest -q
 ```
 
----
+Run the application using the repository's deployment entry point:
 
-## License
+```bash
+uvicorn lta.app:app --host 127.0.0.1 --port 8000
+```
 
-Copyright © 2026 Corey Allen Stickney / Lucid Tech. **All Rights Reserved — Proprietary (Evaluation Only).** See [LICENSE](./LICENSE) for terms.
+Then check `http://127.0.0.1:8000/healthz` and, in a local development configuration where FastAPI docs are enabled, `http://127.0.0.1:8000/docs`.
+
+Configure tenant/admin keys and any provider/HMAC secrets through environment variables or a secret manager. Never commit credentials. The main API uses `X-API-Key`; shadow ingestion uses its separately configured shadow credential. See [SECURITY.md](SECURITY.md) and [ARCHITECTURE.md](docs/ARCHITECTURE.md) before exposing an instance to a network.
+
+## Storage and retention boundaries
+
+The current audit ledger and governance store use SQLite. The audit-ledger implementation explicitly rejects PostgreSQL URLs; PostgreSQL support must not be assumed. Persistent deployments need durable storage, tested backups, and a recovery plan.
+
+The shadow endpoint computes a SHA-256 digest of the submitted prompt and sends the digest, not the raw prompt, to the audit ledger. This is an endpoint-specific behavior—not a blanket zero-retention guarantee for every application component. Provider systems, reverse proxies, hosting logs, tracing, crash reports, and client applications are separate retention boundaries and must be configured and assessed independently.
+
+## Security and verification
+
+Repository workflows include CI, a security test suite, and CodeQL. Badges show the latest workflow status reported by GitHub; they do not prove the absence of vulnerabilities or certify production deployment security. Review [SECURITY.md](SECURITY.md), the [release history](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/releases), and the source for the exact commit you deploy.
+
+Report suspected vulnerabilities through [GitHub Security Advisories](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/security/advisories/new), not a public issue.
+
+## EU AI Act and governance scope
+
+LTA can help organize technical controls, system records, requirement references, applicability assessments, and audit evidence relevant to an organization's AI governance work. It does not determine legal applicability, classify an AI system, provide legal advice, perform a conformity assessment, or certify compliance with Regulation (EU) 2024/1689 or any other framework.
+
+A requirement record is not proof that the related obligation applies or that a control is implemented or effective. Catalogue content must be authoritative, sourced, version-pinned, and reviewed by competent personnel. A valid hash chain demonstrates consistency of recorded data under the verifier's threat model; it does not establish factual truth, source authority, completeness, legal currency, or legal sufficiency.
+
+## Pricing and license
+
+The source code is offered under the [Apache License 2.0](LICENSE), which permits commercial use subject to its terms. No public hosted-service price, paid plan, support rate, or enterprise quote is currently published. See [PRICING.md](docs/PRICING.md) for the distinction between the open-source license, infrastructure costs, and any separately negotiated services.
+
+## Project status
+
+The latest published release is [v2.4.0](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/releases/tag/v2.4.0). Treat this as actively developed software; validate the exact release, deployment configuration, threat model, legal content, and operational controls before production use.
