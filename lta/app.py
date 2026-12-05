@@ -690,7 +690,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     @fastapi_app.get("/", include_in_schema=False)
     async def public_site() -> FileResponse:
         return FileResponse(
-            site_root / "index.html",
+            site_root / "public" / "index.html",
             media_type="text/html",
             headers={"Cache-Control": "no-store"},
         )
