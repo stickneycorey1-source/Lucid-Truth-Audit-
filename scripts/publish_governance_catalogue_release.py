@@ -175,7 +175,6 @@ def _preflight_existing_v3_database(db_path: Path) -> None:
             # SQLite reports TEXT PRIMARY KEY columns with notnull=0 unless the
             # DDL also says NOT NULL; keep primary-key membership separate.
             primary_keys = {
-                "governance_schema_version": {"version"},
                 "ai_systems": {"system_id"},
                 "ai_system_versions": {"system_version_id"},
                 "governance_events": {"event_id"},
