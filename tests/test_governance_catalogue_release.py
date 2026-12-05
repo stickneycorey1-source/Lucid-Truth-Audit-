@@ -120,3 +120,27 @@ def test_unknown_manifest_fields_are_rejected(tmp_path: Path) -> None:
     manifest.write_text(json.dumps(data), encoding="utf-8")
     with pytest.raises(CatalogueValidationError, match="unknown keys"):
         validate_package(manifest)
+
+
+def test_official_journal_eli_uri_is_accepted(tmp_path: Path) -> None:
+    manifest_path = _package(tmp_path)
+    data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    data["release"]["official_source_uri"] = (
+        "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng"
+    )
+    manifest_path.write_text(json.dumps(data), encoding="utf-8")
+
+    result = validate_package(manifest_path)
+    assert result["requirement_count"] == 1
+
+
+def test_malformed_dated_eli_uri_is_rejected(tmp_path: Path) -> None:
+    manifest_path = _package(tmp_path)
+    data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    data["release"]["official_source_uri"] = (
+        "https://eur-lex.europa.eu/eli/reg/2024/1689/2026-13-40/eng"
+    )
+    manifest_path.write_text(json.dumps(data), encoding="utf-8")
+
+    with pytest.raises(CatalogueValidationError, match="recognized EUR-Lex ELI"):
+        validate_package(manifest_path)
