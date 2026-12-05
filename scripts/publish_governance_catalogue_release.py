@@ -388,7 +388,7 @@ def _preflight_existing_v3_database(db_path: Path) -> None:
                     expected_ddl = reference.execute(schema_query).fetchall()
                 finally:
                     reference.close()
-            actual_ddl = conn.execute(schema_query).fetchall()
+            actual_ddl = [tuple(row) for row in conn.execute(schema_query).fetchall()]
             if actual_ddl != expected_ddl:
                 raise CataloguePublicationError(
                     "target database DDL does not exactly match the GovernanceStore schema-v3 contract"
