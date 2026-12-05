@@ -1,0 +1,83 @@
+from __future__ import annotations
+
+import importlib
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+AUTH_HEADERS = {"X-API-Key": "test-guard-key"}
+
+
+@pytest.fixture()
+def real_lta_client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
+    import hashlib, json, sys
+    key = "test-guard-key"
+    key_hash = hashlib.sha256(key.encode("utf-8")).hexdigest()
+    monkeypatch.setenv("USE_REAL_APP", "1")
+    monkeypatch.setenv("LTA_API_KEY", key)
+    monkeypatch.setenv("LTA_DEFAULT_API_KEY", key)
+    monkeypatch.setenv("LTA_TENANTS_JSON", json.dumps([{"tenant_id": "default-tenant", "key_hash": key_hash, "role": "admin", "policy_pack": "general_enterprise", "provider": "mock", "rate_limit_rpm": 120}]))
+    monkeypatch.setenv("LTA_SHADOW_KEY", "test-guard-key")
+    monkeypatch.setenv("LTA_AUTH_FAIL_LIMIT_RPM", "120")
+    for mod_name in list(sys.modules):
+        if mod_name == "lta_app" or mod_name.startswith("lta."):
+            del sys.modules[mod_name]
+    try:
+        mod = importlib.import_module("lta_app")
+    except ImportError as exc:
+        pytest.skip(f"lta_app not importable: {exc}")
+
+    app = getattr(mod, "app", None)
+    if not isinstance(app, FastAPI) and hasattr(mod, "create_app"):
+        app = mod.create_app()
+    if not isinstance(app, FastAPI):
+        pytest.skip("lta_app did not expose a FastAPI instance")
+
+    with TestClient(app) as client:
+        yield client
+
+
+def test_openapi_schema_exposes_routes(real_lta_client: TestClient) -> None:
+    res = real_lta_client.get("/openapi.json")
+    assert res.status_code == 200
+    body = res.json()
+    assert "paths" in body and len(body["paths"]) > 0
+
+
+def test_protected_routes_reject_unauthenticated_requests(real_lta_client: TestClient) -> None:
+    paths = real_lta_client.get("/openapi.json").json().get("paths", {})
+    for path, methods in paths.items():
+        if path in {"/openapi.json", "/docs", "/redoc", "/healthz", "/readyz"}:
+            continue
+        if "post" in methods:
+            res = real_lta_client.post(path, json={"model_input": "hello", "prompt": "hello"})
+            assert res.status_code in {401, 403, 404, 422}
+
+
+def test_health_and_ready_endpoints(real_lta_client: TestClient) -> None:
+    h = real_lta_client.get("/healthz")
+    assert h.status_code == 200
+    r = real_lta_client.get("/readyz")
+    assert r.status_code in {200, 503}
+
+
+def test_guard_and_shadow_audit_flow_with_api_key(real_lta_client: TestClient) -> None:
+    guard_res = real_lta_client.post(
+        "/api/v1/guard",
+        headers=AUTH_HEADERS,
+        json={"model_input": "Check audit integrity"},
+    )
+    assert guard_res.status_code in {200, 400, 422}
+
+    ingest_res = real_lta_client.post(
+        "/v1/shadow/ingest",
+        headers=AUTH_HEADERS,
+        json={"event_type": "shadow_ingest", "payload": {"probe": "real-app"}},
+    )
+    assert ingest_res.status_code in {200, 202, 422}
+
+    verify_res = real_lta_client.get("/v1/audit/verify", headers=AUTH_HEADERS)
+    assert verify_res.status_code in {200, 409}
+
+    export_res = real_lta_client.get("/v1/audit/export", headers=AUTH_HEADERS)
+    assert export_res.status_code in {200, 204}

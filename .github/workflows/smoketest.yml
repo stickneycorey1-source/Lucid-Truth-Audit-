@@ -1,0 +1,62 @@
+name: Smoketest
+
+on:
+  workflow_dispatch:
+
+jobs:
+  smoketest:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: python -m pip install --upgrade pip && pip install httpx
+
+      - name: Sanitize API key secrets
+        shell: bash
+        env:
+          RAW_LTA_API_KEY: ${{ secrets.LTA_API_KEY }}
+          RAW_LTA_SHADOW_KEY: ${{ secrets.LTA_SHADOW_KEY }}
+        run: |
+          CLEAN_API_KEY="$(printf '%s' "$RAW_LTA_API_KEY" | tr -d '\r\n' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+          CLEAN_SHADOW_KEY="$(printf '%s' "$RAW_LTA_SHADOW_KEY" | tr -d '\r\n' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+
+          if [ -n "$CLEAN_API_KEY" ]; then
+            echo "::add-mask::$CLEAN_API_KEY"
+          fi
+          if [ -n "$CLEAN_SHADOW_KEY" ]; then
+            echo "::add-mask::$CLEAN_SHADOW_KEY"
+          fi
+
+          {
+            echo "LTA_API_KEY<<EOF_LTA_API_KEY"
+            printf '%s\n' "$CLEAN_API_KEY"
+            echo "EOF_LTA_API_KEY"
+            echo "LTA_SHADOW_KEY<<EOF_LTA_SHADOW_KEY"
+            printf '%s\n' "$CLEAN_SHADOW_KEY"
+            echo "EOF_LTA_SHADOW_KEY"
+          } >> "$GITHUB_ENV"
+
+      - name: Run smoketest
+        shell: bash
+        env:
+          LTA_BASE_URL: https://lucid-truth-audit.onrender.com
+          LTA_API_KEY: ${{ env.LTA_API_KEY }}
+          LTA_SHADOW_KEY: ${{ env.LTA_SHADOW_KEY }}
+          LTA_TIMEOUT_SECONDS: "15"
+          LTA_REPORT_PATH: lta_smoketest_report.html
+        run: python scripts/run_smoketest.py
+
+      - name: Upload smoketest report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lta-smoketest-report
+          path: lta_smoketest_report.html
+          if-no-files-found: ignore
