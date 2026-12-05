@@ -328,7 +328,7 @@ def _preflight_existing_v3_database(db_path: Path) -> None:
                     (table,),
                 ).fetchone()
                 normalized = _normalized_sql(row["sql"] or "") if row else ""
-                if any(fragment not in normalized for fragment in fragments):
+                if any(_normalized_sql(fragment) not in normalized for fragment in fragments):
                     raise CataloguePublicationError(
                         f"target database has a missing or invalid schema-v3 CHECK constraint for {table}"
                     )
