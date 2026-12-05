@@ -13,11 +13,13 @@ import json
 import re
 import sqlite3
 import sys
+import tempfile
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
+from lta.governance_store import GovernanceStore
 from scripts.validate_governance_catalogue_release import (
     CatalogueValidationError,
     validate_package,
@@ -363,6 +365,40 @@ def _preflight_existing_v3_database(db_path: Path) -> None:
                     raise CataloguePublicationError(
                         f"target database has an invalid append-only trigger definition: {name}"
                     )
+
+            # Compare the complete stored DDL against a fresh schema produced by
+            # the application itself. This catches semantic changes that metadata
+            # subsets cannot detect: split/reordered composite FKs, weakened CHECK
+            # expressions, extra UNIQUE constraints, altered indexes, and triggers.
+            # Exact SQL comparison is intentional: this publisher accepts only the
+            # schema emitted by this version of GovernanceStore.
+            with tempfile.TemporaryDirectory(prefix="lta-v3-schema-") as temp_dir:
+                reference_path = Path(temp_dir) / "reference.db"
+                GovernanceStore(str(reference_path))
+                reference = sqlite3.connect(
+                    reference_path.as_uri() + "?mode=ro", uri=True, timeout=5.0
+                )
+                try:
+                    schema_query = (
+                        "SELECT type, name, tbl_name, sql FROM sqlite_master "
+                        "WHERE type IN ('table', 'index', 'trigger', 'view') "
+                        "AND name NOT LIKE 'sqlite_%' AND sql IS NOT NULL "
+                        "ORDER BY type, name"
+                    )
+                    expected_ddl = reference.execute(schema_query).fetchall()
+                finally:
+                    reference.close()
+            actual_ddl = conn.execute(schema_query).fetchall()
+            if actual_ddl != expected_ddl:
+                raise CataloguePublicationError(
+                    "target database DDL does not exactly match the GovernanceStore schema-v3 contract"
+                )
+
+            foreign_key_violations = conn.execute("PRAGMA foreign_key_check").fetchall()
+            if foreign_key_violations:
+                raise CataloguePublicationError(
+                    "governance database contains foreign-key integrity violations"
+                )
 
             check = conn.execute("PRAGMA quick_check").fetchone()
             if not check or check[0] != "ok":
