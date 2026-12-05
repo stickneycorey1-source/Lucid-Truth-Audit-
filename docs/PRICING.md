@@ -57,4 +57,4 @@ A paid engagement does not certify an AI system or organization under the EU AI 
 
 ## Inquiries
 
-Use the pilot application or quote form on the website. Submissions are stored in a separate inquiry database, available only to authorized administrators, and automatically purged after 90 days. No automatic email confirmation is currently sent. See [Inquiry Form Privacy and Retention](INQUIRY_PRIVACY.md).
+Use the pilot application or quote form on the website. Submissions are stored in a separate inquiry database, available only to authorized administrators. Records become eligible for deletion after 90 days and are purged on the next new submission or administrator listing; idle records may remain until that operation. No automatic email confirmation is currently sent. See [Inquiry Form Privacy and Retention](INQUIRY_PRIVACY.md).
