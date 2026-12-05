@@ -39,21 +39,34 @@ def real_lta_client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
         yield client
 
 
-def test_openapi_schema_exposes_routes(real_lta_client: TestClient) -> None:
-    res = real_lta_client.get("/openapi.json")
-    assert res.status_code == 200
-    body = res.json()
-    assert "paths" in body and len(body["paths"]) > 0
+def test_api_routes_are_registered(real_lta_client: TestClient) -> None:
+    # Production intentionally disables interactive OpenAPI docs. Inspect the
+    # actual FastAPI route table instead of treating /openapi.json as mandatory.
+    paths = {getattr(route, "path", "") for route in real_lta_client.app.routes}
+    assert {
+        "/",
+        "/dashboard",
+        "/dashboard.js",
+        "/healthz",
+        "/readyz",
+        "/v1/policies",
+        "/api/v1/guard",
+        "/v1/chat/completions",
+        "/v1/shadow/ingest",
+        "/v1/audit/verify",
+    }.issubset(paths)
 
 
 def test_protected_routes_reject_unauthenticated_requests(real_lta_client: TestClient) -> None:
-    paths = real_lta_client.get("/openapi.json").json().get("paths", {})
-    for path, methods in paths.items():
-        if path in {"/openapi.json", "/docs", "/redoc", "/healthz", "/readyz"}:
-            continue
-        if "post" in methods:
-            res = real_lta_client.post(path, json={"model_input": "hello", "prompt": "hello"})
-            assert res.status_code in {401, 403, 404, 422}
+    responses = [
+        real_lta_client.get("/v1/policies"),
+        real_lta_client.post("/api/v1/guard", json={"model_input": "hello"}),
+        real_lta_client.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": "hello"}]}),
+        real_lta_client.post("/v1/shadow/ingest", json={"prompt": "hello"}),
+        real_lta_client.get("/v1/audit/verify"),
+        real_lta_client.get("/v1/audit/export"),
+    ]
+    assert all(response.status_code in {401, 403} for response in responses)
 
 
 def test_health_and_ready_endpoints(real_lta_client: TestClient) -> None:
