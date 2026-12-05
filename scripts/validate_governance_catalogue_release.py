@@ -112,7 +112,12 @@ def _validate_official_source_uri(source_uri: str) -> None:
         return
 
     if celex_path:
-        query = parse_qs(parsed_uri.query, keep_blank_values=True, strict_parsing=True)
+        try:
+            query = parse_qs(parsed_uri.query, keep_blank_values=True, strict_parsing=True)
+        except ValueError as exc:
+            raise CatalogueValidationError(
+                "official_source_uri CELEX query is malformed"
+            ) from exc
         _require(
             set(query) == {"uri"}
             and len(query["uri"]) == 1
