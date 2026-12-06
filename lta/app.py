@@ -36,6 +36,7 @@ from lta.metrics import MetricsRegistry
 from lta.policy_engine import PolicyEngine
 from lta.providers import UpstreamProviderError, call_upstream
 from lta.rate_limiter import SlidingWindowRateLimiter
+from lta.intake import build_intake_router
 
 logger = logging.getLogger("lta.app")
 
@@ -644,6 +645,10 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     async def serve_dashboard_script() -> FileResponse:
         return FileResponse(public_dir / "dashboard.js", media_type="application/javascript")
 
+    @fastapi_app.get("/intake.js", include_in_schema=False)
+    async def serve_intake_script() -> FileResponse:
+        return FileResponse(public_dir / "intake.js", media_type="application/javascript")
+
     fastapi_app.state.lta_runtime = runtime
     fastapi_app.state.audit_ledger = audit_ledger
     fastapi_app.state.ledger = audit_ledger
@@ -832,6 +837,18 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 detail=_blocked_detail("auth.admin_required", "Admin role required"),
             )
         return tenant
+
+    inquiry_db_path = os.getenv("LTA_INQUIRY_DB_PATH", "").strip()
+    if not inquiry_db_path:
+        audit_url = str(cfg.audit_db_url or "")
+        if audit_url.startswith("sqlite:///"):
+            audit_path = audit_url[len("sqlite:///"):]
+            if audit_path and audit_path != ":memory:":
+                inquiry_db_path = str(Path(audit_path).parent / "lta_inquiries.db")
+        if not inquiry_db_path:
+            inquiry_db_path = "./lta_inquiries.db"
+    intake_rate_limiter = SlidingWindowRateLimiter(redis_url=cfg.redis_url)
+    fastapi_app.include_router(build_intake_router(inquiry_db_path, _require_admin, intake_rate_limiter))
 
     async def _run_pipeline(
         *,

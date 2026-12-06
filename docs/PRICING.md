@@ -1,35 +1,60 @@
 # Pricing, Licensing, and Commercial Availability
 
-**Pricing status: no public hosted-service price or paid plan is currently published.**
+**Commercial status:** LTA is open source under Apache 2.0. The figures below are proposed launch pricing and planning targets, not a self-service checkout, subscription entitlement, or binding offer. Every paid engagement requires written scope, availability confirmation, and agreement.
 
-This page is intended to prevent ambiguity between the source-code license, the cost of operating a deployment, and any separately negotiated services.
+## Community — $0
+
+- Apache 2.0 source code.
+- Self-hosted use of the published repository.
+- Core gateway, configured policy controls, and audit-chain verification.
+- Community documentation.
+- No commercial SLA, guaranteed support, managed hosting, or implementation commitment.
+
+Infrastructure, persistent storage, model-provider usage, monitoring, backups, and operations are paid by the deployment operator or third-party vendors.
+
+## Design Partner Pilot — proposed $3,500 one-time
+
+A proposed 4–6 week engagement for one AI application and one integration. Subject to discovery, availability, and a signed statement of work, the pilot is intended to include:
+
+- Deployment and configuration review.
+- Review of the agreed LTA security controls.
+- Prompt-injection and input-security test cases agreed with the customer.
+- Audit-evidence and integrity demonstration.
+- Findings and recommendations report.
+- Technical closeout session.
+
+The $3,500 amount is a proposed fee, not an online purchase price. Additional applications, integrations, custom engineering, or expanded testing require separate scope and pricing. A credit toward a first annual Business or Enterprise agreement applies only if explicitly included in the signed pilot and follow-on agreements, with the proposed credit window being 30 days after pilot completion.
+
+## Team — proposed target $499/month
+
+A future planning tier for one production environment. This tier is not currently available for self-service purchase. Hosting model, support coverage, usage limits, response targets, and service terms must be finalized before sale.
+
+## Business — proposed target $1,499/month
+
+A future planning tier for organizations with multiple application integrations and production/staging needs. It is not currently available for self-service purchase. Integrations, evidence reviews, support coverage, usage limits, and response targets must be defined before sale.
+
+## Enterprise — custom agreement
+
+Private deployment, architecture, custom integration, policy engineering, and contractual support may be considered through a scoped engagement. A $30,000/year starting figure is a planning target only, not a published minimum, guaranteed service, or binding offer. Any SLA, hosting commitment, security obligation, or support level must be expressly stated in the signed agreement.
+
+## Additional professional services — indicative planning ranges
+
+- Additional integration: $1,000–$5,000.
+- Custom policy engineering: $2,500–$10,000.
+- Security architecture assessment: $3,000–$8,000.
+- Deployment assistance: $1,500–$5,000.
+- Annual governance evidence review: $5,000–$15,000.
+
+These are scoping ranges only. Actual price depends on requirements, effort, and written agreement.
 
 ## Source-code license
 
-The repository source is made available under the [Apache License, Version 2.0](../LICENSE). Apache 2.0 permits commercial use, modification, and redistribution subject to its conditions, including preservation of required notices and provision of the license. Read the complete license before distribution or deployment.
-
-The Apache license does not mean that hosting, infrastructure, model-provider usage, implementation services, or support are free.
-
-## Self-hosted operating costs
-
-A self-hosted deployment may incur costs for:
-- Compute and persistent storage.
-- Model-provider API usage, if a paid external provider is configured.
-- Monitoring, backups, security review, and incident response.
-- Engineering, integration, and legal/compliance review.
-
-These costs are determined by the operator and third-party vendors; LTA does not publish or control their prices.
-
-## Hosted service and enterprise services
-
-No public subscription tiers, hosted-service rates, SLA prices, support packages, or enterprise quote are published on this page. The repository's license file previously included a notice describing possible separately negotiated enterprise licensing and services. That notice is not a price list, order form, service-level agreement, or guarantee that a particular service is currently available.
-
-Any commercial hosting, support, private deployment, custom policy-pack work, or service commitment must be described in a separate written agreement that states scope, price, responsibilities, security terms, data handling, support levels, and applicable legal terms.
+The repository source is made available under the [Apache License, Version 2.0](../LICENSE). Apache 2.0 permits commercial use, modification, and redistribution subject to its conditions. Read the complete license before distribution or deployment. The license does not make hosting, infrastructure, model-provider usage, implementation services, or support free.
 
 ## No implied compliance package
 
-A paid engagement, if separately agreed, does not by itself certify an AI system or organization under the EU AI Act, ISO/IEC 42001, HIPAA, PCI DSS, or any other regime. Legal applicability and conformity conclusions require appropriate evidence and competent review.
+A paid engagement does not certify an AI system or organization under the EU AI Act, ISO/IEC 42001, HIPAA, PCI DSS, or any other regime. LTA can provide technical controls and evidence for a broader governance process; it does not issue legal opinions or replace legal review, conformity assessment, or an organization's own risk-management duties.
 
-## Updates
+## Inquiries
 
-Pricing and commercial availability will be updated here only when an actual offer and its terms are published. Until then, do not infer a price or commercial entitlement from marketing descriptions, policy-pack names, repository badges, or the existence of this page.
+Use the pilot application or quote form on the website. Submissions are stored in a separate inquiry database, available only to authorized administrators. Records become eligible for deletion after 90 days and are purged on the next new submission or administrator listing; idle records may remain until that operation. No automatic email confirmation is currently sent. See [Inquiry Form Privacy and Retention](INQUIRY_PRIVACY.md).
