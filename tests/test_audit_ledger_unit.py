@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Tuple
 
 import pytest
 
-from lta.audit_ledger import AuditLedger, GENESIS_HASH
+from lta.audit_ledger import AuditLedger, GENESIS_HASH, _compute_entry_hash
 
 
 class _FakeCursor:
@@ -328,5 +328,75 @@ def test_provenance_digest_recalculation_cannot_forge_entry_hash(tmp_path: Path)
         assert valid is False
         assert count == 0
         assert error is not None
+    finally:
+        ledger.close()
+
+
+@pytest.mark.parametrize(
+    ("field", "replacement"),
+    [
+        ("audit_id", "forged-audit-id"),
+        ("seq_id", 999),
+        ("tenant_id", "forged-tenant"),
+        ("policy_version", "9.9.9"),
+        ("prev_hash", "f" * 64),
+        ("policy_sha256", "e" * 64),
+        ("config_fingerprint", "d" * 64),
+    ],
+)
+def test_v2_provenance_fields_must_match_ledger_even_if_hashes_are_recomputed(
+    tmp_path: Path, field: str, replacement: Any
+) -> None:
+    import hashlib
+
+    db_file = tmp_path / "ledger_provenance_fields.db"
+    ledger = AuditLedger(f"sqlite:///{db_file}")
+    try:
+        record = ledger.record(
+            tenant_id="provenance-test",
+            payload={"event": "original"},
+            policy_version="2.4.0",
+        )
+        conn = sqlite3.connect(str(db_file))
+        conn.row_factory = sqlite3.Row
+        try:
+            row = conn.execute(
+                "SELECT * FROM audit_events WHERE seq_id = ?", (record.seq_id,)
+            ).fetchone()
+            provenance = json.loads(row["provenance_json"])
+            provenance[field] = replacement
+            forged_json = json.dumps(
+                provenance, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+            )
+            forged_digest = hashlib.sha256(forged_json.encode("utf-8")).hexdigest()
+            payload = json.loads(row["payload_json"])
+            forged_entry_hash = _compute_entry_hash(
+                seq_id=int(row["seq_id"]),
+                audit_id=str(row["audit_id"]),
+                timestamp=str(row["timestamp"]),
+                tenant_id=str(row["tenant_id"]),
+                endpoint=str(row["endpoint"]),
+                action=str(row["action"]),
+                provider=str(row["provider"]),
+                latency_ms=float(row["latency_ms"]),
+                policy_version=str(row["policy_version"]),
+                payload=payload,
+                prev_hash=str(row["prev_hash"]),
+                provenance_json_sha256=forged_digest,
+            )
+            conn.execute(
+                """UPDATE audit_events
+                   SET provenance_json = ?, provenance_json_sha256 = ?, entry_hash = ?
+                   WHERE seq_id = ?""",
+                (forged_json, forged_digest, forged_entry_hash, record.seq_id),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        valid, count, broken = ledger.verify_chain()
+        assert valid is False
+        assert count == 1
+        assert broken == record.seq_id
     finally:
         ledger.close()
