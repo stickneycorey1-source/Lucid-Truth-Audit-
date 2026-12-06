@@ -107,11 +107,16 @@ def test_public_homepage_and_dashboard_assets_are_served(real_lta_client: TestCl
 
     dashboard = real_lta_client.get("/dashboard")
     assert dashboard.status_code == 200
-    assert "LTA Governance Console" in dashboard.text
+    assert "Workspace" in dashboard.text
+    assert "Security Scanner" in dashboard.text
+    assert "Evidence Vault" in dashboard.text
+    assert "Governance Copilot" in dashboard.text
     assert 'src="/dashboard.js"' in dashboard.text
 
     script = real_lta_client.get("/dashboard.js")
     assert script.status_code == 200
-    assert "api/v1/guard" in script.text
-    assert "v1/shadow/ingest" in script.text
-    assert "v1/audit/verify" in script.text
+    assert "/v1/policies" in script.text
+    assert "/v1/shadow/ingest" in script.text
+    assert "/v1/audit/verify" in script.text
+    assert "/v1/audit/events?limit=100" in script.text
+    assert "/v1/audit/export" in script.text
