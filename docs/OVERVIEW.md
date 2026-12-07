@@ -15,9 +15,9 @@ LLM applications often need more than a model API call: they need request valida
 3. **Shadow ingestion:** evaluates a supplied prompt and records its digest and related evaluation metadata without sending the raw prompt to the audit ledger.
 4. **Audit ledger:** stores structured audit records linked by SHA-256 hashes; version-2 entries bind the provenance JSON digest into the entry hash.
 5. **Optional HMAC audit:** records tenant-scoped events and creates/verifies checkpoints when configured.
-6. **Governance register:** stores tenant-scoped AI systems, versions, and applicability assessments against shared, release-aware requirements.
-7. **Governance console:** provides a read-only browser view of systems, requirements, and admin audit-chain verification.
+6. **Operations console:** provides browser access to health/readiness checks, policy listing, shadow evaluation, and audit tools.
 
+An AI-system register, authoritative requirements catalogue, and applicability-assessment workflow are not implemented in the current application source; they remain planned capabilities.
 ## Intended users
 
 - Developers integrating policy controls into LLM applications.
