@@ -15,7 +15,7 @@ API-key principal IDs identify configured credentials, not verified natural pers
 | Method | Path | Access | Behavior |
 |---|---|---|---|
 | GET | `/healthz` | Public | Liveness, service name, version, policy count |
-| GET | `/readyz` | Public | Readiness of audit ledger, governance store, and loaded policy packs; returns 503 when not ready |
+| GET | `/readyz` | Public | Readiness of audit ledger and loaded policy packs; returns 503 when not ready |
 | GET | `/version` | Public | Commit/build metadata |
 | GET | `/v1/policies` | Tenant | Tenant identifier and loaded policy-pack list |
 | POST | `/api/v1/guard` | Tenant | Processes one `model_input` with optional metadata through the configured guard pipeline |
@@ -43,27 +43,7 @@ The endpoint does not return the raw prompt. Its digest is not anonymization and
 
 The SHA-256 ledger and optional HMAC event log are distinct mechanisms. A successful chain check establishes integrity relative to the records and verification context available to the service; it does not establish source truth, authority, completeness, or legal sufficiency.
 
-## Governance routes
-
-All governance routes require an authenticated tenant. Read operations are tenant-scoped where system or assessment records are involved. Create/update operations listed below require the administrator role.
-
-| Method | Path | Access | Behavior |
-|---|---|---|---|
-| POST | `/api/v1/governance/systems` | Admin | Create an AI-system record |
-| GET | `/api/v1/governance/systems` | Tenant | List systems; supports `limit` and `cursor` |
-| GET | `/api/v1/governance/systems/{system_id}` | Tenant | Retrieve a tenant-owned system |
-| PATCH | `/api/v1/governance/systems/{system_id}` | Admin | Update permitted metadata using optimistic record-version checking |
-| GET | `/api/v1/governance/systems/{system_id}/versions` | Tenant | List system versions |
-| POST | `/api/v1/governance/systems/{system_id}/versions` | Admin | Create a system version |
-| GET | `/api/v1/governance/requirements` | Tenant | List catalogue records; supports pagination and jurisdiction, legal-instrument, and release filters |
-| GET | `/api/v1/governance/requirements/{requirement_id}` | Tenant | Retrieve a catalogue requirement |
-| POST | `/api/v1/governance/systems/{system_id}/requirements` | Admin | Append a requirement applicability assessment |
-| GET | `/api/v1/governance/systems/{system_id}/requirements` | Tenant | List system assessments |
-| GET | `/api/v1/governance/requirement-assessments/{assessment_id}` | Tenant | Retrieve a tenant-owned assessment |
-
-Requirement catalogue records are shared reference data. System and assessment records are tenant-scoped. Requirement records are immutable and assessments are append-only; a correction is represented through a superseding assessment rather than silent mutation.
-
-## Error handling and operational guidance
+## Governance capability status\n\nThe current application source does not expose a `/api/v1/governance/*` route family. An AI-system register, requirements catalogue, and applicability-assessment API are **not implemented in the deployed application**. They are planned capabilities and must not be treated as available API contracts. The Lab's digital-twin roadmap includes a synthetic governance workbench, clearly labeled as planned until the production capability exists and is tested.\n\n## Commercial inquiry routes\n\n| Method | Path | Access | Behavior |\n|---|---|---|---|\n| POST | `/v1/inquiries` | Public | Submit a pilot/quote inquiry; consent required, bounded fields, IP rate limiting, and 90-day retention |\n| GET | `/v1/admin/inquiries` | Admin | List inquiries after applying retention purge |\n\n## Error handling and operational guidance
 
 Validation failures generally return 422; missing resources return 404; conflicts return 409; unavailable optional HMAC functionality returns 503; readiness returns 503 when dependencies or policies are unavailable. Consult the actual response body and source version for exact error codes.
 
@@ -71,4 +51,4 @@ Use `/healthz` for liveness and `/readyz` for readiness. Neither endpoint is a s
 
 - [Health](https://lucid-truth-audit.onrender.com/healthz)
 - [Readiness](https://lucid-truth-audit.onrender.com/readyz)
-- [Governance console](https://lucid-truth-audit.onrender.com/dashboard)
+- [Operations console](https://lucid-truth-audit.onrender.com/dashboard)
