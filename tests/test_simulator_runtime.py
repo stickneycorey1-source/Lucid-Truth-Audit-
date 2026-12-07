@@ -58,8 +58,10 @@ def test_rate_limit_runtime_expires_entries_at_the_window_boundary():
         {"request_count": True},
         {"request_count": 2, "limit": 0},
         {"request_count": 2, "window_seconds": float("inf")},
+        {"request_count": 2, "window_seconds": 10**10000},
         {"request_count": 2, "interval_seconds": -1},
         {"request_count": 2, "principal": "unknown"},
+        {"request_count": 2, "principal": []},
     ],
 )
 def test_rate_limit_runtime_rejects_invalid_scenario_bounds(kwargs):
