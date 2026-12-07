@@ -69,3 +69,29 @@ def test_sqlite_url_still_uses_standard_sqlite(tmp_path):
         assert row["value"] == "local"
     finally:
         conn.close()
+
+
+def test_settings_prefers_separate_turso_databases_and_tokens(monkeypatch):
+    from lta.config import Settings
+
+    monkeypatch.setenv("LTA_AUDIT_DB_URL", "sqlite:///./legacy.db")
+    monkeypatch.setenv("AUDIT_DB_PATH", "./legacy-hmac.db")
+    monkeypatch.setenv("TURSO_DATABASE_URL", "libsql://primary.turso.io")
+    monkeypatch.setenv("TURSO_AUTH_TOKEN", "primary-test-token")
+    monkeypatch.setenv("TURSO_HMAC_DATABASE_URL", "libsql://hmac.turso.io")
+    monkeypatch.setenv("TURSO_HMAC_AUTH_TOKEN", "hmac-test-token")
+    monkeypatch.delenv("LTA_TENANTS_JSON", raising=False)
+    monkeypatch.delenv("LTA_API_KEY", raising=False)
+    monkeypatch.delenv("LTA_DEFAULT_API_KEY", raising=False)
+    monkeypatch.delenv("LTA_SHADOW_KEY", raising=False)
+    monkeypatch.delenv("LTA_TEST_API_KEY", raising=False)
+    monkeypatch.delenv("API_KEYS", raising=False)
+
+    settings = Settings.from_env()
+
+    assert settings.audit_db_url == "libsql://primary.turso.io"
+    assert settings.audit_db_auth_token == "primary-test-token"
+    assert settings.hmac_audit_db_path == "libsql://hmac.turso.io"
+    assert settings.hmac_audit_auth_token == "hmac-test-token"
+    assert "primary-test-token" not in repr(settings)
+    assert "hmac-test-token" not in repr(settings)
