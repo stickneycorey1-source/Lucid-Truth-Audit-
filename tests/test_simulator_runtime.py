@@ -2,6 +2,7 @@
 import hashlib
 from pathlib import Path
 import socket
+import asyncio
 
 import pytest
 
@@ -327,3 +328,32 @@ def test_request_validation_rejects_oversized_or_unknown_schemas():
             runtime.run_request_validation("guard", {"model_input": "x" * (64 * 1024)})
         with pytest.raises(SimulationInputError, match="allowlist"):
             runtime.run_request_validation("not-a-schema", {})
+
+
+def test_body_limit_accepts_exact_limit_and_rejects_over_limit_stream():
+    with SimulationRuntime() as runtime:
+        accepted = asyncio.run(runtime.run_body_limit([b"1234", b"5678"], max_body_bytes=8))
+        rejected = asyncio.run(runtime.run_body_limit([b"1234", b"56789"], max_body_bytes=8))
+        assert accepted["http_status"] == 200
+        assert accepted["blocked"] is False
+        assert rejected["http_status"] == 413
+        assert rejected["blocked"] is True
+        assert rejected["response_detail"]["detail"]["vector"] == "ingress.body_too_large"
+        assert rejected["audit"]["chain_valid"] is True
+
+
+def test_body_limit_fast_fails_content_length_and_preserves_security_headers():
+    with SimulationRuntime() as runtime:
+        result = asyncio.run(runtime.run_body_limit([b"x"], max_body_bytes=8, content_length=99))
+        assert result["http_status"] == 413
+        assert result["security_headers_present"] is True
+
+
+def test_body_limit_does_not_persist_synthetic_body_bytes():
+    marker = b"PRIVATE-SYNTHETIC-BODY-MARKER"
+    with SimulationRuntime() as runtime:
+        result = asyncio.run(runtime.run_body_limit([marker], max_body_bytes=4))
+        exported = runtime._ledger.export_jsonl()
+        assert result["blocked"] is True
+        assert marker.decode() not in exported
+        assert result["audit"]["chain_valid"] is True
