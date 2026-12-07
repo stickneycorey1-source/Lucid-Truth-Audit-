@@ -82,12 +82,14 @@ The Python runtime in `lta/simulator_runtime.py` copies only four explicitly all
 
 Each runtime instance creates its own in-memory SQLite `AuditLedger`. The exact source bytes of each copied policy pack are SHA-256 fingerprinted, and the digest is included in the result and ephemeral audit metadata for replay/drift comparison. It does not load production `Settings`, environment secrets, provider adapters, production database paths, or the FastAPI lifespan. It makes no upstream provider calls.
 
-The first two source-reused control paths are:
+The current source-reused control paths are:
 
 - **Input guard:** evaluates synthetic input with the selected production policy pack, including prompt-injection detection and sensitive-data redaction.
 - **Output guard:** evaluates synthetic model output with the production output-policy path. API-secret leakage is blocked, and policy-configured or caller-tightened PII types can be blocked. A caller cannot weaken restrictions already present in a policy pack.
 
-For both paths, the temporary ledger stores a SHA-256 digest of the tested text plus synthetic decision metadata—not the raw input or output. Blocked text is never returned as sanitized content. Each result includes the policy version and source-file digest, source-reuse fidelity, audit-chain verification, and `production_evidence: false`.
+For both policy paths, the temporary ledger stores a SHA-256 digest of the tested text plus synthetic decision metadata—not the raw input or output. Blocked text is never returned as sanitized content. Each result includes the policy version and source-file digest, source-reuse fidelity, audit-chain verification, and `production_evidence: false`.
+
+The runtime also exercises synthetic identity checks with the production `Settings.authenticate` hashed-key lookup and a shared `role_allows` predicate used by the production FastAPI admin dependency. It constructs only two test-only principals (client and admin) directly in memory; it does not call `Settings.from_env`. Missing and invalid credentials return simulated 401 outcomes, and a client attempting an admin-only action receives a simulated 403. Audit records contain only the credential SHA-256 digest and synthetic principal/decision metadata, never the token.
 
 This is still a narrow execution slice. It is not an end-to-end simulation of authentication, the FastAPI request lifecycle, provider routing, rate limiting, shadow ingestion, HMAC, or governance. The runtime tests must pass in CI before this slice is promoted from source-reviewed to tested in the capability inventory.
 
@@ -220,7 +222,7 @@ This remains a narrow runtime slice. Authentication/RBAC, tenant isolation, full
 ### Next implementation sequence
 
 1. Verify the runtime tests and all required CI workflows on the current branch head.
-2. Add isolated request-contract, authentication/RBAC, tenant-isolation, and rate-limit scenarios.
+2. Add tenant-isolation, request-contract, streaming body-limit, and rate-limit scenarios.
 3. Add provider contract mocks, full gateway sequencing, shadow-mode behavior, and fault injection.
 4. Add audit tamper, provenance, HMAC, and checkpoint scenarios using only per-run ephemeral keys and stores.
 5. Add deterministic manifests, control-level reports, and governance lifecycle simulation.
