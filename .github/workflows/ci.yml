@@ -31,7 +31,7 @@ jobs:
 
         '
     - name: Run Business Simulation Engine Tests
-      run: node --test tests/simulator_engine.test.cjs
+      run: node --test tests/simulator_engine.test.cjs tests/simulator_ui.test.cjs
     - name: Run Dependency Audit (pip_audit)
       run: python -m pip_audit
     - name: Run Full Unit & Hardening Suite
