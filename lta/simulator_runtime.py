@@ -174,13 +174,18 @@ class SimulationRuntime:
             raise SimulationInputError("limit must be an integer between 1 and 100")
         if isinstance(window_seconds, bool) or not isinstance(window_seconds, (int, float)):
             raise SimulationInputError("window_seconds must be a finite positive number")
-        if not math.isfinite(float(window_seconds)) or not 0 < float(window_seconds) <= 3600:
-            raise SimulationInputError("window_seconds must be greater than 0 and at most 3600")
         if isinstance(interval_seconds, bool) or not isinstance(interval_seconds, (int, float)):
             raise SimulationInputError("interval_seconds must be a finite non-negative number")
-        if not math.isfinite(float(interval_seconds)) or not 0 <= float(interval_seconds) <= 3600:
+        try:
+            window_value = float(window_seconds)
+            interval_value = float(interval_seconds)
+        except (OverflowError, ValueError):
+            raise SimulationInputError("rate-limit timing values must be finite") from None
+        if not math.isfinite(window_value) or not 0 < window_value <= 3600:
+            raise SimulationInputError("window_seconds must be greater than 0 and at most 3600")
+        if not math.isfinite(interval_value) or not 0 <= interval_value <= 3600:
             raise SimulationInputError("interval_seconds must be between 0 and 3600")
-        if principal not in self.SIMULATED_CREDENTIALS:
+        if not isinstance(principal, str) or principal not in self.SIMULATED_CREDENTIALS:
             raise SimulationInputError("principal must be client or admin")
 
         tenant = self._identity_settings.authenticate(self.SIMULATED_CREDENTIALS[principal])
@@ -190,9 +195,9 @@ class SimulationRuntime:
         clock_state = [0.0]
         limiter = SlidingWindowRateLimiter(
             max_requests=limit,
-            window_seconds=float(window_seconds),
+            window_seconds=window_value,
             max_keys=4,
-            prune_interval_seconds=float(window_seconds),
+            prune_interval_seconds=window_value,
             redis_url=None,
             clock=lambda: clock_state[0],
         )
@@ -205,7 +210,7 @@ class SimulationRuntime:
                 "remaining": decision.remaining,
                 "retry_after_seconds": decision.retry_after_seconds,
             })
-            clock_state[0] += float(interval_seconds)
+            clock_state[0] += interval_value
 
         allowed_count = sum(1 for item in outcomes if item["allowed"])
         blocked_count = request_count - allowed_count
@@ -225,8 +230,8 @@ class SimulationRuntime:
                 "principal": principal,
                 "request_count": request_count,
                 "limit": limit,
-                "window_seconds": float(window_seconds),
-                "interval_seconds": float(interval_seconds),
+                "window_seconds": window_value,
+                "interval_seconds": interval_value,
                 "allowed_count": allowed_count,
                 "blocked_count": blocked_count,
             },
@@ -240,8 +245,8 @@ class SimulationRuntime:
             "principal": principal,
             "request_count": request_count,
             "limit": limit,
-            "window_seconds": float(window_seconds),
-            "interval_seconds": float(interval_seconds),
+            "window_seconds": window_value,
+            "interval_seconds": interval_value,
             "allowed_count": allowed_count,
             "blocked_count": blocked_count,
             "http_status": 429 if blocked_count else 200,
