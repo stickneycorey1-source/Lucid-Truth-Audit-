@@ -30,7 +30,7 @@ from lta.audit_ledger import (
     compute_config_fingerprint,
     compute_policy_digest,
 )
-from lta.config import Settings, TenantConfig
+from lta.config import Settings, TenantConfig, role_allows
 from lta.hmac_audit import HmacAuditLog
 from lta.metrics import MetricsRegistry
 from lta.policy_engine import PolicyEngine
@@ -847,7 +847,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         return tenant.tenant_id
 
     async def _require_admin(tenant: TenantConfig = Depends(_authenticate_tenant)) -> TenantConfig:
-        if tenant.role.lower() != "admin":
+        if not role_allows(tenant, "admin"):
             raise HTTPException(
                 status_code=403,
                 detail=_blocked_detail("auth.admin_required", "Admin role required"),
