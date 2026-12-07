@@ -67,7 +67,7 @@ const scenarios = {
   downside:{volume:.82,price:.98,cost:1.06,fixed:1.04},
   shock:{volume:.58,price:.92,cost:1.2,fixed:1.12}
 };
-const ENGINE_VERSION = "2.0.0";
+const ENGINE_VERSION = "3.0.0";
 function normalize(model, input) {
   const d=definitions[model];
   if(!d) throw new RangeError("Unknown simulation model");
@@ -141,7 +141,99 @@ function calculate(model, input, scenario) {
     monthly_growth_pct:v.growth,fixed_cost_inflation_pct:v.costInflation,projection
   };
 }
-return Object.freeze({definitions,scenarios,ENGINE_VERSION,normalize,calculate});
+
+function mulberry32(seed) {
+  let state=seed>>>0;
+  return function() {
+    state=(state+0x6D2B79F5)>>>0;
+    let t=state;
+    t=Math.imul(t^(t>>>15),t|1);
+    t^=t+Math.imul(t^(t>>>7),t|61);
+    return ((t^(t>>>14))>>>0)/4294967296;
+  };
+}
+function quantile(sorted,q) {
+  if(!sorted.length) return null;
+  const pos=(sorted.length-1)*q,lo=Math.floor(pos),hi=Math.ceil(pos);
+  return sorted[lo]+(sorted[hi]-sorted[lo])*(pos-lo);
+}
+function monteCarlo(model,input,scenario="base",options={}) {
+  if(!definitions[model]) throw new RangeError("Unknown simulation model");
+  if(!scenarios[scenario]) throw new RangeError("Unknown simulation scenario");
+  const base=normalize(model,input);
+  const iterations=Math.min(10000,Math.max(100,Math.floor(Number(options.iterations)||1000)));
+  const seed=(Number.isFinite(Number(options.seed))?Math.floor(Number(options.seed)):20261206)>>>0;
+  const volatility={
+    volume:Math.min(.5,Math.max(0,Number(options.volatility?.volume??.15))),
+    price:Math.min(.3,Math.max(0,Number(options.volatility?.price??.05))),
+    variable:Math.min(.5,Math.max(0,Number(options.volatility?.variable??.08))),
+    fixed:Math.min(.3,Math.max(0,Number(options.volatility?.fixed??.05))),
+    growthPct:Math.min(20,Math.max(0,Number(options.volatility?.growthPct??2)))
+  };
+  const random=mulberry32(seed),profits=[],endingCash=[],minimumCash=[];
+  let lossCount=0,cashDepletionCount=0;
+  for(let i=0;i<iterations;i++) {
+    const sampled={...base};
+    for(const key of ["volume","price","variable","fixed"]) {
+      const spread=volatility[key];
+      sampled[key]=base[key]*(1+(random()*2-1)*spread);
+    }
+    sampled.growth=base.growth+(random()*2-1)*volatility.growthPct;
+    const result=calculate(model,normalize(model,sampled),scenario);
+    profits.push(result.twelve_month_operating_profit);
+    endingCash.push(result.cash_end_12m);
+    minimumCash.push(result.minimum_cash_12m);
+    if(result.twelve_month_operating_profit<0) lossCount++;
+    if(result.minimum_cash_12m<0) cashDepletionCount++;
+  }
+  profits.sort((a,b)=>a-b);endingCash.sort((a,b)=>a-b);minimumCash.sort((a,b)=>a-b);
+  return {
+    model,scenario,iterations,seed,distribution:"independent_uniform_bounded",
+    independence_assumption:"Input drivers are sampled independently; correlations and causal dependencies are not modeled.",
+    volatility,metrics:{
+      operating_profit_usd:{p10:quantile(profits,.10),p50:quantile(profits,.50),p90:quantile(profits,.90)},
+      ending_cash_usd:{p10:quantile(endingCash,.10),p50:quantile(endingCash,.50),p90:quantile(endingCash,.90)},
+      minimum_cash_usd:{p10:quantile(minimumCash,.10),p50:quantile(minimumCash,.50),p90:quantile(minimumCash,.90)},
+      probability_of_operating_loss_pct:lossCount/iterations*100,
+      probability_of_cash_breach_pct:cashDepletionCount/iterations*100
+    }
+  };
+}
+function sensitivity(model,input,scenario="base",relativeShock=.10) {
+  if(!definitions[model]) throw new RangeError("Unknown simulation model");
+  if(!scenarios[scenario]) throw new RangeError("Unknown simulation scenario");
+  const base=normalize(model,input),shock=Math.min(.5,Math.max(.01,Number(relativeShock)||.10));
+  const baseline=calculate(model,base,scenario).twelve_month_operating_profit;
+  const drivers=["volume","price","variable","fixed","growth","costInflation","enterprise","takeRate","paymentPerAccount","interchangeBps"]
+    .filter(key=>definitions[model].fields.some(field=>field[0]===key));
+  const rows=drivers.map(key=>{
+    const field=definitions[model].fields.find(item=>item[0]===key);
+    const step=key==="growth"||key==="costInflation"?2:Math.max(Math.abs(base[key])*shock,field[5]||.01);
+    const low=normalize(model,{...base,[key]:base[key]-step});
+    const high=normalize(model,{...base,[key]:base[key]+step});
+    const lowProfit=calculate(model,low,scenario).twelve_month_operating_profit;
+    const highProfit=calculate(model,high,scenario).twelve_month_operating_profit;
+    return {driver:key,baseline_profit:baseline,low_value:low[key],high_value:high[key],low_profit:lowProfit,high_profit:highProfit,low_delta:lowProfit-baseline,high_delta:highProfit-baseline,impact:Math.max(Math.abs(lowProfit-baseline),Math.abs(highProfit-baseline))};
+  });
+  rows.sort((a,b)=>b.impact-a.impact);
+  return {model,scenario,baseline_profit:baseline,relative_shock:shock,method:"one_factor_at_a_time",drivers:rows};
+}
+function assumptionQuality(model,input,metadata={}) {
+  if(!definitions[model]) throw new RangeError("Unknown simulation model");
+  const normalized=normalize(model,input),fields=definitions[model].fields;
+  const rows=fields.map(([key,label])=>{
+    const meta=metadata[key]||{},provided=input&&input[key]!==undefined&&input[key]!==null&&input[key]!=="";
+    const source=typeof meta.source==="string"&&meta.source.trim().length>0;
+    const asOf=typeof meta.as_of==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(meta.as_of)&&Number.isFinite(Date.parse(meta.as_of));
+    const owner=typeof meta.owner==="string"&&meta.owner.trim().length>0;
+    return {key,label,value:normalized[key],status:!provided?"defaulted":(source&&asOf&&owner?"documented":"unverified_input"),source_recorded:source,as_of_recorded:asOf,owner_recorded:owner};
+  });
+  const documented=rows.filter(x=>x.status==="documented").length;
+  const supplied=rows.filter(x=>x.status!=="defaulted").length;
+  return {model,field_count:fields.length,documented_count:documented,present_count:supplied,defaulted_count:fields.length-supplied,documentation_coverage_pct:fields.length?documented/fields.length*100:0,interpretation:"Metadata completeness only. This is not an accuracy, truth, reliability, or evidence-verification score.",fields:rows};
+}
+
+return Object.freeze({definitions,scenarios,ENGINE_VERSION,normalize,calculate,monteCarlo,sensitivity,assumptionQuality});
 })();
 if(typeof module!=="undefined" && module.exports) module.exports=LTASimulatorEngine;
 if(typeof window!=="undefined") window.LTASimulatorEngine=LTASimulatorEngine;
