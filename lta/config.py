@@ -80,18 +80,18 @@ class TenantConfig:
 class Settings:
     policy_dir: str = "./policy_packs"
     audit_db_url: str = "sqlite:///./lucid_audit_ledger.db"
-    audit_db_auth_token: Optional[str] = field(default=None, repr=False)
     redis_url: Optional[str] = ""
     upstream_timeout_s: float = 10.0
     environment: str = "production"
     default_provider: str = "mock"
     tenants: Dict[str, TenantConfig] = field(default_factory=dict)
     hmac_audit_db_path: str = ""
-    hmac_audit_auth_token: Optional[str] = field(default=None, repr=False)
     audit_hmac_key: Optional[bytes] = None
     audit_verify_ttl_sec: float = 30.0
     api_key_pepper: Optional[bytes] = field(default=None, repr=False)
     commit: str = "unknown"
+    audit_db_auth_token: Optional[str] = field(default=None, repr=False)
+    hmac_audit_auth_token: Optional[str] = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
         self.upstream_timeout_s = _validate_finite_positive_float(
