@@ -228,9 +228,27 @@ The Lab is not "full LTA coverage" until:
 - The existing six-model Business Simulation functionality remains intact.
 - Documentation states that the Lab is a testing aid and not a conformity assessment or certification.
 
-## 11. Immediate implementation sequence
+## 11. Implementation progress
 
-1. Add an executable capability inventory test that checks route/control coverage against the source and fails when a new production capability has no Lab mapping.
-2. Add the isolation contract and test fixtures.
-3. Implement the ephemeral simulation runtime and one end-to-end guard pipeline scenario.
-4. Add the remaining control modules incrementally, each with positive/negative tests and visible fidelity labels.
+### Phase B — first isolated runtime slice
+
+The branch now contains an initial Python simulation runtime in `lta/simulator_runtime.py`. It reuses the production `PolicyEngine` for guard decisions and the production `AuditLedger` with a per-run in-memory SQLite database. The policy engine receives a fresh empty temporary directory, so repository policy files and operator-supplied policy paths are not loaded.
+
+The first scenario is intentionally narrow:
+- Synthetic-only, bounded guard requests with a fixed policy allowlist.
+- Direct reuse of LTA input policy evaluation, including injection blocking and redaction behavior.
+- Mock provider identity only; no provider adapter is invoked.
+- Only prompt SHA-256, decision metadata, and synthetic markers are written to the ephemeral ledger; raw prompt content is not persisted.
+- Audit-chain verification is returned with each run.
+- Explicit `source_reused` fidelity and `production_evidence: false` labels.
+
+This is a first vertical slice, not full framework coverage. Authentication/RBAC, tenant isolation, the complete FastAPI request path, output inspection, rate limiting, shadow mode, HMAC, provider fault simulation, governance lifecycle, and metrics scenarios remain future work. The runtime does not load production settings or credentials and must not be interpreted as a production integration test.
+
+### Next implementation sequence
+
+1. Run the new Python isolation and behavior tests in CI; promote the capability status only after they pass.
+2. Add the full request-contract, authentication/RBAC, tenant-isolation and rate-limit scenarios.
+3. Add provider contract mocks, output checks, shadow-mode behavior, and fault injection.
+4. Add audit tamper, provenance, HMAC and checkpoint scenarios using only per-run ephemeral keys and stores.
+5. Add deterministic manifests, control-level reports, and governance lifecycle simulation.
+6. Add drift checks so new production routes and controls cannot silently remain unmapped.
