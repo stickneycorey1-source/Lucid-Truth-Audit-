@@ -178,6 +178,8 @@ function run() {
   projection.append(tr);
  }
  renderPerformanceChart(result.projection);renderCashChart(result);renderScenarioChart(comparisons);makeReport(result,comparisons,values);
+ reportText("reportSensitivity",$("reportSensitivity").textContent+" Monte Carlo annual operating-profit P10/P50/P90: "+money(mc.metrics.operating_profit_usd.p10)+" / "+money(mc.metrics.operating_profit_usd.p50)+" / "+money(mc.metrics.operating_profit_usd.p90)+". Simulated loss frequency: "+pct(mc.metrics.probability_of_operating_loss_pct)+"; cash-breach frequency: "+pct(mc.metrics.probability_of_cash_breach_pct)+". These are conditional on the stated independent uniform input shocks, not calibrated real-world probabilities.");
+ if(lastReport) lastReport.sensitivity=$("reportSensitivity").textContent;
  let message=result.profit>=0?"Current monthly operating result is positive.":"Current monthly operating result is negative.";
  if(result.break_even_volume===null) message+=" Unit contribution is zero or negative; no finite break-even volume is calculated.";
  if(result.runway_months!==null) message+=" Projected cash depletion occurs at approximately "+number(result.runway_months)+" months.";
