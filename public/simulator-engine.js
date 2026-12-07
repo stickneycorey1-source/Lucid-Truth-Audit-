@@ -226,11 +226,11 @@ function assumptionQuality(model,input,metadata={}) {
     const source=typeof meta.source==="string"&&meta.source.trim().length>0;
     const asOf=typeof meta.as_of==="string"&&meta.as_of.trim().length>0;
     const owner=typeof meta.owner==="string"&&meta.owner.trim().length>0;
-    return {key,label,value:normalized[key],status:!provided?"defaulted":(source&&asOf&&owner?"documented":"user_supplied_unverified"),source_recorded:source,as_of_recorded:asOf,owner_recorded:owner};
+    return {key,label,value:normalized[key],status:!provided?"defaulted":(source&&asOf&&owner?"documented":"unverified_input"),source_recorded:source,as_of_recorded:asOf,owner_recorded:owner};
   });
   const documented=rows.filter(x=>x.status==="documented").length;
   const supplied=rows.filter(x=>x.status!=="defaulted").length;
-  return {model,field_count:fields.length,documented_count:documented,user_supplied_count:supplied,defaulted_count:fields.length-supplied,documentation_coverage_pct:fields.length?documented/fields.length*100:0,interpretation:"Metadata completeness only. This is not an accuracy, truth, reliability, or evidence-verification score.",fields:rows};
+  return {model,field_count:fields.length,documented_count:documented,present_count:supplied,defaulted_count:fields.length-supplied,documentation_coverage_pct:fields.length?documented/fields.length*100:0,interpretation:"Metadata completeness only. This is not an accuracy, truth, reliability, or evidence-verification score.",fields:rows};
 }
 
 return Object.freeze({definitions,scenarios,ENGINE_VERSION,normalize,calculate,monteCarlo,sensitivity,assumptionQuality});
