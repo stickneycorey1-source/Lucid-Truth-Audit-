@@ -60,12 +60,24 @@ def test_remote_turso_connection_uses_serverless_driver(monkeypatch):
         isolation_level=None,
     )
     assert conn is fake
-    assert conn.row_factory is _FakeRow
+    assert conn.row_factory is not _FakeRow
     assert captured == {
         "url": "libsql://audit.example.turso.io",
         "auth_token": "unit-test-token",
         "isolation_level": None,
     }
+
+    class _Cursor:
+        description = [
+            ("seq_id", None, None, None, None, None, None),
+            ("entry_hash", None, None, None, None, None, None),
+        ]
+
+    row = conn.row_factory(_Cursor(), (9, "a" * 64))
+    assert row["seq_id"] == 9
+    assert row[0] == 9
+    assert row["entry_hash"] == "a" * 64
+    assert dict(row) == {"seq_id": 9, "entry_hash": "a" * 64}
 
 
 def test_local_sqlite_connection_remains_supported(tmp_path):
