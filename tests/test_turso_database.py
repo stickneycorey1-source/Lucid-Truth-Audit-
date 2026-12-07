@@ -1,0 +1,232 @@
+from __future__ import annotations
+
+import sqlite3
+import sys
+from types import SimpleNamespace
+
+import pytest
+
+from lta.database import connect_database, is_turso_url, sqlite_path
+from lta.config import Settings
+
+
+class _FakeConnection:
+    def __init__(self):
+        self.row_factory = None
+        self.closed = False
+
+    def close(self):
+        self.closed = True
+
+
+class _FakeRow:
+    pass
+
+
+def test_turso_url_detection_and_sqlite_url_resolution(tmp_path):
+    assert is_turso_url("libsql://ledger.example.turso.io")
+    assert is_turso_url("turso://ledger.example.turso.io")
+    assert not is_turso_url("sqlite:///ledger.db")
+    assert sqlite_path("sqlite:///ledger.db") == "ledger.db"
+    assert sqlite_path("sqlite:///:memory:") == ":memory:"
+    assert sqlite_path(str(tmp_path / "ledger.db")) == str(tmp_path / "ledger.db")
+    with pytest.raises(ValueError, match="Unsupported audit database URL scheme"):
+        sqlite_path("postgresql://db.example/ledger")
+
+
+def test_remote_turso_requires_auth_token_and_never_falls_back_to_file(tmp_path):
+    remote_url = "libsql://no-file-should-be-created.example.turso.io"
+    with pytest.raises(ValueError, match="database-scoped auth token"):
+        connect_database(remote_url)
+    assert not (tmp_path / remote_url).exists()
+
+
+def test_remote_turso_connection_uses_serverless_driver(monkeypatch):
+    fake = _FakeConnection()
+    captured = {}
+
+    def connect(url, *, auth_token, isolation_level):
+        captured.update(url=url, auth_token=auth_token, isolation_level=isolation_level)
+        return fake
+
+    monkeypatch.setitem(
+        sys.modules,
+        "turso_serverless",
+        SimpleNamespace(connect=connect, Row=_FakeRow),
+    )
+    conn = connect_database(
+        "libsql://audit.example.turso.io",
+        auth_token="unit-test-token",
+        isolation_level=None,
+    )
+    assert conn is fake
+    assert conn.row_factory is _FakeRow
+    assert captured == {
+        "url": "libsql://audit.example.turso.io",
+        "auth_token": "unit-test-token",
+        "isolation_level": None,
+    }
+
+
+def test_local_sqlite_connection_remains_supported(tmp_path):
+    path = tmp_path / "local.db"
+    conn = connect_database(str(path))
+    try:
+        conn.execute("CREATE TABLE sample (id INTEGER PRIMARY KEY)")
+        conn.execute("INSERT INTO sample DEFAULT VALUES")
+        conn.commit()
+        assert conn.execute("SELECT COUNT(*) FROM sample").fetchone()[0] == 1
+        assert conn.row_factory is sqlite3.Row
+    finally:
+        conn.close()
+
+
+def test_settings_require_distinct_remote_database_tokens():
+    with pytest.raises(ValueError, match="LTA_AUDIT_DB_AUTH_TOKEN"):
+        Settings(audit_db_url="libsql://primary.example.turso.io")
+
+    with pytest.raises(ValueError, match="LTA_HMAC_AUDIT_DB_AUTH_TOKEN"):
+        Settings(
+            hmac_audit_db_path="libsql://hmac.example.turso.io",
+            hmac_audit_db_auth_token=None,
+            audit_hmac_key=b"k" * 32,
+        )
+
+    with pytest.raises(ValueError, match="AUDIT_HMAC_KEY"):
+        Settings(
+            hmac_audit_db_path="libsql://hmac.example.turso.io",
+            hmac_audit_db_auth_token="unit-test-token",
+        )
+
+
+def test_settings_hide_database_tokens_from_repr():
+    cfg = Settings(
+        audit_db_url="libsql://primary.example.turso.io",
+        audit_db_auth_token="primary-test-token",
+        hmac_audit_db_path="libsql://hmac.example.turso.io",
+        hmac_audit_db_auth_token="hmac-test-token",
+        audit_hmac_key=b"k" * 32,
+    )
+    rendered = repr(cfg)
+    assert "primary-test-token" not in rendered
+    assert "hmac-test-token" not in rendered
+    assert "audit_db_auth_token" not in rendered
+    assert "hmac_audit_db_auth_token" not in rendered
+
+
+def test_two_ledger_instances_serialize_concurrent_hash_chain_appends(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from lta.audit_ledger import AuditLedger
+
+    database_file = tmp_path / "shared-ledger.db"
+    first = AuditLedger(f"sqlite:///{database_file}")
+    second = AuditLedger(f"sqlite:///{database_file}")
+    ledgers = [first, second]
+    try:
+        def append(index: int):
+            return ledgers[index % 2].record(
+                tenant_id="concurrency-test",
+                event_type="test.concurrent_append",
+                action="ALLOW",
+                payload={"index": index},
+            )
+
+        with ThreadPoolExecutor(max_workers=8) as executor:
+            records = list(executor.map(append, range(48)))
+        assert len({record.seq_id for record in records}) == 48
+        valid, count, reason = first.verify_chain()
+        assert valid is True
+        assert count == 48
+        assert reason is None
+    finally:
+        first.close()
+        second.close()
+
+
+def test_from_env_reads_two_distinct_turso_urls_and_tokens(monkeypatch):
+    monkeypatch.setenv("LTA_AUDIT_DB_URL", "libsql://primary.example.turso.io")
+    monkeypatch.setenv("LTA_AUDIT_DB_AUTH_TOKEN", "primary-token-value")
+    monkeypatch.setenv("LTA_HMAC_AUDIT_DB_URL", "libsql://hmac.example.turso.io")
+    monkeypatch.setenv("LTA_HMAC_AUDIT_DB_AUTH_TOKEN", "hmac-token-value")
+    monkeypatch.setenv("AUDIT_HMAC_KEY", "h" * 40)
+    monkeypatch.setenv("AUDIT_DB_PATH", "/stale/legacy/path.db")
+
+    cfg = Settings.from_env()
+
+    assert cfg.audit_db_url == "libsql://primary.example.turso.io"
+    assert cfg.audit_db_auth_token == "primary-token-value"
+    assert cfg.hmac_audit_db_path == "libsql://hmac.example.turso.io"
+    assert cfg.hmac_audit_db_auth_token == "hmac-token-value"
+    assert cfg.audit_hmac_key == b"h" * 40
+
+
+def test_remote_hmac_store_uses_separate_token_and_skips_filesystem(monkeypatch, tmp_path):
+    import lta.hmac_audit as hmac_module
+
+    class _Cursor:
+        def fetchone(self):
+            return (1,)
+
+    class _RemoteConnection:
+        def __init__(self):
+            self.schema = None
+            self.closed = False
+
+        def executescript(self, sql):
+            self.schema = sql
+
+        def execute(self, sql, parameters=()):
+            return _Cursor()
+
+        def close(self):
+            self.closed = True
+
+    remote_conn = _RemoteConnection()
+    calls = []
+
+    def fake_connect(url, **kwargs):
+        calls.append((url, kwargs))
+        return remote_conn
+
+    monkeypatch.setattr(hmac_module, "connect_database", fake_connect)
+    remote_url = "libsql://hmac.example.turso.io"
+    log = hmac_module.HmacAuditLog(remote_url, b"h" * 32, auth_token="hmac-db-token")
+
+    assert log._remote is True
+    assert remote_conn.schema and "CREATE TABLE IF NOT EXISTS audit_events" in remote_conn.schema
+    assert calls[0][0] == remote_url
+    assert calls[0][1]["auth_token"] == "hmac-db-token"
+    assert log.ping() is True
+    assert calls[1][0] == remote_url
+
+
+def test_two_hmac_instances_serialize_concurrent_appends(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from lta.hmac_audit import HmacAuditLog
+
+    database_file = tmp_path / "shared-hmac.db"
+    key = b"h" * 32
+    first = HmacAuditLog(str(database_file), key)
+    second = HmacAuditLog(str(database_file), key)
+    logs = [first, second]
+
+    def append(index: int):
+        return logs[index % 2].record("concurrency-test", "audit.concurrent", ref=str(index))
+
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        records = list(executor.map(append, range(48)))
+    assert len({record["id"] for record in records}) == 48
+    assert first.verify() == {
+        "ok": True,
+        "checked": 48,
+        "broken_at": None,
+        "reason": None,
+    }
+    assert first.verify() == {
+        "ok": True,
+        "checked": 48,
+        "broken_at": None,
+        "reason": None,
+    }

@@ -5,10 +5,11 @@ from datetime import datetime, timezone
 import hashlib
 import json
 import math
-import sqlite3
 import threading
 from typing import Any, Optional
 import uuid
+
+from lta.database import connect_database, is_turso_url, sqlite_path
 
 
 def _clamp_latency(value: Any) -> float:
@@ -128,28 +129,34 @@ class AuditRecord:
 
 
 class AuditLedger:
-    """Hash-chained audit ledger backed by SQLite.
+    """Hash-chained audit ledger backed by local SQLite or remote Turso.
 
-    PostgreSQL URLs are rejected explicitly. This implementation
-    must never silently substitute ephemeral storage for a
-    requested persistent database.
+    Unsupported database URLs are rejected; a requested remote database
+    is never silently replaced with a local or in-memory SQLite file.
     """
 
     GENESIS_HASH = "0" * 64
 
-    def __init__(self, db_url: str = "sqlite:///:memory:", *, pool: Any = None) -> None:
+    def __init__(
+        self,
+        db_url: str = "sqlite:///:memory:",
+        *,
+        pool: Any = None,
+        auth_token: Optional[str] = None,
+    ) -> None:
         self.db_url = (db_url or "sqlite:///:memory:").strip()
         if self.db_url.lower().startswith(("postgres://", "postgresql://")):
             raise ValueError(
-                "PostgreSQL URLs are not supported by this SQLite-only AuditLedger. "
-                "Refusing to fall back to in-memory SQLite; configure a persistent "
-                "sqlite:/// database path or use a PostgreSQL-capable ledger backend."
+                "PostgreSQL URLs are not supported by AuditLedger. Configure local SQLite "
+                "or a supported remote Turso database."
             )
+        self.auth_token = auth_token
+        self._remote = is_turso_url(self.db_url)
         self._pool = pool
         self._lock = threading.Lock()
         self._schema_initialized = False
         self._closed = False
-        self._connection: Optional[sqlite3.Connection] = None
+        self._connection: Any = None
 
         self.reopen()
 
@@ -160,16 +167,26 @@ class AuditLedger:
             if self._connection is not None:
                 try:
                     self._connection.close()
-                except sqlite3.Error:
+                except Exception:
                     pass
-            sqlite_path = self._resolve_sqlite_path(self.db_url)
-            self._connection = sqlite3.connect(sqlite_path, check_same_thread=False)
-            self._connection.row_factory = sqlite3.Row
-            if sqlite_path != ":memory:":
-                try:
-                    self._connection.execute("PRAGMA journal_mode=WAL;")
-                except sqlite3.Error:
-                    pass
+            if self._remote:
+                self._connection = connect_database(
+                    self.db_url,
+                    auth_token=self.auth_token,
+                    isolation_level="DEFERRED",
+                )
+            else:
+                sqlite_file = self._resolve_sqlite_path(self.db_url)
+                self._connection = connect_database(
+                    sqlite_file,
+                    isolation_level="DEFERRED",
+                    check_same_thread=False,
+                )
+                if sqlite_file != ":memory:":
+                    try:
+                        self._connection.execute("PRAGMA journal_mode=WAL;")
+                    except Exception:
+                        pass
             self._closed = False
             self._ensure_schema()
 
@@ -181,11 +198,7 @@ class AuditLedger:
         if db_url.startswith("sqlite://"):
             path = db_url[len("sqlite://") :]
             return path if path else ":memory:"
-        if db_url.startswith(("postgres://", "postgresql://")):
-            raise ValueError(
-                "PostgreSQL URLs are not supported by this SQLite-only AuditLedger."
-            )
-        return db_url
+        return sqlite_path(db_url)
 
     def _ensure_schema(self) -> None:
         if getattr(self, "_schema_initialized", False):
@@ -269,7 +282,7 @@ class AuditLedger:
 
         self._schema_initialized = True
 
-    def _check_open(self) -> sqlite3.Connection:
+    def _check_open(self) -> Any:
         if self._closed or self._connection is None:
             self.reopen()
         if self._connection is None:
@@ -330,6 +343,9 @@ class AuditLedger:
             conn = self._check_open()
             self._ensure_schema()
             try:
+                # Sequence allocation, previous-hash read, and insert must be
+                # serialized across processes/instances, not just this object's lock.
+                conn.execute("BEGIN IMMEDIATE")
                 row = conn.execute(
                     "SELECT seq_id, entry_hash FROM audit_events ORDER BY seq_id DESC LIMIT 1"
                 ).fetchone()
@@ -348,10 +364,7 @@ class AuditLedger:
                     "prev_hash": prev_hash,
                 }
                 provenance_json = _canonical_json(provenance_doc)
-                prov_json_sha = hashlib.sha256(
-                    provenance_json.encode("utf-8")
-                ).hexdigest()
-
+                prov_json_sha = hashlib.sha256(provenance_json.encode("utf-8")).hexdigest()
                 entry_hash = _compute_entry_hash(
                     seq_id=next_seq,
                     audit_id=audit_id,
@@ -367,36 +380,23 @@ class AuditLedger:
                     provenance_json_sha256=prov_json_sha,
                 )
                 prov_hash = provenance_hash or entry_hash
-
-                with conn:
-                    conn.execute(
-                        """
-                        INSERT INTO audit_events (
-                            seq_id, audit_id, timestamp, tenant_id, endpoint, event_type,
-                            action, provider, latency_ms, policy_version, payload_json,
-                            prev_hash, entry_hash, provenance_hash,
-                            provenance_json, provenance_json_sha256
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                        """,
-                        (
-                            next_seq,
-                            audit_id,
-                            ts,
-                            tenant_id,
-                            endpoint,
-                            event_type,
-                            action,
-                            provider,
-                            clean_latency,
-                            effective_policy_version,
-                            _canonical_json(safe_payload),
-                            prev_hash,
-                            entry_hash,
-                            prov_hash,
-                            provenance_json,
-                            prov_json_sha,
-                        ),
-                    )
+                conn.execute(
+                    """
+                    INSERT INTO audit_events (
+                        seq_id, audit_id, timestamp, tenant_id, endpoint, event_type,
+                        action, provider, latency_ms, policy_version, payload_json,
+                        prev_hash, entry_hash, provenance_hash,
+                        provenance_json, provenance_json_sha256
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        next_seq, audit_id, ts, tenant_id, endpoint, event_type,
+                        action, provider, clean_latency, effective_policy_version,
+                        _canonical_json(safe_payload), prev_hash, entry_hash,
+                        prov_hash, provenance_json, prov_json_sha,
+                    ),
+                )
+                conn.commit()
             except Exception:
                 try:
                     conn.rollback()

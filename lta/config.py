@@ -80,13 +80,15 @@ class TenantConfig:
 class Settings:
     policy_dir: str = "./policy_packs"
     audit_db_url: str = "sqlite:///./lucid_audit_ledger.db"
+    audit_db_auth_token: Optional[str] = field(default=None, repr=False)
     redis_url: Optional[str] = ""
     upstream_timeout_s: float = 10.0
     environment: str = "production"
     default_provider: str = "mock"
     tenants: Dict[str, TenantConfig] = field(default_factory=dict)
     hmac_audit_db_path: str = ""
-    audit_hmac_key: Optional[bytes] = None
+    hmac_audit_db_auth_token: Optional[str] = field(default=None, repr=False)
+    audit_hmac_key: Optional[bytes] = field(default=None, repr=False)
     audit_verify_ttl_sec: float = 30.0
     api_key_pepper: Optional[bytes] = field(default=None, repr=False)
     commit: str = "unknown"
@@ -95,6 +97,14 @@ class Settings:
         self.upstream_timeout_s = _validate_finite_positive_float(
             self.upstream_timeout_s, "upstream_timeout_s"
         )
+        remote_ledger = self.audit_db_url.strip().lower().startswith(("libsql://", "turso://"))
+        if remote_ledger and not (self.audit_db_auth_token or "").strip():
+            raise ValueError("LTA_AUDIT_DB_AUTH_TOKEN is required for remote Turso ledger storage")
+        if self.hmac_audit_db_path.strip().lower().startswith(("libsql://", "turso://")):
+            if not (self.hmac_audit_db_auth_token or "").strip():
+                raise ValueError("LTA_HMAC_AUDIT_DB_AUTH_TOKEN is required for remote Turso HMAC storage")
+            if self.audit_hmac_key is None:
+                raise ValueError("AUDIT_HMAC_KEY is required when remote Turso HMAC storage is configured")
         if self.api_key_pepper is None:
             try:
                 self.api_key_pepper = load_api_key_pepper()
@@ -127,7 +137,8 @@ class Settings:
     @classmethod
     def from_env(cls) -> "Settings":
         policy_dir = os.environ.get("LTA_POLICY_DIR", "./policy_packs")
-        audit_db_url = os.environ.get("LTA_AUDIT_DB_URL", "sqlite:///./lucid_audit_ledger.db")
+        audit_db_url = os.environ.get("LTA_AUDIT_DB_URL", "sqlite:///./lucid_audit_ledger.db").strip()
+        audit_db_auth_token = os.environ.get("LTA_AUDIT_DB_AUTH_TOKEN", "").strip() or None
         redis_url = os.environ.get("LTA_REDIS_URL", "")
         environment = os.environ.get("LTA_ENV", "production")
         default_provider = os.environ.get("LTA_DEFAULT_PROVIDER", "mock")
@@ -293,8 +304,14 @@ class Settings:
         if raw_hmac and hmac_bytes is None:
             logger.warning("HMAC audit log DISABLED: AUDIT_HMAC_KEY / LTA_AUDIT_HMAC_KEY is shorter than 32 characters.")
         default_hmac_db = "/var/data/lta_hmac_audit.db" if os.path.isdir("/var/data") else "./lta_hmac_audit.db"
-        hmac_db_path = (os.environ.get("AUDIT_DB_PATH") or os.environ.get("LTA_HMAC_AUDIT_DB_PATH") or default_hmac_db).strip()
-        if os.environ.get("AUDIT_DB_PATH"):
+        hmac_db_path = (
+            os.environ.get("LTA_HMAC_AUDIT_DB_URL")
+            or os.environ.get("AUDIT_DB_PATH")
+            or os.environ.get("LTA_HMAC_AUDIT_DB_PATH")
+            or default_hmac_db
+        ).strip()
+        hmac_db_auth_token = os.environ.get("LTA_HMAC_AUDIT_DB_AUTH_TOKEN", "").strip() or None
+        if os.environ.get("AUDIT_DB_PATH") and not os.environ.get("LTA_HMAC_AUDIT_DB_URL"):
             logger.warning(
                 "AUDIT_DB_PATH is set and is used as the HMAC audit DB path (%s). "
                 "This was the SQLite ledger path in older versions; remove it if it is stale.",
@@ -308,12 +325,14 @@ class Settings:
         return cls(
             policy_dir=policy_dir,
             audit_db_url=audit_db_url,
+            audit_db_auth_token=audit_db_auth_token,
             redis_url=redis_url,
             upstream_timeout_s=upstream_timeout_s,
             environment=environment,
             default_provider=default_provider,
             tenants=tenants,
             hmac_audit_db_path=hmac_db_path,
+            hmac_audit_db_auth_token=hmac_db_auth_token,
             audit_hmac_key=hmac_bytes,
             audit_verify_ttl_sec=verify_ttl,
             api_key_pepper=api_key_pepper,

@@ -34,6 +34,7 @@ from lta.audit_ledger import (
 from lta.config import Settings, TenantConfig
 from lta.credential_hashing import hash_api_key
 from lta.hmac_audit import HmacAuditLog
+from lta.database import is_turso_url
 from lta.metrics import MetricsRegistry
 from lta.policy_engine import PolicyEngine
 from lta.providers import UpstreamProviderError, call_upstream
@@ -352,7 +353,7 @@ def _extract_entry_hash(recorded: Any, fallback_seed: str = "") -> str:
 
 
 def _resolve_sqlite_path(db_url: Optional[str]) -> Optional[str]:
-    if not db_url:
+    if not db_url or is_turso_url(db_url):
         return None
     if db_url.startswith("sqlite:///"):
         path = db_url[len("sqlite:///"):]
@@ -591,7 +592,7 @@ class StreamingBodyLimitMiddleware:
 def create_app(settings: Optional[Settings] = None) -> FastAPI:
     cfg = settings or Settings.from_env()
     policy_engine = PolicyEngine(cfg.policy_dir)
-    audit_ledger = AuditLedger(cfg.audit_db_url)
+    audit_ledger = AuditLedger(cfg.audit_db_url, auth_token=cfg.audit_db_auth_token)
     rate_limiter = SlidingWindowRateLimiter(redis_url=cfg.redis_url)
     auth_fail_limiter = SlidingWindowRateLimiter(redis_url=cfg.redis_url)
     auth_fail_limit_rpm = int(os.getenv("LTA_AUTH_FAIL_LIMIT_RPM", "20"))
@@ -671,9 +672,15 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     hmac_audit = None
     if cfg.audit_hmac_key:
         try:
-            hmac_audit = HmacAuditLog(cfg.hmac_audit_db_path, cfg.audit_hmac_key)
+            hmac_audit = HmacAuditLog(
+                cfg.hmac_audit_db_path,
+                cfg.audit_hmac_key,
+                auth_token=cfg.hmac_audit_db_auth_token,
+            )
         except Exception as exc:
             logger.error("Failed to initialize HMAC audit log: %s", type(exc).__name__)
+            if is_turso_url(cfg.hmac_audit_db_path):
+                raise
     fastapi_app.state.hmac_audit = hmac_audit
 
     def _resolve_runtime_provenance(
@@ -1275,6 +1282,10 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     @fastapi_app.get("/readyz")
     async def readyz(response: Response) -> Dict[str, Any]:
         ledger_ok = audit_ledger.ping()
+        hmac_configured = bool(cfg.audit_hmac_key) or is_turso_url(cfg.hmac_audit_db_path)
+        hmac_audit_ok = (
+            hmac_audit is not None and hmac_audit.ping()
+        ) if hmac_configured else True
         packs = policy_engine.list_packs()
         rate_limiter_shared = rate_limiter.uses_shared_backend
         try:
@@ -1282,13 +1293,14 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         except RateLimiterUnavailable:
             rate_limiter_ok = False
 
-        ready = bool(ledger_ok and packs and rate_limiter_ok)
+        ready = bool(ledger_ok and hmac_audit_ok and packs and rate_limiter_ok)
         if not ready:
             response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
         return {
             "ready": ready,
             "database_ok": ledger_ok,
             "ledger_ok": ledger_ok,
+            "hmac_audit_ok": hmac_audit_ok,
             "rate_limiter_ok": rate_limiter_ok,
             "rate_limiter_shared": rate_limiter_shared,
             "policies_loaded": len(packs),
