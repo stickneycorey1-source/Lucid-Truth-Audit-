@@ -141,6 +141,21 @@ function renderSensitivityTable(result) {
   tr.append(label,low,high,impact);body.append(tr);
  });
 }
+
+function readAssumptionMetadata() {
+ const raw=$("assumptionMetadata").value.trim();
+ if(!raw) { reportText("assumptionMetadataState","No source metadata supplied; all assumptions remain unverified.");return {}; }
+ try {
+  const value=JSON.parse(raw);
+  if(!value||typeof value!=="object"||Array.isArray(value)) throw new Error("Metadata must be a JSON object keyed by assumption name.");
+  reportText("assumptionMetadataState","Metadata parsed locally. A field is documented only when source, as_of (YYYY-MM-DD), and owner are all present.");
+  return value;
+ } catch(error) {
+  reportText("assumptionMetadataState","Metadata JSON is invalid: "+error.message+" All assumptions remain unverified.");
+  return {};
+ }
+}
+
 function renderAssumptionQuality(result) {
  reportText("assumptionQualitySummary",result.documented_count+" of "+result.field_count+" assumptions have source, date, and owner metadata recorded ("+pct(result.documentation_coverage_pct)+"). "+result.defaulted_count+" fields are absent from the input object.");
  reportText("assumptionQualityCaveat",result.interpretation+" Inputs without complete metadata remain unverified; this interface does not validate the source record.");
@@ -164,7 +179,7 @@ function run() {
  const comparisons=Object.keys(Engine.scenarios).map(s=>Engine.calculate(selected,values,s));
  const mc=Engine.monteCarlo(selected,values,scenario,{iterations:Number($("mcIterations").value),seed:Number($("mcSeed").value)});
  const sensitivityAnalysis=Engine.sensitivity(selected,values,scenario);
- const quality=Engine.assumptionQuality(selected,values,{});
+ const assumptionMetadata=readAssumptionMetadata();\n const quality=Engine.assumptionQuality(selected,values,assumptionMetadata);
  renderMonteCarlo(mc);renderSensitivityTable(sensitivityAnalysis);renderAssumptionQuality(quality);
  const sensitivity=$("sensitivity");sensitivity.replaceChildren();
  const maxProfit=Math.max(1,...comparisons.map(x=>Math.abs(x.profit)));
@@ -190,7 +205,7 @@ function run() {
   receipt_type:"LTA_SYNTHETIC_BUSINESS_SIMULATION",receipt_version:2,engine_version:Engine.ENGINE_VERSION,
   generated_at:new Date().toISOString(),production_evidence:false,cryptographically_signed:false,
   model:result.model,model_name:Engine.definitions[selected].title,scenario,
-  assumptions:values,scenario_result:result,scenario_comparison:comparisons,monte_carlo:mc,sensitivity_analysis:sensitivityAnalysis,assumption_quality:quality,analytical_report:lastReport,
+  assumptions:values,scenario_result:result,scenario_comparison:comparisons,monte_carlo:mc,sensitivity_analysis:sensitivityAnalysis,assumption_metadata:assumptionMetadata,assumption_quality:quality,analytical_report:lastReport,
   methodology:{projection_months:12,revenue_growth_applies_to_volume:true,fixed_cost_inflation_applies_monthly:true,cash_runway_method:"Monthly operating profit is used as a simplified cash-flow proxy; first projected zero-cash crossing is linearly interpolated.",excluded_items:["taxes","capital expenditure","working capital","financing","debt service","payment timing","seasonality","bad debt","regulatory capital where applicable"]},
   limitations:["Synthetic data only; not real transactions or business records.","Not a forecast, valuation, credit decision, investment recommendation, or legal conclusion.","Not written to the LTA audit ledger and not cryptographically signed.","Model outputs depend entirely on user-supplied assumptions and simplified formulas."]
  };
