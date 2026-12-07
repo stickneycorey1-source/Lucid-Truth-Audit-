@@ -137,8 +137,16 @@ class Settings:
     @classmethod
     def from_env(cls) -> "Settings":
         policy_dir = os.environ.get("LTA_POLICY_DIR", "./policy_packs")
-        audit_db_url = os.environ.get("LTA_AUDIT_DB_URL", "sqlite:///./lucid_audit_ledger.db").strip()
-        audit_db_auth_token = os.environ.get("LTA_AUDIT_DB_AUTH_TOKEN", "").strip() or None
+        audit_db_url = (
+            os.environ.get("TURSO_DATABASE_URL")
+            or os.environ.get("LTA_AUDIT_DB_URL")
+            or "sqlite:///./lucid_audit_ledger.db"
+        ).strip()
+        audit_db_auth_token = (
+            os.environ.get("TURSO_AUTH_TOKEN")
+            or os.environ.get("LTA_AUDIT_DB_AUTH_TOKEN")
+            or ""
+        ).strip() or None
         redis_url = os.environ.get("LTA_REDIS_URL", "")
         environment = os.environ.get("LTA_ENV", "production")
         default_provider = os.environ.get("LTA_DEFAULT_PROVIDER", "mock")
@@ -305,13 +313,21 @@ class Settings:
             logger.warning("HMAC audit log DISABLED: AUDIT_HMAC_KEY / LTA_AUDIT_HMAC_KEY is shorter than 32 characters.")
         default_hmac_db = "/var/data/lta_hmac_audit.db" if os.path.isdir("/var/data") else "./lta_hmac_audit.db"
         hmac_db_path = (
-            os.environ.get("LTA_HMAC_AUDIT_DB_URL")
+            os.environ.get("TURSO_HMAC_DATABASE_URL")
+            or os.environ.get("LTA_HMAC_AUDIT_DB_URL")
             or os.environ.get("AUDIT_DB_PATH")
             or os.environ.get("LTA_HMAC_AUDIT_DB_PATH")
             or default_hmac_db
         ).strip()
-        hmac_db_auth_token = os.environ.get("LTA_HMAC_AUDIT_DB_AUTH_TOKEN", "").strip() or None
-        if os.environ.get("AUDIT_DB_PATH") and not os.environ.get("LTA_HMAC_AUDIT_DB_URL"):
+        hmac_db_auth_token = (
+            os.environ.get("TURSO_HMAC_AUTH_TOKEN")
+            or os.environ.get("LTA_HMAC_AUDIT_DB_AUTH_TOKEN")
+            or ""
+        ).strip() or None
+        if os.environ.get("AUDIT_DB_PATH") and not (
+            os.environ.get("TURSO_HMAC_DATABASE_URL")
+            or os.environ.get("LTA_HMAC_AUDIT_DB_URL")
+        ):
             logger.warning(
                 "AUDIT_DB_PATH is set and is used as the HMAC audit DB path (%s). "
                 "This was the SQLite ledger path in older versions; remove it if it is stale.",
