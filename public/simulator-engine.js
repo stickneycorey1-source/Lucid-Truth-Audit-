@@ -1,4 +1,4 @@
-const LTASimulatorEngine = 
+const LTASimulatorEngine = (() => {
 "use strict";
 const definitions = {
   saas: { title:"Enterprise SaaS", description:"Subscriptions plus enterprise licensing.", fields:[
