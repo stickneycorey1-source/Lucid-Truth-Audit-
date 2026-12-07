@@ -19,6 +19,54 @@ def test_runtime_loads_only_the_four_allowlisted_repository_policy_packs():
 
 
 
+
+def test_rate_limit_runtime_blocks_requests_after_the_sliding_window_limit():
+    with SimulationRuntime() as runtime:
+        result = runtime.run_rate_limit(
+            request_count=5,
+            limit=3,
+            window_seconds=60,
+            interval_seconds=0,
+        )
+        assert result["control_id"] == "resilience.rate_limit"
+        assert result["allowed_count"] == 3
+        assert result["blocked_count"] == 2
+        assert result["http_status"] == 429
+        assert result["outcomes"][-1]["allowed"] is False
+        assert result["retry_after_seconds"] == 60
+        assert result["audit"]["chain_valid"] is True
+
+
+def test_rate_limit_runtime_expires_entries_at_the_window_boundary():
+    with SimulationRuntime() as runtime:
+        result = runtime.run_rate_limit(
+            request_count=4,
+            limit=2,
+            window_seconds=10,
+            interval_seconds=5,
+        )
+        assert result["allowed_count"] == 4
+        assert result["blocked_count"] == 0
+        assert result["http_status"] == 200
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"request_count": 0},
+        {"request_count": 501},
+        {"request_count": True},
+        {"request_count": 2, "limit": 0},
+        {"request_count": 2, "window_seconds": float("inf")},
+        {"request_count": 2, "interval_seconds": -1},
+        {"request_count": 2, "principal": "unknown"},
+    ],
+)
+def test_rate_limit_runtime_rejects_invalid_scenario_bounds(kwargs):
+    with SimulationRuntime() as runtime:
+        with pytest.raises(SimulationInputError):
+            runtime.run_rate_limit(**kwargs)
+
 def test_identity_runtime_reuses_production_hashed_key_lookup():
     with SimulationRuntime() as runtime:
         result = runtime.run_authentication(
@@ -191,6 +239,8 @@ def test_runtime_makes_no_network_connections(monkeypatch):
     with SimulationRuntime() as runtime:
         result = runtime.run_guard("A harmless synthetic test prompt")
         assert result["audit"]["chain_valid"] is True
+        limited = runtime.run_rate_limit(2, limit=1)
+        assert limited["blocked_count"] == 1
 
 
 def test_runtime_is_closed_after_context_exit():
