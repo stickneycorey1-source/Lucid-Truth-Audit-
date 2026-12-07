@@ -20,6 +20,14 @@ services:
         value: "general_enterprise"
       - key: LTA_AUDIT_DB_URL
         value: "sqlite:////var/data/lta_audit_ledger.db"
+      - key: TURSO_DATABASE_URL
+        sync: false
+      - key: TURSO_AUTH_TOKEN
+        sync: false
+      - key: TURSO_HMAC_DATABASE_URL
+        sync: false
+      - key: TURSO_HMAC_AUTH_TOKEN
+        sync: false
       - key: LTA_INQUIRY_DB_PATH
         value: "/var/data/lta_inquiries.db"
       - key: LTA_CORS_ORIGINS
