@@ -30,6 +30,7 @@ from lta.audit_ledger import (
     compute_policy_digest,
 )
 from lta.config import Settings, TenantConfig, role_allows
+from lta.credential_hashing import hash_api_key
 from lta.hmac_audit import HmacAuditLog
 from lta.metrics import MetricsRegistry
 from lta.policy_engine import PolicyEngine
@@ -419,6 +420,12 @@ async def _app_lifespan(fastapi_app: FastAPI):
 
 def create_app(settings: Optional[Settings] = None) -> FastAPI:
     cfg = settings or Settings.from_env()
+    shadow_key = os.getenv("LTA_SHADOW_KEY", "").strip()
+    shadow_key_digest = None
+    if shadow_key:
+        if cfg.api_key_pepper is None:
+            raise ValueError("LTA_API_KEY_PEPPER is required when LTA_SHADOW_KEY is configured")
+        shadow_key_digest = hash_api_key(shadow_key, cfg.api_key_pepper)
     policy_engine = PolicyEngine(cfg.policy_dir)
     audit_ledger = AuditLedger(cfg.audit_db_url)
     rate_limiter = SlidingWindowRateLimiter(redis_url=cfg.redis_url)
@@ -660,10 +667,12 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 status_code=401,
                 detail=_blocked_detail("auth.missing_credentials", "Missing shadow ingest credentials"),
             )
-        shadow_key = os.getenv("LTA_SHADOW_KEY", "").strip()
-        if shadow_key:
-            # Compare as bytes: hmac.compare_digest raises TypeError on non-ASCII str.
-            if hmac.compare_digest(token.encode("utf-8"), shadow_key.encode("utf-8")):
+        if shadow_key_digest is not None:
+            try:
+                presented_digest = hash_api_key(token, cfg.api_key_pepper)
+            except ValueError:
+                presented_digest = ""
+            if hmac.compare_digest(presented_digest, shadow_key_digest):
                 return "shadow_ingest"
             raise HTTPException(
                 status_code=403,
