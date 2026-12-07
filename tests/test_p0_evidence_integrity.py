@@ -93,4 +93,3 @@ def test_shadow_failed_or_corrupt_audit_write_marks_unpersisted(
         assert body["degraded"] is True
         assert body["entry_hash"] == ""
         assert body["seq_id"] is None
-"
