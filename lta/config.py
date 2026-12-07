@@ -80,12 +80,14 @@ class TenantConfig:
 class Settings:
     policy_dir: str = "./policy_packs"
     audit_db_url: str = "sqlite:///./lucid_audit_ledger.db"
+    audit_db_auth_token: Optional[str] = field(default=None, repr=False)
     redis_url: Optional[str] = ""
     upstream_timeout_s: float = 10.0
     environment: str = "production"
     default_provider: str = "mock"
     tenants: Dict[str, TenantConfig] = field(default_factory=dict)
     hmac_audit_db_path: str = ""
+    hmac_audit_auth_token: Optional[str] = field(default=None, repr=False)
     audit_hmac_key: Optional[bytes] = None
     audit_verify_ttl_sec: float = 30.0
     api_key_pepper: Optional[bytes] = field(default=None, repr=False)
@@ -127,7 +129,12 @@ class Settings:
     @classmethod
     def from_env(cls) -> "Settings":
         policy_dir = os.environ.get("LTA_POLICY_DIR", "./policy_packs")
-        audit_db_url = os.environ.get("LTA_AUDIT_DB_URL", "sqlite:///./lucid_audit_ledger.db")
+        audit_db_url = (
+            os.environ.get("TURSO_DATABASE_URL")
+            or os.environ.get("LTA_AUDIT_DB_URL")
+            or "sqlite:///./lucid_audit_ledger.db"
+        ).strip()
+        audit_db_auth_token = os.environ.get("TURSO_AUTH_TOKEN")
         redis_url = os.environ.get("LTA_REDIS_URL", "")
         environment = os.environ.get("LTA_ENV", "production")
         default_provider = os.environ.get("LTA_DEFAULT_PROVIDER", "mock")
@@ -293,7 +300,13 @@ class Settings:
         if raw_hmac and hmac_bytes is None:
             logger.warning("HMAC audit log DISABLED: AUDIT_HMAC_KEY / LTA_AUDIT_HMAC_KEY is shorter than 32 characters.")
         default_hmac_db = "/var/data/lta_hmac_audit.db" if os.path.isdir("/var/data") else "./lta_hmac_audit.db"
-        hmac_db_path = (os.environ.get("AUDIT_DB_PATH") or os.environ.get("LTA_HMAC_AUDIT_DB_PATH") or default_hmac_db).strip()
+        hmac_db_path = (
+            os.environ.get("TURSO_HMAC_DATABASE_URL")
+            or os.environ.get("AUDIT_DB_PATH")
+            or os.environ.get("LTA_HMAC_AUDIT_DB_PATH")
+            or default_hmac_db
+        ).strip()
+        hmac_audit_auth_token = os.environ.get("TURSO_HMAC_AUTH_TOKEN")
         if os.environ.get("AUDIT_DB_PATH"):
             logger.warning(
                 "AUDIT_DB_PATH is set and is used as the HMAC audit DB path (%s). "
@@ -308,12 +321,14 @@ class Settings:
         return cls(
             policy_dir=policy_dir,
             audit_db_url=audit_db_url,
+            audit_db_auth_token=audit_db_auth_token,
             redis_url=redis_url,
             upstream_timeout_s=upstream_timeout_s,
             environment=environment,
             default_provider=default_provider,
             tenants=tenants,
             hmac_audit_db_path=hmac_db_path,
+            hmac_audit_auth_token=hmac_audit_auth_token,
             audit_hmac_key=hmac_bytes,
             audit_verify_ttl_sec=verify_ttl,
             api_key_pepper=api_key_pepper,
