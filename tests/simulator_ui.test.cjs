@@ -11,7 +11,7 @@ test("simulation UI script parses as valid JavaScript",()=>{
 
 test("simulation page exposes chart, report, and export regions",()=>{
  const html=fs.readFileSync("public/simulator.html","utf8");
- for(const id of ["performanceChart","cashChart","scenarioChart","reportExecutive","reportUnit","reportCash","reportSensitivity","reportRisks","reportActions","exportReport"])
+ for(const id of ["performanceChart","cashChart","scenarioChart","reportMetrics","reportExecutive","reportUnit","reportCash","reportSensitivity","reportRisks","reportActions","exportReport"])
   assert.match(html,new RegExp('id="'+id+'"'),"missing UI region: "+id);
  assert.match(html,/role="img"/);
  assert.match(html,/expert-style analytical report/i);
