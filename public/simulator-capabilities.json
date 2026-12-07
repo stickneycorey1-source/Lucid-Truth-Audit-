@@ -1,0 +1,373 @@
+{
+  "schema_version": "1.0.0",
+  "inventory_version": "4.0.0",
+  "source_commit": "e783c442fa550bbf60890c73e067bf5ce2a3d7a8",
+  "purpose": "Source-reviewed capability inventory for the isolated LTA Framework Digital Twin. This is not a compliance or security certification.",
+  "statuses": {
+    "implemented_and_tested": "Capability is present in source and has associated repository tests; the Lab still needs a dedicated scenario before it can claim simulation coverage.",
+    "implemented_source_reviewed": "Capability is present in source; test coverage or fidelity mapping needs further verification.",
+    "documented_or_planned": "Mentioned in documentation or roadmap but not verified as an implemented production capability.",
+    "not_present": "No implementation was found in the reviewed source baseline."
+  },
+  "trust_boundary": {
+    "synthetic_only": true,
+    "production_credentials_allowed": false,
+    "production_data_allowed": false,
+    "production_provider_calls_allowed": false,
+    "production_ledger_writes_allowed": false,
+    "all_generated_evidence_production_evidence": false
+  },
+  "capabilities": [
+    {
+      "id": "runtime.health",
+      "name": "Liveness endpoint",
+      "status": "implemented_and_tested",
+      "source": [
+        "lta/app.py"
+      ],
+      "routes": [
+        "GET /healthz"
+      ],
+      "lab_module": "operations"
+    },
+    {
+      "id": "runtime.readiness",
+      "name": "Readiness and dependency checks",
+      "status": "implemented_and_tested",
+      "source": [
+        "lta/app.py",
+        "lta/audit_ledger.py",
+        "lta/policy_engine.py"
+      ],
+      "routes": [
+        "GET /readyz"
+      ],
+      "lab_module": "operations"
+    },
+    {
+      "id": "runtime.version",
+      "name": "Build and commit metadata",
+      "status": "implemented_source_reviewed",
+      "source": [
+        "lta/app.py"
+      ],
+      "routes": [
+        "GET /version"
+      ],
+      "lab_module": "operations"
+    },
+    {
+      "id": "identity.api_key",
+      "name": "API-key authentication and hashed key lookup",
+      "status": "implemented_and_tested",
+      "source": [
+        "lta/config.py",
+        "lta/app.py"
+      ],
+      "routes": [
+        "GET /v1/policies",
+        "POST /api/v1/guard",
+        "POST /v1/chat/completions"
+      ],
+      "lab_module": "identity_access"
+    },
+    {
+      "id": "identity.rbac",
+      "name": "Tenant/admin role enforcement",
+      "status": "implemented_and_tested",
+      "source": [
+        "lta/app.py"
+      ],
+      "routes": [
+        "GET /v1/audit/verify",
+        "GET /v1/audit/export",
+        "GET /metrics",
+        "GET /v1/admin/inquiries"
+      ],
+      "lab_module": "identity_access"
+    },
+    {
+      "id": "identity.shadow_auth",
+      "name": "Separate shadow-ingestion authentication path",
+      "status": "implemented_and_tested",
+      "source": [
+        "lta/app.py"
+      ],
+      "routes": [
+        "POST /v1/shadow/ingest"
+      ],
+      "lab_module": "identity_access"
+    },
+    {
+      "id": "ingress.body_limit",
+      "name": "Streaming request body limit and security headers",
+      "status": "implemented_and_tested",
+      "source": [
+        "lta/app.py"
+      ],
+      "routes": [],
+      "lab_module": "request_pipeline"
+    },
+    {
+      "id": "request.validation",
+      "name": "Strict request schemas and bounded fields",
+      "status": "implemented_and_tested",
+      "source": [
+        "lta/app.py",
+        "lta/intake.py"
+      ],
+      "routes": [
+        "POST /api/v1/guard",
+        "POST /v1/chat/completions",
+        "POST /v1/shadow/ingest",
+        "POST /v1/inquiries"
+      ],
+      "lab_module": "request_pipeline"
+    },
+    {
+      "id": "policy.normalization",
+      "name": "Unicode normalization and encoded-text inspection",
+      "status": "implemented_and_tested",
+      "source": [
+        "lta/policy_engine.py",
+        "lta/app.py"
+      ],
+      "routes": [
+        "POST /api/v1/guard",
+        "POST /v1/chat/completions",
+        "POST /v1/shadow/ingest"
+      ],
+      "lab_module": "threat_lab"
+    },
+    {
+      "id": "policy.packs",
+      "name": "Versioned configurable policy packs",
+      "status": "implemented_and_tested",
+      "source": [
+        "lta/policy_engine.py",
+        "policy_packs/general_enterprise.yaml",
+        "policy_packs/finance_pci.yaml",
+        "policy_packs/healthcare_hipaa.yaml",
+        "policy_packs/logistics_fmcsa.yaml"
+      ],
+      "routes": [
+        "GET /v1/policies"
+      ],
+      "lab_module": "policy_workbench"
+    },
+    {
+      "id": "policy.redaction",
+      "name": "Sensitive-data detection and redaction",
+      "status": "implemented_and_tested",
+      "source": [
+        "lta/policy_engine.py",
+        "lta/app.py"
+      ],
+      "routes": [
+        "POST /api/v1/guard",
+        "POST /v1/chat/completions",
+        "POST /v1/shadow/ingest"
+      ],
+      "lab_module": "data_protection"
+    },
+    {
+      "id": "gateway.guard",
+      "name": "Single-input guard pipeline",
+      "status": "implemented_and_tested",
+      "source": [
+        "lta/app.py",
+        "lta/policy_engine.py"
+      ],
+      "routes": [
+        "POST /api/v1/guard"
+      ],
+      "lab_module": "request_pipeline"
+    },
+    {
+      "id": "gateway.chat",
+      "name": "Chat-completions gateway and output checks",
+      "status": "implemented_and_tested",
+      "source": [
+        "lta/app.py",
+        "lta/providers.py"
+      ],
+      "routes": [
+        "POST /v1/chat/completions"
+      ],
+      "lab_module": "gateway_provider"
+    },
+    {
+      "id": "provider.adapters",
+      "name": "Configured upstream provider adapters",
+      "status": "implemented_source_reviewed",
+      "source": [
+        "lta/providers.py",
+        "lta/config.py"
+      ],
+      "routes": [
+        "POST /v1/chat/completions"
+      ],
+      "lab_module": "gateway_provider",
+      "simulation_constraint": "Use deterministic mock adapters only; never make external provider calls."
+    },
+    {
+      "id": "resilience.rate_limit",
+      "name": "Tenant and authentication-failure rate limiting",
+      "status": "implemented_and_tested",
+      "source": [
+        "lta/rate_limiter.py",
+        "lta/app.py"
+      ],
+      "routes": [
+        "POST /api/v1/guard",
+        "POST /v1/chat/completions"
+      ],
+      "lab_module": "resilience"
+    },
+    {
+      "id": "shadow.ingest",
+      "name": "Shadow evaluation with prompt digest recording",
+      "status": "implemented_and_tested",
+      "source": [
+        "lta/app.py",
+        "lta/audit_ledger.py"
+      ],
+      "routes": [
+        "POST /v1/shadow/ingest"
+      ],
+      "lab_module": "shadow_mode"
+    },
+    {
+      "id": "audit.sha256_chain",
+      "name": "SHA-256 append-only audit chain and verification",
+      "status": "implemented_and_tested",
+      "source": [
+        "lta/audit_ledger.py"
+      ],
+      "routes": [
+        "GET /v1/audit/verify",
+        "GET /v1/audit/export"
+      ],
+      "lab_module": "evidence_integrity"
+    },
+    {
+      "id": "audit.provenance_binding",
+      "name": "Version-2 provenance digest binding",
+      "status": "implemented_and_tested",
+      "source": [
+        "lta/audit_ledger.py",
+        "lta/provenance.py"
+      ],
+      "routes": [
+        "GET /v1/audit/verify"
+      ],
+      "lab_module": "evidence_integrity"
+    },
+    {
+      "id": "audit.hmac",
+      "name": "Optional HMAC audit events and tenant checkpoints",
+      "status": "implemented_and_tested",
+      "source": [
+        "lta/hmac_audit.py",
+        "lta/app.py"
+      ],
+      "routes": [
+        "GET /v1/audit/events",
+        "POST /v1/audit/checkpoint",
+        "POST /v1/audit/checkpoint/verify"
+      ],
+      "lab_module": "evidence_integrity"
+    },
+    {
+      "id": "observability.metrics",
+      "name": "Prometheus metrics registry and export",
+      "status": "implemented_and_tested",
+      "source": [
+        "lta/metrics.py",
+        "lta/app.py"
+      ],
+      "routes": [
+        "GET /metrics"
+      ],
+      "lab_module": "observability"
+    },
+    {
+      "id": "intake.public",
+      "name": "Public commercial inquiry intake with consent and retention controls",
+      "status": "implemented_source_reviewed",
+      "source": [
+        "lta/intake.py"
+      ],
+      "routes": [
+        "POST /v1/inquiries"
+      ],
+      "lab_module": "intake_privacy"
+    },
+    {
+      "id": "intake.admin",
+      "name": "Admin-only inquiry review",
+      "status": "implemented_source_reviewed",
+      "source": [
+        "lta/intake.py",
+        "lta/app.py"
+      ],
+      "routes": [
+        "GET /v1/admin/inquiries"
+      ],
+      "lab_module": "intake_privacy"
+    },
+    {
+      "id": "business.financial_lab",
+      "name": "Six-model financial simulator with scenarios, Monte Carlo and sensitivity",
+      "status": "implemented_and_tested",
+      "source": [
+        "public/simulator-engine.js",
+        "public/simulator.js",
+        "public/simulator.html"
+      ],
+      "routes": [
+        "GET /simulator"
+      ],
+      "lab_module": "business_simulation"
+    },
+    {
+      "id": "governance.system_register",
+      "name": "Tenant-scoped AI-system inventory and version history",
+      "status": "not_present",
+      "source": [],
+      "routes": [],
+      "lab_module": "governance",
+      "notes": "Described in older docs but no corresponding implementation was found in the reviewed application source."
+    },
+    {
+      "id": "governance.requirements_catalogue",
+      "name": "Release-aware requirements catalogue",
+      "status": "not_present",
+      "source": [],
+      "routes": [],
+      "lab_module": "governance",
+      "notes": "Described in older docs/API reference but no corresponding implementation was found in the reviewed application source."
+    },
+    {
+      "id": "governance.applicability",
+      "name": "Append-only applicability assessments and supersession",
+      "status": "not_present",
+      "source": [],
+      "routes": [],
+      "lab_module": "governance",
+      "notes": "Described in older docs/API reference but no corresponding implementation was found in the reviewed application source."
+    },
+    {
+      "id": "regulatory.eu_ai_act",
+      "name": "EU AI Act traceability and applicability workbench",
+      "status": "documented_or_planned",
+      "source": [
+        "docs/OVERVIEW.md",
+        "docs/ARCHITECTURE.md"
+      ],
+      "routes": [],
+      "lab_module": "governance",
+      "notes": "Requires authoritative legal sources, version control and accountable human review; not an automated compliance determination."
+    }
+  ]
+}
