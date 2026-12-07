@@ -1,7 +1,6 @@
 {
   "schema_version": "1.0.0",
   "inventory_version": "4.0.0",
-  "source_commit": "e783c442fa550bbf60890c73e067bf5ce2a3d7a8",
   "purpose": "Source-reviewed capability inventory for the isolated LTA Framework Digital Twin. This is not a compliance or security certification.",
   "statuses": {
     "implemented_and_tested": "Capability is present in source and has associated repository tests; the Lab still needs a dedicated scenario before it can claim simulation coverage.",
@@ -385,5 +384,6 @@
       "lab_module": "framework_inventory",
       "notes": "Displays production implementation status; it is not a test execution result or security score."
     }
-  ]
+  ],
+  "production_source_commit": "e783c442fa550bbf60890c73e067bf5ce2a3d7a8"
 }
