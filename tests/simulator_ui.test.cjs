@@ -45,7 +45,8 @@ test("framework digital-twin panel loads the source-reviewed capability inventor
  const html=fs.readFileSync("public/simulator.html","utf8");
  const source=fs.readFileSync("public/simulator.js","utf8");
  const app=fs.readFileSync("lta/app.py","utf8");
- assert.match(html,/<h1>LTA Framework Digital Twin<\/h1>/);\n for(const id of ["frameworkCoverage","frameworkSummary","frameworkRows","frameworkState"])
+ assert.match(html,/<h1>LTA Framework Digital Twin<\/h1>/);
+ for(const id of ["frameworkCoverage","frameworkSummary","frameworkRows","frameworkState"])
   assert.match(html,new RegExp('id="'+id+'"'),"missing framework inventory region: "+id);
  assert.match(source,/fetch\("\/simulator-capabilities\.json"/);
  assert.match(source,/loadFrameworkInventory\(\)/);
