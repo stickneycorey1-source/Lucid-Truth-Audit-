@@ -42,7 +42,7 @@ async function loadFrameworkInventory() {
    pill.textContent=labels[item.status]||"Unknown status";statusCell.append(pill);
    tr.append(name,module,statusCell);rows.append(tr);
   }
-  state.textContent="Inventory "+inventory.inventory_version+" · source baseline "+inventory.source_commit.slice(0,7)+" · status describes production source, not Lab test coverage. Synthetic-only boundary is active.";
+  state.textContent="Inventory "+inventory.inventory_version+" · source baseline "+inventory.production_source_commit.slice(0,7)+" · status describes production source, not Lab test coverage. Synthetic-only boundary is active.";
  } catch(error) {
   summary.replaceChildren(addFrameworkMetric("Capability inventory","Unavailable"));
   rows.replaceChildren();
