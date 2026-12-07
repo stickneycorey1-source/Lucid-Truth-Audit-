@@ -417,6 +417,20 @@
       "lab_module": "identity_access",
       "fidelity": "source_reused",
       "notes": "CI-tested hashed-key authentication uses production Settings.authenticate and the role_allows predicate shared with the FastAPI admin dependency. Test-only client/admin identities are constructed in memory; audit records contain credential digests, never raw tokens."
+    },
+    {
+      "id": "lab.runtime_rate_limit",
+      "name": "Deterministic source-reused sliding-window rate-limit simulation",
+      "status": "implemented_source_reviewed",
+      "source": [
+        "lta/simulator_runtime.py",
+        "lta/rate_limiter.py",
+        "tests/test_simulator_runtime.py"
+      ],
+      "routes": [],
+      "lab_module": "resilience",
+      "fidelity": "source_reused",
+      "notes": "Uses the production SlidingWindowRateLimiter with a deterministic injected clock and per-run in-memory buckets. Covers threshold rejection, retry-after, window expiry, bounded inputs, and no-network execution. CI verification pending."
     }
   ],
   "production_source_commit": "e783c442fa550bbf60890c73e067bf5ce2a3d7a8"
