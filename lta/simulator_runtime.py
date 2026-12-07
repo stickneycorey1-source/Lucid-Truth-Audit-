@@ -8,6 +8,8 @@ It never loads deployment settings or secrets and never calls a provider.
 from __future__ import annotations
 
 import hashlib
+import asyncio
+import json
 import json
 import math
 from pathlib import Path
@@ -491,6 +493,105 @@ class SimulationRuntime:
                 "provenance_json_sha256": record.provenance_json_sha256,
                 "chain_valid": chain_valid,
                 "verified_count": verified_count,
+                "verification_error": verify_error,
+                "storage": "per-run in-memory SQLite",
+            },
+        }
+
+
+    async def run_body_limit(
+        self,
+        chunks: Sequence[bytes],
+        *,
+        max_body_bytes: int = 256 * 1024,
+        content_length: int | None = None,
+        request_id: str = "lta-twin-body-test",
+    ) -> dict[str, Any]:
+        """Exercise the exact production ASGI body-limit middleware with synthetic chunks."""
+        if self._closed:
+            raise RuntimeError("SimulationRuntime is closed")
+        if not isinstance(chunks, (list, tuple)) or any(not isinstance(x, bytes) for x in chunks):
+            raise SimulationInputError("chunks must be a sequence of byte strings")
+        if not isinstance(max_body_bytes, int) or isinstance(max_body_bytes, bool) or not 1 <= max_body_bytes <= 1024 * 1024:
+            raise SimulationInputError("max_body_bytes must be between 1 and 1048576")
+        total_bytes = sum(len(x) for x in chunks)
+        if total_bytes > 2 * 1024 * 1024:
+            raise SimulationInputError("synthetic stream exceeds the 2 MiB simulation ceiling")
+        if content_length is not None and (
+            not isinstance(content_length, int) or isinstance(content_length, bool) or content_length < 0
+        ):
+            raise SimulationInputError("content_length must be a non-negative integer")
+        from lta.body_limit import StreamingBodyLimitMiddleware
+
+        messages = [{"type": "http.request", "body": part, "more_body": i < len(chunks) - 1}
+                    for i, part in enumerate(chunks)]
+        if not messages:
+            messages = [{"type": "http.request", "body": b"", "more_body": False}]
+        cursor = 0
+        sent: list[dict[str, Any]] = []
+
+        async def receive() -> dict[str, Any]:
+            nonlocal cursor
+            if cursor >= len(messages):
+                return {"type": "http.request", "body": b"", "more_body": False}
+            item = messages[cursor]
+            cursor += 1
+            return item
+
+        async def downstream(scope: dict[str, Any], recv: Any, send: Any) -> None:
+            while True:
+                msg = await recv()
+                if msg.get("type") != "http.request" or not msg.get("more_body", False):
+                    break
+            await send({"type": "http.response.start", "status": 200, "headers": []})
+            await send({"type": "http.response.body", "body": b"ok", "more_body": False})
+
+        async def send(message: dict[str, Any]) -> None:
+            sent.append(message)
+
+        headers = [(b"x-request-id", request_id.encode("ascii"))]
+        if content_length is not None:
+            headers.append((b"content-length", str(content_length).encode("ascii")))
+        scope = {"type": "http", "method": "POST", "path": "/digital-twin/body-limit",
+                 "headers": headers, "state": {}}
+        middleware = StreamingBodyLimitMiddleware(downstream, max_body_bytes=max_body_bytes)
+        await middleware(scope, receive, send)
+        status_code = next((m["status"] for m in sent if m.get("type") == "http.response.start"), 500)
+        response_body = b"".join(m.get("body", b"") for m in sent if m.get("type") == "http.response.body")
+        blocked = status_code == 413
+        record = self._ledger.record(
+            tenant_id=self.SYNTHETIC_TENANT,
+            endpoint="/digital-twin/body-limit",
+            event_type="digital_twin.body_limit",
+            action="BLOCK" if blocked else "ALLOW",
+            provider="mock",
+            policy_version="ingress-body-limit-v1",
+            payload={
+                "synthetic": True, "production_evidence": False,
+                "max_body_bytes": max_body_bytes, "observed_bytes": total_bytes,
+                "content_length_header": content_length,
+                "body_sha256": hashlib.sha256(b"".join(chunks)).hexdigest(),
+                "blocked": blocked, "http_status": status_code,
+            },
+        )
+        chain_valid, verified_count, verify_error = self._ledger.verify_chain()
+        return {
+            "synthetic": True, "production_evidence": False,
+            "fidelity": "production_asgi_middleware_reused",
+            "control_id": "ingress.streaming_body_limit",
+            "http_status": status_code, "blocked": blocked,
+            "observed_bytes": total_bytes, "max_body_bytes": max_body_bytes,
+            "response_detail": json.loads(response_body) if blocked else None,
+            "security_headers_present": any(
+                key.lower() == b"x-content-type-options"
+                for m in sent if m.get("type") == "http.response.start"
+                for key, _ in m.get("headers", [])
+            ),
+            "audit": {
+                "audit_id": record.audit_id, "seq_id": record.seq_id,
+                "entry_hash": record.entry_hash,
+                "provenance_json_sha256": record.provenance_json_sha256,
+                "chain_valid": chain_valid, "verified_count": verified_count,
                 "verification_error": verify_error,
                 "storage": "per-run in-memory SQLite",
             },
