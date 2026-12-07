@@ -8,14 +8,14 @@
 
 **Evidence-oriented security and governance infrastructure for applications that use large language models.**
 
-Lucid-Truth-Audit (LTA) is a Python/FastAPI service that places configurable request controls, tenant-scoped AI governance records, and verifiable audit metadata around LLM application traffic. It includes authenticated guard and chat-completions routes, shadow ingestion, audit-chain verification, and a read-only governance console.
+Lucid-Truth-Audit (LTA) is a Python/FastAPI service that places configurable request controls and verifiable audit metadata around LLM application traffic. It includes authenticated guard and chat-completions routes, shadow ingestion, audit-chain verification, optional HMAC checkpoints, operational metrics, and a browser-based operations console.
 
 ## Live service and project links
 
 | Resource | Link | What it is |
 |---|---|---|
 | Public website | [lucid-truth-audit.onrender.com](https://lucid-truth-audit.onrender.com/) | Product overview |
-| Governance console | [Open dashboard](https://lucid-truth-audit.onrender.com/dashboard) | Read-only browser console; authorized API key required to load tenant data |
+| Operations console | [Open dashboard](https://lucid-truth-audit.onrender.com/dashboard) | Health/readiness, policy listing, shadow evaluation, and audit tools |
 | Business Simulation Lab | [Open simulator](https://lucid-truth-audit.onrender.com/simulator) | Synthetic-only business model scenarios; separate from production evidence |
 | Liveness | [`/healthz`](https://lucid-truth-audit.onrender.com/healthz) | Public process/service health |
 | Readiness | [`/readyz`](https://lucid-truth-audit.onrender.com/readyz) | Database and policy readiness |
@@ -58,16 +58,7 @@ The simulator runs calculations in the browser. Its results view includes access
 - Optional HMAC audit events and tenant checkpoints when a sufficiently long HMAC key is configured.
 - Shadow ingestion that evaluates a prompt in memory and submits a digest—not the raw prompt—to the audit ledger.
 
-### AI governance records
-- Tenant-scoped AI-system inventory and version history.
-- Versioned requirement catalogue records.
-- Tenant-scoped applicability assessments linked to a system version and catalogue release.
-- Immutable requirement and append-only assessment records, with supersession rather than silent replacement.
-- Schema-version and database integrity checks.
-
-The browser governance console is read-only. The authenticated API also exposes administrative mutation routes for authorized integrations; see the API reference.
-
-## Request and evidence flow
+### Governance capability boundary\n\nThe current production source does **not** implement an AI-system inventory, requirements catalogue, applicability-assessment API, or governance register. These capabilities are planned work, not live features. LTA currently provides technical gateway controls, policy decisions, audit/provenance mechanisms, HMAC checkpoints, and operational metrics that may contribute evidence to a wider governance program.\n\n## Request and evidence flow
 
 ```mermaid
 flowchart TD
@@ -90,7 +81,7 @@ All paths are relative to the deployed service base URL. All non-health routes r
 | Method | Route | Access | Purpose |
 |---|---|---|---|
 | GET | `/healthz` | Public | Liveness and version |
-| GET | `/readyz` | Public | Readiness of audit DB, governance DB, and policy packs |
+| GET | `/readyz` | Public | Readiness of audit DB and loaded policy packs |
 | GET | `/version` | Public | Build/commit metadata |
 | GET | `/v1/policies` | Tenant | List loaded policy packs |
 | POST | `/api/v1/guard` | Tenant | Guard a single input |
@@ -134,7 +125,7 @@ Configure tenant/admin keys and any provider/HMAC secrets through environment va
 
 ## Storage and retention boundaries
 
-The current audit ledger and governance store use SQLite. The audit-ledger implementation explicitly rejects PostgreSQL URLs; PostgreSQL support must not be assumed. Persistent deployments need durable storage, tested backups, and a recovery plan.
+The current audit ledger and commercial inquiry store use SQLite. The audit-ledger implementation explicitly rejects PostgreSQL URLs; PostgreSQL support must not be assumed. Persistent deployments need durable storage, tested backups, and a recovery plan.
 
 The shadow endpoint computes a SHA-256 digest of the submitted prompt and sends the digest, not the raw prompt, to the audit ledger. This is an endpoint-specific behavior—not a blanket zero-retention guarantee for every application component. Provider systems, reverse proxies, hosting logs, tracing, crash reports, and client applications are separate retention boundaries and must be configured and assessed independently.
 
@@ -146,7 +137,7 @@ Report suspected vulnerabilities through [GitHub Security Advisories](https://gi
 
 ## EU AI Act and governance scope
 
-LTA can help organize technical controls, system records, requirement references, applicability assessments, and audit evidence relevant to an organization's AI governance work. It does not determine legal applicability, classify an AI system, provide legal advice, perform a conformity assessment, or certify compliance with Regulation (EU) 2024/1689 or any other framework.
+LTA currently provides technical gateway controls and audit evidence that may support parts of an organization's AI governance work. It does not yet implement an AI-system register, authoritative legal requirements catalogue, or applicability-assessment workflow. It does not determine legal applicability, classify an AI system, provide legal advice, perform a conformity assessment, or certify compliance with Regulation (EU) 2024/1689 or any other framework.
 
 A requirement record is not proof that the related obligation applies or that a control is implemented or effective. Catalogue content must be authoritative, sourced, version-pinned, and reviewed by competent personnel. A valid hash chain demonstrates consistency of recorded data under the verifier's threat model; it does not establish factual truth, source authority, completeness, legal currency, or legal sufficiency.
 
