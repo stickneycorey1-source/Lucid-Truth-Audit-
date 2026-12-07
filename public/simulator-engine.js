@@ -67,7 +67,7 @@ const scenarios = {
   downside:{volume:.82,price:.98,cost:1.06,fixed:1.04},
   shock:{volume:.58,price:.92,cost:1.2,fixed:1.12}
 };
-const ENGINE_VERSION = "2.0.0";
+const ENGINE_VERSION = "3.0.0";
 function normalize(model, input) {
   const d=definitions[model];
   if(!d) throw new RangeError("Unknown simulation model");
