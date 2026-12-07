@@ -61,3 +61,13 @@ def test_runtime_is_closed_after_context_exit():
     runtime.close()
     with pytest.raises(RuntimeError, match="closed"):
         runtime.run_guard("synthetic prompt")
+
+def test_raw_prompt_is_not_persisted_in_simulation_audit():
+    marker = "SYNTHETIC_PRIVATE_MARKER_7f31"
+    with SimulationRuntime() as runtime:
+        runtime.run_guard("Please process " + marker)
+        exported = runtime._ledger.export_jsonl()
+        assert marker not in exported
+        assert "prompt_sha256" in exported
+        assert '"synthetic":true' in exported
+        assert '"production_evidence":false' in exported
