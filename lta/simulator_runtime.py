@@ -8,11 +8,20 @@ It never loads deployment settings or secrets and never calls a provider.
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 from pathlib import Path
 import shutil
 import tempfile
 from typing import Any, Sequence
+
+from pydantic import ValidationError
+
+from lta.schemas import (
+    LegacyGuardRequest,
+    OpenAIChatCompletionRequest,
+    ShadowIngestRequest,
+)
 
 from lta.audit_ledger import AuditLedger
 from lta.config import Settings, TenantConfig, hash_api_key, role_allows
@@ -402,6 +411,90 @@ class SimulationRuntime:
             event_type="digital_twin.output_guard",
             decision=decision,
         )
+
+
+    def run_request_validation(self, schema_name: str, payload: dict[str, Any]) -> dict[str, Any]:
+        """Validate a bounded synthetic request using the exact production Pydantic model.
+
+        Only schema/error metadata and a digest are persisted; raw payload values
+        and validation inputs are deliberately excluded from the audit ledger.
+        """
+        if self._closed:
+            raise RuntimeError("SimulationRuntime is closed")
+        schemas = {
+            "guard": LegacyGuardRequest,
+            "chat": OpenAIChatCompletionRequest,
+            "shadow": ShadowIngestRequest,
+        }
+        if schema_name not in schemas:
+            raise SimulationInputError("schema_name is not in the simulation allowlist")
+        if not isinstance(payload, dict):
+            raise SimulationInputError("payload must be a JSON object")
+        try:
+            canonical = json.dumps(
+                payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+                allow_nan=True,
+            ).encode("utf-8")
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise SimulationInputError("payload must contain JSON-compatible values") from exc
+        if len(canonical) > 64 * 1024:
+            raise SimulationInputError("payload exceeds the 64 KiB simulation limit")
+        payload_sha256 = hashlib.sha256(canonical).hexdigest()
+        try:
+            validated = schemas[schema_name].model_validate(payload)
+            valid = True
+            errors: list[dict[str, Any]] = []
+            field_count = len(validated.model_fields_set)
+        except ValidationError as exc:
+            valid = False
+            field_count = 0
+            errors = [
+                {
+                    "location": [str(part) for part in item.get("loc", ())],
+                    "type": str(item.get("type", "validation_error")),
+                }
+                for item in exc.errors(include_input=False)
+            ][:20]
+        record = self._ledger.record(
+            tenant_id=self.SYNTHETIC_TENANT,
+            endpoint="/digital-twin/request-validation/" + schema_name,
+            event_type="digital_twin.request_validation",
+            action="ALLOW" if valid else "BLOCK",
+            provider="mock",
+            policy_version="request-schema-v1",
+            payload={
+                "synthetic": True,
+                "production_evidence": False,
+                "schema_name": schema_name,
+                "payload_sha256": payload_sha256,
+                "valid": valid,
+                "field_count": field_count,
+                "error_types": [item["type"] for item in errors],
+            },
+        )
+        chain_valid, verified_count, verify_error = self._ledger.verify_chain()
+        return {
+            "synthetic": True,
+            "production_evidence": False,
+            "fidelity": "production_schema_reused",
+            "control_id": "api.request_validation",
+            "schema_name": schema_name,
+            "valid": valid,
+            "http_status": 200 if valid else 422,
+            "payload_sha256": payload_sha256,
+            "field_count": field_count,
+            "errors": errors,
+            "audit": {
+                "audit_id": record.audit_id,
+                "seq_id": record.seq_id,
+                "entry_hash": record.entry_hash,
+                "provenance_json_sha256": record.provenance_json_sha256,
+                "chain_valid": chain_valid,
+                "verified_count": verified_count,
+                "verification_error": verify_error,
+                "storage": "per-run in-memory SQLite",
+            },
+        }
 
     def close(self) -> None:
         if not self._closed:
