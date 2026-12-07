@@ -28,7 +28,7 @@ The project implements controls including:
 - Configurable sensitive-data redaction and output checks.
 - Upstream URL validation and sanitization of selected provider error details.
 - Defensive response headers and request identifiers.
-- SQLite-backed SHA-256 audit-chain records and chain verification.
+- SQLite- or Turso-backed SHA-256 audit-chain records and chain verification.
 - Provenance JSON digest binding in version-2 audit entry hashing.
 - Optional HMAC audit events/checkpoints when an HMAC key of sufficient length is configured.
 - Tenant-scoped governance data with immutable requirement records and append-only assessment history.
