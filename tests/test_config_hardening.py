@@ -21,6 +21,8 @@ def _clean_lta_env(monkeypatch: pytest.MonkeyPatch) -> None:
         "LTA_UPSTREAM_MODEL",
         "LTA_UPSTREAM_TIMEOUT_S",
         "LTA_RATE_LIMIT_RPM",
+        "LTA_TEST_API_KEY",
+        "LTA_TEST_RATE_LIMIT_RPM",
     ):
         monkeypatch.delenv(var, raising=False)
 
@@ -198,3 +200,22 @@ def test_from_env_rejects_invalid_pepper_length(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setenv("LTA_API_KEY_PEPPER", "too-short")
     with pytest.raises(ValueError, match="32 UTF-8 bytes"):
         Settings.from_env()
+
+
+def test_test_api_key_adds_separate_low_privilege_tenant(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LTA_API_KEY_PEPPER", "p" * 48)
+    monkeypatch.setenv("LTA_API_KEY", "existing-production-admin-key-long-enough")
+    monkeypatch.setenv("LTA_TEST_API_KEY", "separate-rate-limit-test-key-" + "x" * 32)
+    monkeypatch.delenv("LTA_TENANTS_JSON", raising=False)
+    monkeypatch.delenv("API_KEYS", raising=False)
+
+    settings = Settings.from_env()
+    admin = settings.authenticate("existing-production-admin-key-long-enough")
+    test_tenant = settings.authenticate("separate-rate-limit-test-key-" + "x" * 32)
+
+    assert admin is not None and admin.role == "admin"
+    assert test_tenant is not None
+    assert test_tenant.tenant_id == "lta-rate-limit-test"
+    assert test_tenant.role == "client"
+    assert test_tenant.provider == "mock"
+    assert test_tenant.rate_limit_rpm == 5
