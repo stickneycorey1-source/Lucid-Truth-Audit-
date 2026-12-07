@@ -142,6 +142,18 @@ def test_output_guard_blocks_configured_sensitive_data():
         assert "SSN" in result["redactions"]
 
 
+
+def test_output_guard_extra_pii_restriction_is_scoped_to_one_call():
+    with SimulationRuntime() as runtime:
+        restricted = runtime.run_output(
+            "Synthetic chart MRN: A123456",
+            blocked_pii_types=["MRN"],
+        )
+        baseline = runtime.run_output("Synthetic chart MRN: A123456")
+        assert restricted["allowed"] is False
+        assert restricted["vector"] == "security.output_phi_exfiltration"
+        assert baseline["allowed"] is True
+
 def test_output_guard_allows_benign_output_and_returns_safe_text():
     with SimulationRuntime() as runtime:
         result = runtime.run_output("The synthetic service is healthy.")
