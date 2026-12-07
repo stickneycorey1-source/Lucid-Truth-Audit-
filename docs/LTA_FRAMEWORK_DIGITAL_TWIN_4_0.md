@@ -91,6 +91,8 @@ For both policy paths, the temporary ledger stores a SHA-256 digest of the teste
 
 The runtime also exercises synthetic identity checks with the production `Settings.authenticate` hashed-key lookup and a shared `role_allows` predicate used by the production FastAPI admin dependency. It constructs only two test-only principals (client and admin) directly in memory; it does not call `Settings.from_env`. Missing and invalid credentials return simulated 401 outcomes, and a client attempting an admin-only action receives a simulated 403. Audit records contain only the credential SHA-256 digest and synthetic principal/decision metadata, never the token.
 
+Rate-limit scenarios use the production `SlidingWindowRateLimiter` with a deterministic injected clock and per-run in-memory buckets. They cover threshold rejection, retry-after calculation, and expiry at the sliding-window boundary. The simulator does not configure Redis or make network calls.
+
 This is still a narrow execution slice. It is not an end-to-end simulation of authentication, the FastAPI request lifecycle, provider routing, rate limiting, shadow ingestion, HMAC, or governance. The runtime tests must pass in CI before this slice is promoted from source-reviewed to tested in the capability inventory.
 
 ## 5. Evidence model
@@ -222,7 +224,7 @@ This remains a narrow runtime slice. Authentication/RBAC, tenant isolation, full
 ### Next implementation sequence
 
 1. Verify the runtime tests and all required CI workflows on the current branch head.
-2. Add tenant-isolation, request-contract, streaming body-limit, and rate-limit scenarios.
+2. Add tenant-isolation, request-contract, and streaming body-limit scenarios.
 3. Add provider contract mocks, full gateway sequencing, shadow-mode behavior, and fault injection.
 4. Add audit tamper, provenance, HMAC, and checkpoint scenarios using only per-run ephemeral keys and stores.
 5. Add deterministic manifests, control-level reports, and governance lifecycle simulation.
