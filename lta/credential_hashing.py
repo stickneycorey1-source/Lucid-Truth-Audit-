@@ -36,8 +36,8 @@ def hash_api_key(api_key: str, pepper: str | bytes | None = None) -> str:
     # API keys are high-entropy machine credentials, not human-chosen passwords.
     # HMAC-SHA-256 with a separately protected 256-bit pepper is intentional here;
     # password KDFs are appropriate for low-entropy human passwords instead.
-    # codeql[py/weak-sensitive-data-hashing]
     return hmac.new(
+        # codeql[py/weak-sensitive-data-hashing]
         secret, _DOMAIN + api_key.strip().encode("utf-8"), hashlib.sha256
     ).hexdigest()
 
