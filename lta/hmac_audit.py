@@ -10,6 +10,8 @@ from contextlib import closing
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
+from lta.database import connect_database, is_remote_database_url
+
 GENESIS = "GENESIS"
 MIN_KEY_BYTES = 32
 _EVENT_RE = re.compile(r"^[a-z0-9_.:-]{1,64}$")
@@ -35,29 +37,40 @@ def _clean(text: str, limit: int) -> str:
 
 
 class HmacAuditLog:
-    def __init__(self, db_path: str, key: bytes):
+    def __init__(self, db_path: str, key: bytes, auth_token: Optional[str] = None):
         if len(key) < MIN_KEY_BYTES:
             raise ValueError(f"audit key must be at least {MIN_KEY_BYTES} bytes")
         if db_path == ":memory:":
             raise ValueError("audit log needs a file path (connections are per call)")
         self.db_path = db_path
+        self.auth_token = auth_token
+        self._remote = is_remote_database_url(db_path)
+        if self._remote and not (isinstance(auth_token, str) and auth_token.strip()):
+            raise ValueError("A Turso HMAC auth token is required for the configured remote database")
         self._key = key
         self._lock = threading.Lock()
-        parent = os.path.dirname(os.path.abspath(db_path))
-        os.makedirs(parent, exist_ok=True)
+        if not self._remote:
+            parent = os.path.dirname(os.path.abspath(db_path))
+            os.makedirs(parent, exist_ok=True)
         with closing(self._connect()) as conn:
             conn.executescript(_SCHEMA)
-        try:
-            os.chmod(db_path, 0o600)
-        except OSError:
-            pass
+        if not self._remote:
+            try:
+                os.chmod(db_path, 0o600)
+            except OSError:
+                pass
 
-    def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.db_path, timeout=5.0, isolation_level=None, check_same_thread=False)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA busy_timeout=5000")
-        conn.execute("PRAGMA journal_mode=WAL")
-        conn.execute("PRAGMA synchronous=FULL")
+    def _connect(self) -> Any:
+        conn = connect_database(
+            self.db_path,
+            auth_token=self.auth_token,
+            timeout=5.0,
+            isolation_level=None,
+        )
+        if not self._remote:
+            conn.execute("PRAGMA busy_timeout=5000")
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA synchronous=FULL")
         return conn
 
     def _mac(self, row_id: int, prev: str, ts: str, tenant: str, event: str, ref: str, detail: str) -> str:
