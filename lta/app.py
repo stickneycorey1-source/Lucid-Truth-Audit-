@@ -1290,7 +1290,17 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         tenant_id: Optional[str] = Query(default=None),
         _admin: TenantConfig = Depends(_require_admin),
     ) -> PlainTextResponse:
-        rows = audit_ledger.export_jsonl(tenant_id=tenant_id)
+        # Admin is tenant-scoped; there is no cross-tenant super-admin role.
+        # Never let an admin omit or override the authenticated tenant scope.
+        if tenant_id is not None and tenant_id != _admin.tenant_id:
+            raise HTTPException(
+                status_code=403,
+                detail=_blocked_detail(
+                    "auth.tenant_scope_mismatch",
+                    "Tenant administrators may only export their own audit records",
+                ),
+            )
+        rows = audit_ledger.export_jsonl(tenant_id=_admin.tenant_id)
         payload = _format_jsonl_rows(rows)
         return PlainTextResponse(content=payload, media_type="application/x-ndjson")
 
