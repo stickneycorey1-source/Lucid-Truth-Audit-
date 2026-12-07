@@ -70,9 +70,13 @@ Cryptographic integrity is narrower than truth or legal sufficiency. It cannot i
 
 The current browser console is read-only. Authorized administrators can create/update governance records through the API. Catalogue contents must be sourced, version-pinned, and reviewed; the presence of a catalogue API does not establish completeness or legal currency.
 
+## Rate-limiting scope
+
+The current `SlidingWindowRateLimiter` uses process-local memory protected by a thread lock. Passing a Redis URL does not activate Redis storage; the implementation emits a warning and continues locally. Counters reset on process restart and are not shared across instances. This is not a distributed rate-limiting control. Deployments that require coordinated limits across workers or instances need a shared backend implementation and integration tests.
+
 ## Deployment posture
 
-The repository's Render blueprint configures a Docker web service, persistent disk at `/var/data`, health check at `/healthz`, SQLite audit/governance paths, a mock provider default, and secret environment variables. Review [render.yaml](../render.yaml) and [SECURITY.md](../SECURITY.md) before deploying elsewhere.
+The repository's Render blueprint describes a Docker web service, a persistent disk at `/var/data`, health check at `/healthz`, SQLite audit/intake paths, a mock provider default, and secret environment variables. A blueprint is desired configuration, not proof of the live service's runtime, plan, disk attachment, or environment. Compare the Render service's actual settings and mounted storage with `render.yaml` before relying on persistence or reproducing a deployment. Review [render.yaml](../render.yaml) and [SECURITY.md](../SECURITY.md) before deploying elsewhere.
 
 Production interactive API documentation is disabled by default. The supported public checks are [health](https://lucid-truth-audit.onrender.com/healthz) and [readiness](https://lucid-truth-audit.onrender.com/readyz).
 
