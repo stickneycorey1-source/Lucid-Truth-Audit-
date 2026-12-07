@@ -15,7 +15,7 @@ API-key principal IDs identify configured credentials, not verified natural pers
 | Method | Path | Access | Behavior |
 |---|---|---|---|
 | GET | `/healthz` | Public | Liveness, service name, version, policy count |
-| GET | `/readyz` | Public | Readiness of audit ledger, governance store, and loaded policy packs; returns 503 when not ready |
+| GET | `/readyz` | Public | Checks audit ledger, loaded policy packs, and configured rate-limiter backend; returns 503 if any check fails. Reports `rate_limiter_shared` to distinguish Redis from local in-process mode. |
 | GET | `/version` | Public | Commit/build metadata |
 | GET | `/v1/policies` | Tenant | Tenant identifier and loaded policy-pack list |
 | POST | `/api/v1/guard` | Tenant | Processes one `model_input` with optional metadata through the configured guard pipeline |
