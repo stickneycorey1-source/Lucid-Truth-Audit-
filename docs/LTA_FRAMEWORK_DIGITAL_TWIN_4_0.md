@@ -12,6 +12,22 @@ The Lab is a **digital twin / control-validation environment**, not a second pro
 
 The existing six business models and financial analysis remain available as one module. They become one workload profile in a broader LTA simulation workspace.
 
+## 1A. Verified as-built baseline
+
+The source tree at the starting commit (`e783c442fa550bbf60890c73e067bf5ce2a3d7a8`) currently implements these runtime route families:
+
+- Public/runtime: `GET /healthz`, `GET /readyz`, `GET /version`.
+- Policy and gateway: `GET /v1/policies`, `POST /api/v1/guard`, `POST /v1/chat/completions`.
+- Shadow: `POST /v1/shadow/ingest`.
+- Audit: `GET /v1/audit/verify`, `GET /v1/audit/export`, `GET /v1/audit/events`, `POST /v1/audit/checkpoint`, `POST /v1/audit/checkpoint/verify`.
+- Metrics: `GET /metrics`.
+- Commercial intake: `POST /v1/inquiries`, `GET /v1/admin/inquiries`.
+- Static UI: `/`, `/dashboard`, `/simulator` and their JavaScript assets.
+
+The source inspection did **not** find the documented `/api/v1/governance/*` route family or a corresponding governance-register implementation in the current application tree. The README/API reference/overview language describing an implemented AI-system inventory, requirements catalogue, applicability-assessment API, and governance console is therefore ahead of the verified runtime implementation and must not be represented as live capability. Treat the governance register and EU AI Act workbench in this proposal as **planned**, until implementation and live route tests prove otherwise.
+
+Likewise, this digital twin must distinguish three states in its inventory: `implemented_and_tested`, `documented_or_planned`, and `not_present`. A documentation claim is not proof of an implemented route or control. The capability inventory must be derived from source inspection and tests, not copied from product prose.
+
 ## 2. Non-negotiable trust boundaries
 
 1. **Synthetic-only by default.** All principals, tenants, prompts, personal-data tokens, provider responses, governance records, and evidence artifacts are generated fixtures.
