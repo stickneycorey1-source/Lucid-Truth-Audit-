@@ -224,7 +224,7 @@ function assumptionQuality(model,input,metadata={}) {
   const rows=fields.map(([key,label])=>{
     const meta=metadata[key]||{},provided=input&&input[key]!==undefined&&input[key]!==null&&input[key]!=="";
     const source=typeof meta.source==="string"&&meta.source.trim().length>0;
-    const asOf=typeof meta.as_of==="string"&&/^\d{4}-\\d{2}-\\d{2}$/.test(meta.as_of)&&Number.isFinite(Date.parse(meta.as_of));
+    const asOf=typeof meta.as_of==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(meta.as_of)&&Number.isFinite(Date.parse(meta.as_of));
     const owner=typeof meta.owner==="string"&&meta.owner.trim().length>0;
     return {key,label,value:normalized[key],status:!provided?"defaulted":(source&&asOf&&owner?"documented":"unverified_input"),source_recorded:source,as_of_recorded:asOf,owner_recorded:owner};
   });
