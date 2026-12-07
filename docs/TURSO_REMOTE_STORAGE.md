@@ -15,6 +15,8 @@ Configure the HMAC audit store with a different database-scoped token for `lucid
 - `LTA_HMAC_AUDIT_DB_AUTH_TOKEN=<hmac-database-scoped-token>`
 - `AUDIT_HMAC_KEY=<existing-random-HMAC-key-at-least-32-characters>`
 
+For compatibility with the shorter names already used during initial setup, the application also accepts `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `TURSO_HMAC_DATABASE_URL`, and `TURSO_HMAC_AUTH_TOKEN`. When both naming styles are present, the `TURSO_*` value takes precedence.
+
 Keep both database tokens and the HMAC key in the hosting provider's secret environment-variable store. Do not commit them, place them in a `.env` file tracked by Git, or send them in issue/PR text. Do not reuse one database's token for the other database.
 
 The URL variables above take precedence over the legacy local SQLite path variables. When a remote URL is configured without its matching token, settings validation fails at startup. The HMAC remote store also requires `AUDIT_HMAC_KEY`; it is not silently disabled.
