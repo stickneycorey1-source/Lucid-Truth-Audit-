@@ -7,7 +7,8 @@ import os
 
 _MIN_PEPPER_BYTES = 32
 HASH_VERSION = "hmac-sha256-v1"
-_DOMAIN = b"lucid-truth-audit:api-key:v1\\x00"
+# The NUL terminator prevents ambiguous concatenation with future domain labels.
+_DOMAIN = b"lucid-truth-audit:api-key:v1\x00"
 
 
 def load_api_key_pepper(value: str | bytes | None = None) -> bytes:
@@ -32,6 +33,10 @@ def hash_api_key(api_key: str, pepper: str | bytes | None = None) -> str:
     if not isinstance(api_key, str) or not api_key.strip():
         raise ValueError("api_key must be a non-empty string")
     secret = load_api_key_pepper(pepper)
+    # API keys are high-entropy machine credentials, not human-chosen passwords.
+    # HMAC-SHA-256 with a separately protected 256-bit pepper is intentional here;
+    # password KDFs are appropriate for low-entropy human passwords instead.
+    # codeql[py/weak-sensitive-data-hashing]
     return hmac.new(
         secret, _DOMAIN + api_key.strip().encode("utf-8"), hashlib.sha256
     ).hexdigest()
