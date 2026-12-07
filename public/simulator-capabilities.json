@@ -383,6 +383,21 @@
       ],
       "lab_module": "framework_inventory",
       "notes": "Displays production implementation status; it is not a test execution result or security score."
+    },
+    {
+      "id": "lab.runtime_guard_pipeline",
+      "name": "Isolated source-reused guard simulation with ephemeral audit chain",
+      "status": "implemented_source_reviewed",
+      "source": [
+        "lta/simulator_runtime.py",
+        "lta/policy_engine.py",
+        "lta/audit_ledger.py",
+        "tests/test_simulator_runtime.py"
+      ],
+      "routes": [],
+      "lab_module": "request_pipeline",
+      "fidelity": "source_reused",
+      "notes": "Executes the production PolicyEngine with synthetic input and a per-run in-memory SQLite ledger; prompt content is not persisted, no provider is called, and results are explicitly non-production evidence. CI verification pending."
     }
   ],
   "production_source_commit": "e783c442fa550bbf60890c73e067bf5ce2a3d7a8"
