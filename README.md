@@ -18,7 +18,7 @@ Lucid-Truth-Audit (LTA) is a Python/FastAPI service that places configurable req
 | Governance console | [Open dashboard](https://lucid-truth-audit.onrender.com/dashboard) | Read-only browser console; authorized API key required to load tenant data |
 | Business Simulation Lab | [Open simulator](https://lucid-truth-audit.onrender.com/simulator) | Synthetic-only business model scenarios; separate from production evidence |
 | Liveness | [`/healthz`](https://lucid-truth-audit.onrender.com/healthz) | Public process/service health |
-| Readiness | [`/readyz`](https://lucid-truth-audit.onrender.com/readyz) | Database and policy readiness |
+| Readiness | [`/readyz`](https://lucid-truth-audit.onrender.com/readyz) | Audit-ledger, policy-pack, and configured rate-limiter readiness; reports whether rate limiting uses shared Redis |
 | Latest release | [v2.4.0](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/releases/tag/v2.4.0) | Published release |
 | Source repository | [GitHub](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-) | Code, issues, changes |
 | Documentation index | [docs/](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/tree/main/docs) | Technical documentation |

@@ -1276,19 +1276,21 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     async def readyz(response: Response) -> Dict[str, Any]:
         ledger_ok = audit_ledger.ping()
         packs = policy_engine.list_packs()
-        if not ledger_ok or not packs:
+        rate_limiter_shared = rate_limiter.uses_shared_backend
+        try:
+            rate_limiter_ok = await run_in_threadpool(rate_limiter.ping)
+        except RateLimiterUnavailable:
+            rate_limiter_ok = False
+
+        ready = bool(ledger_ok and packs and rate_limiter_ok)
+        if not ready:
             response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
-            return {
-                "ready": False,
-                "database_ok": ledger_ok,
-                "ledger_ok": ledger_ok,
-                "policies_loaded": len(packs),
-                "version": "2.4.0",
-            }
         return {
-            "ready": True,
-            "database_ok": True,
-            "ledger_ok": True,
+            "ready": ready,
+            "database_ok": ledger_ok,
+            "ledger_ok": ledger_ok,
+            "rate_limiter_ok": rate_limiter_ok,
+            "rate_limiter_shared": rate_limiter_shared,
             "policies_loaded": len(packs),
             "version": "2.4.0",
         }
