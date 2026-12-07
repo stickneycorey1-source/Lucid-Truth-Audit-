@@ -179,7 +179,8 @@ function run() {
  const comparisons=Object.keys(Engine.scenarios).map(s=>Engine.calculate(selected,values,s));
  const mc=Engine.monteCarlo(selected,values,scenario,{iterations:Number($("mcIterations").value),seed:Number($("mcSeed").value)});
  const sensitivityAnalysis=Engine.sensitivity(selected,values,scenario);
- const assumptionMetadata=readAssumptionMetadata();\n const quality=Engine.assumptionQuality(selected,values,assumptionMetadata);
+ const assumptionMetadata=readAssumptionMetadata();
+ const quality=Engine.assumptionQuality(selected,values,assumptionMetadata);
  renderMonteCarlo(mc);renderSensitivityTable(sensitivityAnalysis);renderAssumptionQuality(quality);
  const sensitivity=$("sensitivity");sensitivity.replaceChildren();
  const maxProfit=Math.max(1,...comparisons.map(x=>Math.abs(x.profit)));
