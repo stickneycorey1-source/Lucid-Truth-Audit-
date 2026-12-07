@@ -1,71 +1,82 @@
 # Lucid-Truth-Audit (LTA)
 
-[![CI](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/ci.yml/badge.svg)](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/ci.yml)
-[![Security suite](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/security-suite.yml/badge.svg)](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/security-suite.yml)
-[![CodeQL](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/codeql.yml/badge.svg)](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/codeql.yml)
+[![CI — Python 3.11 and simulator](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/ci.yml/badge.svg?branch=main&label=CI)](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/ci.yml)
+[![Pytest](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/pytest.yml/badge.svg?branch=main&label=Pytest)](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/pytest.yml)
+[![Coverage CI](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/ci_pytest.yml/badge.svg?branch=main&label=Coverage)](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/ci_pytest.yml)
+[![Security suite](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/security-suite.yml/badge.svg?branch=main&label=Security%20tests)](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/security-suite.yml)
+[![CodeQL](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/codeql.yml/badge.svg?branch=main&label=CodeQL)](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/codeql.yml)
+[![GitHub Pages](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/jekyll-gh-pages.yml/badge.svg?branch=main&label=Docs%20site)](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/jekyll-gh-pages.yml)
 [![API health](https://img.shields.io/website?url=https%3A%2F%2Flucid-truth-audit.onrender.com%2Fhealthz&label=API%20health)](https://lucid-truth-audit.onrender.com/healthz)
+[![API readiness](https://img.shields.io/website?url=https%3A%2F%2Flucid-truth-audit.onrender.com%2Freadyz&label=API%20readiness)](https://lucid-truth-audit.onrender.com/readyz)
+[![Latest release](https://img.shields.io/github/v/release/stickneycorey1-source/Lucid-Truth-Audit-?label=release)](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/releases)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 
 **Evidence-oriented security and governance infrastructure for applications that use large language models.**
 
-Lucid-Truth-Audit (LTA) is a Python/FastAPI service that places configurable request controls, tenant-scoped AI governance records, and verifiable audit metadata around LLM application traffic. It includes authenticated guard and chat-completions routes, shadow ingestion, audit-chain verification, and a read-only governance console.
+Lucid-Truth-Audit (LTA) is a Python/FastAPI service that applies configurable request controls, tenant-scoped governance records, and verifiable audit metadata to LLM application traffic. It provides authenticated guard and chat-completions routes, shadow ingestion, audit-chain verification, and governance APIs.
 
-## Live service and project links
+The project is designed to support engineering controls and evidence collection. It is not a legal conformity assessment, certification, or guarantee that an AI system is safe or compliant.
 
-| Resource | Link | What it is |
-|---|---|---|
-| Public website | [lucid-truth-audit.onrender.com](https://lucid-truth-audit.onrender.com/) | Product overview |
-| Governance console | [Open dashboard](https://lucid-truth-audit.onrender.com/dashboard) | Read-only browser console; authorized API key required to load tenant data |
-| Business Simulation Lab | [Open simulator](https://lucid-truth-audit.onrender.com/simulator) | Synthetic-only business model scenarios; separate from production evidence |
-| Liveness | [`/healthz`](https://lucid-truth-audit.onrender.com/healthz) | Public process/service health |
-| Readiness | [`/readyz`](https://lucid-truth-audit.onrender.com/readyz) | Audit-ledger, policy-pack, and configured rate-limiter readiness; reports whether rate limiting uses shared Redis |
-| Latest release | [v2.4.0](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/releases/tag/v2.4.0) | Published release |
-| Source repository | [GitHub](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-) | Code, issues, changes |
-| Documentation index | [docs/](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/tree/main/docs) | Technical documentation |
-| API reference | [API_REFERENCE.md](docs/API_REFERENCE.md) | Current route summary |
-| Architecture | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Components, trust boundaries, storage |
-| Product overview | [OVERVIEW.md](docs/OVERVIEW.md) | Scope and operating model |
-| Security policy | [SECURITY.md](SECURITY.md) | Vulnerability reporting and security posture |
-| Pricing | [PRICING.md](docs/PRICING.md) | Licensing and pricing transparency |
-| License | [Apache License 2.0](LICENSE) | Software license |
+## Project links
 
-Production interactive API documentation at `/docs` is disabled by default. Use the versioned API reference in this repository; do not treat a production `/docs` URL as a supported link.
+| Resource | Description |
+|---|---|
+| [Production service](https://lucid-truth-audit.onrender.com/) | Hosted application |
+| [Governance console](https://lucid-truth-audit.onrender.com/dashboard) | Read-only browser console; authorized API key required for tenant data |
+| [Business Simulation Lab](https://lucid-truth-audit.onrender.com/simulator) | Synthetic-only business scenario simulator |
+| [Liveness](https://lucid-truth-audit.onrender.com/healthz) | Process and service health |
+| [Readiness](https://lucid-truth-audit.onrender.com/readyz) | Audit-ledger, policy-pack, and configured rate-limiter readiness |
+| [Source repository](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-) | Source, issues, and pull requests |
+| [Documentation index](docs/) | Technical documentation |
+| [API reference](docs/API_REFERENCE.md) | Routes and request/response behavior |
+| [Architecture](docs/ARCHITECTURE.md) | Components, trust boundaries, and storage |
+| [Security policy](SECURITY.md) | Vulnerability reporting |
+| [Pricing and licensing](docs/PRICING.md) | License and service-pricing transparency |
+| [Releases](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/releases) | Versioned releases |
 
-## Business Simulation Lab
+Production interactive API documentation at `/docs` is disabled by default. Use the versioned API reference in this repository.
 
-Version 3.0 adds seeded Monte Carlo stress analysis, percentile outputs (P10/P50/P90), simulated operating-loss and cash-breach frequencies, one-factor-at-a-time sensitivity ranking, and explicit assumption-documentation coverage. Monte Carlo outputs use independent bounded uniform input shocks and are conditional on the selected ranges; they are not calibrated real-world probabilities or confidence intervals. The metadata indicator measures source/date/owner completeness only and does not verify truth or accuracy.
+## Capability overview
 
-See [Business Simulation Lab 3.0 methodology](docs/BUSINESS_SIMULATION_LAB_3_0.md) for distributions, defaults, reproducibility requirements, limitations, and governance boundaries.
-
-The optional browser-based simulator at `/simulator` provides six synthetic business models: enterprise SaaS, AI API provider, marketplace, fintech, healthcare operations, and logistics. It supports editable operating assumptions, base/upside/downside/stress scenarios, monthly operating metrics, 12-month revenue/cost/profit and cash projections, fixed-cost inflation, break-even analysis, and local JSON receipt export. The calculation engine is isolated from the application API and has deterministic Node.js regression tests in CI. Fintech transaction yield is modeled as per-active-account revenue; cash runway uses operating profit as an explicitly simplified cash-flow proxy.
-
-The simulator runs calculations in the browser. Its results view includes accessible SVG charts for 12-month revenue/cost/profit trends, cash trajectory, and scenario comparisons, plus a rule-based analytical report covering executive assessment, unit economics, break-even, liquidity, scenario sensitivity, risk indicators, and validation actions. The report can be exported locally as HTML and is also included in the synthetic JSON receipt. The report is generated from the selected assumptions and deterministic model outputs; it is not an independent audit or professional opinion. It does not connect to customer systems, access production records, call model providers, write to the LTA audit ledger, or create cryptographically signed evidence. Its outputs are illustrative planning scenarios—not forecasts, valuations, credit decisions, legal conclusions, or proof of real business activity. Do not enter personal, confidential, patient, payment-card, or production data.
-
-## What LTA does
-
-### Runtime security gateway
+### Runtime gateway
 - API-key authentication with tenant and administrator roles.
 - Strict request models and bounded request handling.
 - Input normalization and policy evaluation for suspicious text, prompt-injection patterns, and configured sensitive-data categories.
 - Configurable input/output redaction and policy decisions.
 - Authenticated chat-completions proxy and single-input guard endpoint.
-- Rate limiting and upstream-provider URL/error controls.
+- Tenant-scoped sliding-window rate limits.
+- Optional shared Redis rate limiting; Redis failures are fail-closed and return service-unavailable responses rather than silently falling back to per-process limits.
+- Upstream-provider URL and error controls.
 
 ### Audit and provenance
 - SQLite-backed SHA-256 hash-linked audit records.
-- Provenance metadata whose digest is included in version-2 audit entry hashing.
-- Audit-chain verification and NDJSON export for administrators.
+- Version-2 audit entries bind the digest of canonical provenance JSON into the entry hash.
+- Audit-chain verification and administrator NDJSON export.
 - Optional HMAC audit events and tenant checkpoints when a sufficiently long HMAC key is configured.
-- Shadow ingestion that evaluates a prompt in memory and submits a digest—not the raw prompt—to the audit ledger.
+- Shadow ingestion evaluates a prompt and submits a digest—not the raw prompt—to the audit ledger.
 
 ### AI governance records
 - Tenant-scoped AI-system inventory and version history.
 - Versioned requirement catalogue records.
 - Tenant-scoped applicability assessments linked to a system version and catalogue release.
-- Immutable requirement and append-only assessment records, with supersession rather than silent replacement.
+- Append-only assessment records with supersession rather than silent replacement.
 - Schema-version and database integrity checks.
 
-The browser governance console is read-only. The authenticated API also exposes administrative mutation routes for authorized integrations; see the API reference.
+The browser governance console is read-only. Authorized integrations can use the authenticated API mutation routes documented in [API_REFERENCE.md](docs/API_REFERENCE.md).
+
+## Production service status
+
+The public health endpoints are useful operational signals, not a complete security or durability assessment.
+
+- `/healthz` reports process/service health and loaded policy packs.
+- `/readyz` checks the audit ledger, loaded policy packs, and the configured rate-limiter backend. Its response includes `rate_limiter_ok` and `rate_limiter_shared`.
+- When Redis is configured, the readiness check pings Redis. A Redis failure causes readiness to fail; request rate limiting does not silently downgrade to local memory.
+- Without Redis configuration, the limiter operates in process-local memory. That mode is not shared across instances and its counters reset when the process restarts.
+- A successful health or readiness response does not prove that audit records survive redeploys, that backups can be restored, or that all production controls are effective.
+
+### Rate-limit verification
+
+A controlled production check using the isolated test tenant sent six sequential authenticated requests to `POST /api/v1/guard`: the first five returned HTTP 200 and the sixth returned HTTP 429 with `resilience.rate_limit_exceeded`. This verifies the configured five-request budget for that test tenant at the time of the check. It does not independently establish concurrent cross-instance behavior under production load.
 
 ## Request and evidence flow
 
@@ -85,12 +96,12 @@ The exact path depends on endpoint and configuration. A policy allow decision do
 
 ## API route summary
 
-All paths are relative to the deployed service base URL. All non-health routes require the applicable configured credential unless noted.
+All paths are relative to the deployed service base URL. Non-health routes require the applicable configured credential.
 
 | Method | Route | Access | Purpose |
 |---|---|---|---|
 | GET | `/healthz` | Public | Liveness and version |
-| GET | `/readyz` | Public | Readiness of audit DB, governance DB, and policy packs |
+| GET | `/readyz` | Public | Audit-ledger, policy-pack, and rate-limiter readiness |
 | GET | `/version` | Public | Build/commit metadata |
 | GET | `/v1/policies` | Tenant | List loaded policy packs |
 | POST | `/api/v1/guard` | Tenant | Guard a single input |
@@ -106,7 +117,7 @@ All paths are relative to the deployed service base URL. All non-health routes r
 | GET | `/api/v1/governance/requirements...` | Tenant | Requirement catalogue |
 | GET/POST | `/api/v1/governance/.../requirements...` | Tenant read; admin write | Applicability assessments |
 
-For exact request/response details and route parameters, see [API_REFERENCE.md](docs/API_REFERENCE.md).
+For exact schemas, parameters, and response examples, see [API_REFERENCE.md](docs/API_REFERENCE.md).
 
 ## Quickstart
 
@@ -128,19 +139,39 @@ Run the application using the repository's deployment entry point:
 uvicorn lta.app:app --host 127.0.0.1 --port 8000
 ```
 
-Then check `http://127.0.0.1:8000/healthz` and, in a local development configuration where FastAPI docs are enabled, `http://127.0.0.1:8000/docs`.
+Then check `http://127.0.0.1:8000/healthz`. In a local development configuration where FastAPI docs are enabled, interactive docs are available at `http://127.0.0.1:8000/docs`.
 
-Configure tenant/admin keys and any provider/HMAC secrets through environment variables or a secret manager. Never commit credentials. Tenant and shadow API-key digests use versioned HMAC-SHA-256 with the dedicated `LTA_API_KEY_PEPPER` secret (minimum 32 UTF-8 bytes); configure the same persistent pepper on every instance, separately from API keys and audit-HMAC secrets. `LTA_TENANTS_JSON` precomputed digests must declare `key_hash_version: "hmac-sha256-v1"`; legacy unversioned SHA-256 hashes are rejected and must be re-provisioned. The main API uses `X-API-Key`; shadow ingestion uses its separately configured shadow credential. See [SECURITY.md](SECURITY.md) and [ARCHITECTURE.md](docs/ARCHITECTURE.md) before exposing an instance to a network.
+Configure tenant/admin keys and any provider/HMAC secrets through environment variables or a secret manager. Never commit credentials.
 
-## Storage and retention boundaries
+### Authentication and key configuration
+
+- The main API uses `X-API-Key`.
+- Tenant and shadow API-key digests use versioned HMAC-SHA-256 with the dedicated `LTA_API_KEY_PEPPER` secret (minimum 32 UTF-8 bytes).
+- Use the same persistent pepper on every application instance. Keep it separate from API keys and audit-HMAC secrets.
+- Precomputed `LTA_TENANTS_JSON` digests must declare `key_hash_version: "hmac-sha256-v1"`. Legacy unversioned SHA-256 hashes are rejected and must be re-provisioned.
+- Shadow ingestion uses its separately configured shadow credential.
+- The optional `LTA_TEST_API_KEY` provisions a separate least-privilege test tenant when configured. It requires at least 32 characters, uses tenant ID `lta-rate-limit-test`, role `client`, policy pack `general_enterprise`, and mock provider. Its default limit is 5 requests per minute and can be adjusted with `LTA_TEST_RATE_LIMIT_RPM`. Do not use this test credential as an administrator key.
+
+See [SECURITY.md](SECURITY.md) and [ARCHITECTURE.md](docs/ARCHITECTURE.md) before exposing an instance to a network.
+
+## Storage, retention, and deployment boundaries
 
 The current audit ledger and governance store use SQLite. The audit-ledger implementation explicitly rejects PostgreSQL URLs; PostgreSQL support must not be assumed. Persistent deployments need durable storage, tested backups, and a recovery plan.
 
-The shadow endpoint computes a SHA-256 digest of the submitted prompt and sends the digest, not the raw prompt, to the audit ledger. This is an endpoint-specific behavior—not a blanket zero-retention guarantee for every application component. Provider systems, reverse proxies, hosting logs, tracing, crash reports, and client applications are separate retention boundaries and must be configured and assessed independently.
+The shadow endpoint computes a SHA-256 digest of the submitted prompt and sends the digest, not the raw prompt, to the audit ledger. This is endpoint-specific behavior—not a blanket zero-retention guarantee for every application component. Provider systems, reverse proxies, hosting logs, tracing, crash reports, and client applications are separate retention boundaries and must be configured and assessed independently.
 
-## Security and verification
+The repository's deployment configuration is not proof of the live hosting runtime, plan, attached persistent disk, environment variables, or backup configuration. Verify those independently in the hosting environment.
 
-Repository workflows include CI, a security test suite, and CodeQL. Badges show the latest workflow status reported by GitHub; they do not prove the absence of vulnerabilities or certify production deployment security. Review [SECURITY.md](SECURITY.md), the [release history](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/releases), and the source for the exact commit you deploy.
+## CI, security, and evidence
+
+The repository includes GitHub Actions workflows for Python tests, coverage-oriented CI, security tests, CodeQL analysis, and the GitHub Pages documentation site. The badges above report workflow status; they are not vulnerability-free attestations.
+
+Workflows run their configured test selections. A green workflow does not mean every test file, every production integration, or every adversarial scenario has been exercised. Review the workflow definitions and artifacts for the exact commit under assessment.
+
+- [GitHub Actions](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions)
+- [Code scanning alerts](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/security/code-scanning)
+- [Release history](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/releases)
+- [Security policy](SECURITY.md)
 
 Report suspected vulnerabilities through [GitHub Security Advisories](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/security/advisories/new), not a public issue.
 
@@ -150,10 +181,18 @@ LTA can help organize technical controls, system records, requirement references
 
 A requirement record is not proof that the related obligation applies or that a control is implemented or effective. Catalogue content must be authoritative, sourced, version-pinned, and reviewed by competent personnel. A valid hash chain demonstrates consistency of recorded data under the verifier's threat model; it does not establish factual truth, source authority, completeness, legal currency, or legal sufficiency.
 
+## Business Simulation Lab
+
+The Business Simulation Lab provides synthetic business-model scenarios with editable assumptions, base/upside/downside/stress cases, operating metrics, 12-month revenue/cost/profit and cash projections, break-even analysis, and local receipt export.
+
+Monte Carlo and scenario outputs are conditional on selected assumptions and ranges; they are not calibrated real-world probabilities, confidence intervals, forecasts, valuations, credit decisions, or proof of real business activity. The simulator runs separately from production evidence paths. It does not connect to customer systems, access production records, call model providers, write to the LTA audit ledger, or create cryptographically signed evidence. Do not enter personal, confidential, patient, payment-card, or production data.
+
+See [Business Simulation Lab methodology](docs/BUSINESS_SIMULATION_LAB_3_0.md) for distributions, defaults, reproducibility requirements, limitations, and governance boundaries.
+
 ## Pricing and license
 
-The source code is offered under the [Apache License 2.0](LICENSE), which permits commercial use subject to its terms. No public hosted-service price, paid plan, support rate, or enterprise quote is currently published. See [PRICING.md](docs/PRICING.md) for the distinction between the open-source license, infrastructure costs, and any separately negotiated services.
+The source code is offered under the [Apache License 2.0](LICENSE), which permits commercial use subject to its terms. No public hosted-service price, paid plan, support rate, or enterprise quote is currently published. See [PRICING.md](docs/PRICING.md) for the distinction between the open-source license, infrastructure costs, and separately negotiated services.
 
 ## Project status
 
-The latest published release is [v2.4.0](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/releases/tag/v2.4.0). Treat this as actively developed software; validate the exact release, deployment configuration, threat model, legal content, and operational controls before production use.
+The latest published release is [v2.4.0](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/releases/tag/v2.4.0). Treat this as actively developed software. Validate the exact release, deployment configuration, threat model, legal content, and operational controls before production use.
