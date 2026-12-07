@@ -386,18 +386,22 @@
     },
     {
       "id": "lab.runtime_guard_pipeline",
-      "name": "Isolated source-reused guard simulation with ephemeral audit chain",
+      "name": "Isolated source-reused input/output policy simulation with ephemeral audit chain",
       "status": "implemented_source_reviewed",
       "source": [
         "lta/simulator_runtime.py",
         "lta/policy_engine.py",
         "lta/audit_ledger.py",
+        "policy_packs/general_enterprise.yaml",
+        "policy_packs/finance_pci.yaml",
+        "policy_packs/healthcare_hipaa.yaml",
+        "policy_packs/logistics_fmcsa.yaml",
         "tests/test_simulator_runtime.py"
       ],
       "routes": [],
       "lab_module": "request_pipeline",
       "fidelity": "source_reused",
-      "notes": "Executes the production PolicyEngine with synthetic input and a per-run in-memory SQLite ledger; prompt content is not persisted, no provider is called, and results are explicitly non-production evidence. CI verification pending."
+      "notes": "Exercises production PolicyEngine input and output paths using four allowlisted repository policy packs copied to a per-run temporary directory. A per-run in-memory SQLite ledger stores content digests and synthetic decision metadata only. CI verification pending; results are never production evidence."
     }
   ],
   "production_source_commit": "e783c442fa550bbf60890c73e067bf5ce2a3d7a8"
