@@ -130,7 +130,7 @@ class AuditRecord:
 
 
 class AuditLedger:
-    """Hash-chained audit ledger backed by SQLite.
+    """Hash-chained audit ledger backed by SQLite or remote Turso Cloud.
 
     PostgreSQL URLs are rejected explicitly. This implementation
     must never silently substitute ephemeral storage for a
