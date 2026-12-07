@@ -49,7 +49,7 @@ Production interactive API documentation at `/docs` is disabled by default. Use 
 - Upstream-provider URL and error controls.
 
 ### Audit and provenance
-- SQLite-backed SHA-256 hash-linked audit records.
+- SQLite- or Turso-backed SHA-256 hash-linked audit records.
 - Version-2 audit entries bind the digest of canonical provenance JSON into the entry hash.
 - Audit-chain verification and administrator NDJSON export.
 - Optional HMAC audit events and tenant checkpoints when a sufficiently long HMAC key is configured.
