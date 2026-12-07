@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from lta.credential_hashing import hash_api_key
 from pathlib import Path
 
 import pytest
@@ -10,17 +9,25 @@ from fastapi.testclient import TestClient
 
 import lta.app as lta_app_mod
 from lta.config import Settings, TenantConfig
+from lta.credential_hashing import hash_api_key
+
+
+_P0_TEST_PEPPER = b"p0-evidence-integrity-test-pepper-2026-12"
 
 
 def _make_app(tmp_path: Path, name: str):
     key = "p0-test-key-at-least-24-chars-long"
-    kh = hash_api_key(key)
+    # Pin the same explicit pepper for digest creation and Settings so this
+    # auth fixture cannot drift with process or CI environment variables.
+    kh = hash_api_key(key, _P0_TEST_PEPPER)
     cfg = Settings(
         audit_db_url=f"sqlite:///{tmp_path / name}",
         redis_url=None,
         default_provider="mock",
+        api_key_pepper=_P0_TEST_PEPPER,
         tenants={kh: TenantConfig(tenant_id="p0_tenant", key_hash=kh, role="admin")},
     )
+    assert cfg.authenticate(key) is not None
     return lta_app_mod.create_app(cfg), {"X-API-Key": key}
 
 
@@ -86,3 +93,4 @@ def test_shadow_failed_or_corrupt_audit_write_marks_unpersisted(
         assert body["degraded"] is True
         assert body["entry_hash"] == ""
         assert body["seq_id"] is None
+"
