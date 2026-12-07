@@ -201,6 +201,8 @@ document.querySelectorAll("[data-model]").forEach(b=>b.addEventListener("click",
 $("runSimulation").addEventListener("click",run);
 $("resetModel").addEventListener("click",renderFields);
 $("scenario").addEventListener("change",run);
+$("mcIterations").addEventListener("change",run);
+$("mcSeed").addEventListener("change",run);
 $("exportReceipt").addEventListener("click",()=>{
  if(!lastReceipt){$("receiptState").textContent="Run a simulation first.";return;}
  const blob=new Blob([JSON.stringify(lastReceipt,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");
