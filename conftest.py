@@ -1,4 +1,12 @@
+import os
+
 import pytest
+
+# Set before test-module imports: some application modules build Settings at import time.
+os.environ.setdefault(
+    "LTA_API_KEY_PEPPER",
+    "test-only-pepper-for-lta-ci-and-unit-tests-2026",
+)
 
 
 @pytest.fixture(autouse=True)
