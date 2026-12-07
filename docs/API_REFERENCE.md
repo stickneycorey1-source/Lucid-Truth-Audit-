@@ -15,7 +15,7 @@ API-key principal IDs identify configured credentials, not verified natural pers
 | Method | Path | Access | Behavior |
 |---|---|---|---|
 | GET | `/healthz` | Public | Liveness, service name, version, policy count |
-| GET | `/readyz` | Public | Readiness of audit ledger, governance store, and loaded policy packs; returns 503 when not ready |
+| GET | `/readyz` | Public | Checks the audit ledger and loaded policy packs; returns 503 if either check fails. It does not currently perform a separate governance-store readiness check. |
 | GET | `/version` | Public | Commit/build metadata |
 | GET | `/v1/policies` | Tenant | Tenant identifier and loaded policy-pack list |
 | POST | `/api/v1/guard` | Tenant | Processes one `model_input` with optional metadata through the configured guard pipeline |
@@ -67,7 +67,7 @@ Requirement catalogue records are shared reference data. System and assessment r
 
 Validation failures generally return 422; missing resources return 404; conflicts return 409; unavailable optional HMAC functionality returns 503; readiness returns 503 when dependencies or policies are unavailable. Consult the actual response body and source version for exact error codes.
 
-Use `/healthz` for liveness and `/readyz` for readiness. Neither endpoint is a security certification. The live endpoints are:
+Use `/healthz` for liveness and `/readyz` for readiness. `/readyz` checks the audit ledger and policy-pack loading only; it is not a separate governance-store check. Neither endpoint is a security certification. The live endpoints are:
 
 - [Health](https://lucid-truth-audit.onrender.com/healthz)
 - [Readiness](https://lucid-truth-audit.onrender.com/readyz)
