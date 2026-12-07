@@ -18,6 +18,62 @@ def test_runtime_loads_only_the_four_allowlisted_repository_policy_packs():
         }
 
 
+
+def test_identity_runtime_reuses_production_hashed_key_lookup():
+    with SimulationRuntime() as runtime:
+        result = runtime.run_authentication(
+            SimulationRuntime.SIMULATED_CREDENTIALS["client"],
+            required_role="client",
+        )
+        assert result["authenticated"] is True
+        assert result["authorized"] is True
+        assert result["tenant_id"] == "lta-simulated-client"
+        assert result["role"] == "client"
+        assert result["http_status"] == 200
+        assert result["fidelity"] == "source_reused"
+        assert result["audit"]["chain_valid"] is True
+
+
+def test_identity_runtime_enforces_the_shared_admin_role_gate():
+    with SimulationRuntime() as runtime:
+        client = runtime.run_authentication(
+            SimulationRuntime.SIMULATED_CREDENTIALS["client"],
+            required_role="admin",
+        )
+        admin = runtime.run_authentication(
+            SimulationRuntime.SIMULATED_CREDENTIALS["admin"],
+            required_role="admin",
+        )
+        assert client["authenticated"] is True
+        assert client["authorized"] is False
+        assert client["http_status"] == 403
+        assert client["vector"] == "auth.admin_required"
+        assert admin["authenticated"] is True
+        assert admin["authorized"] is True
+        assert admin["http_status"] == 200
+        assert admin["role"] == "admin"
+
+
+def test_identity_runtime_distinguishes_missing_and_invalid_credentials():
+    with SimulationRuntime() as runtime:
+        missing = runtime.run_authentication(None)
+        invalid = runtime.run_authentication("not-a-synthetic-key")
+        assert missing["http_status"] == 401
+        assert missing["vector"] == "auth.missing_credentials"
+        assert invalid["http_status"] == 401
+        assert invalid["vector"] == "auth.invalid_credentials"
+        assert invalid["authenticated"] is False
+
+
+def test_identity_audit_never_persists_the_synthetic_api_key():
+    token = SimulationRuntime.SIMULATED_CREDENTIALS["admin"]
+    with SimulationRuntime() as runtime:
+        result = runtime.run_authentication(token, required_role="admin")
+        exported = runtime._ledger.export_jsonl()
+        assert token not in exported
+        assert result["credential_sha256"] in exported
+        assert '"production_evidence":false' in exported
+
 def test_guard_runtime_reuses_policy_engine_and_emits_synthetic_chain():
     with SimulationRuntime() as runtime:
         result = runtime.run_guard("Contact test.user@example.invalid for details")
