@@ -90,7 +90,7 @@ All paths are relative to the deployed service base URL. All non-health routes r
 | Method | Route | Access | Purpose |
 |---|---|---|---|
 | GET | `/healthz` | Public | Liveness and version |
-| GET | `/readyz` | Public | Readiness of audit DB, governance DB, and policy packs |
+| GET | `/readyz` | Public | Readiness of the audit ledger and loaded policy packs |
 | GET | `/version` | Public | Build/commit metadata |
 | GET | `/v1/policies` | Tenant | List loaded policy packs |
 | POST | `/api/v1/guard` | Tenant | Guard a single input |
@@ -137,6 +137,10 @@ Configure tenant/admin keys and any provider/HMAC secrets through environment va
 The current audit ledger and governance store use SQLite. The audit-ledger implementation explicitly rejects PostgreSQL URLs; PostgreSQL support must not be assumed. Persistent deployments need durable storage, tested backups, and a recovery plan.
 
 The shadow endpoint computes a SHA-256 digest of the submitted prompt and sends the digest, not the raw prompt, to the audit ledger. This is an endpoint-specific behavior—not a blanket zero-retention guarantee for every application component. Provider systems, reverse proxies, hosting logs, tracing, crash reports, and client applications are separate retention boundaries and must be configured and assessed independently.
+
+## Rate-limiting scope
+
+The current `SlidingWindowRateLimiter` stores counters in process memory. Supplying a Redis URL does not enable Redis-backed storage; the implementation logs a warning and continues with local memory. Limits therefore reset on process restart and are not shared across multiple instances. Do not treat this limiter as a distributed abuse-control boundary until a shared backend is implemented and tested.
 
 ## Security and verification
 
