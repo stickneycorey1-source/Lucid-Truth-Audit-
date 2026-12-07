@@ -1,48 +1,94 @@
 (() => {
 "use strict";
-const $ = id => document.getElementById(id);
-const money = n => new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits:0}).format(Number.isFinite(n)?n:0);
-const number = n => new Intl.NumberFormat("en-US",{maximumFractionDigits:1}).format(Number.isFinite(n)?n:0);
-const pct = n => (Number.isFinite(n)?n:0).toFixed(1)+"%";
-const definitions = {
- saas:{title:"Enterprise SaaS",description:"Monthly subscriptions, metered usage, and annual enterprise licenses.",fields:[
-  ["volume","Paid customer accounts",1200,0,10000000,1],["price","Average monthly subscription (USD)",79,0,100000,1],["variable","Monthly service cost per account (USD)",13,0,10000,1],["fixed","Monthly payroll and overhead (USD)",48000,0,100000000,100],["growth","Monthly customer growth (%)",3,-100,300,.1],["cash","Available operating cash (USD)",420000,0,1000000000,1000],["enterprise","Monthly enterprise license revenue (USD)",18000,0,100000000,100]],unit:"customer accounts",unitRevenue:1},
- api:{title:"AI API provider",description:"Usage-based inference revenue with platform and enterprise contract revenue.",fields:[
-  ["volume","Monthly API requests",18000000,0,10000000000,1000],["price","Revenue per 1,000 requests (USD)",1.8,0,100000,0.1],["variable","Compute cost per 1,000 requests (USD)",.92,0,100000,.01],["fixed","Monthly platform, staff and overhead (USD)",125000,0,100000000,100],["growth","Monthly request growth (%)",7,-100,300,.1],["cash","Available operating cash (USD)",1100000,0,1000000000,1000],["enterprise","Monthly enterprise contract revenue (USD)",45000,0,100000000,100]],unit:"thousand requests",scale:1000},
- marketplace:{title:"Marketplace",description:"Gross merchandise value, platform take rate, and transaction servicing costs.",fields:[
-  ["volume","Monthly orders",42000,0,100000000,1],["price","Average order value (USD)",68,0,100000,1],["variable","Variable cost per order (USD)",1.25,0,10000,.05],["fixed","Monthly operations and overhead (USD)",95000,0,100000000,100],["growth","Monthly order growth (%)",4,-100,300,.1],["cash","Available operating cash (USD)",850000,0,1000000000,1000],["takeRate","Marketplace take rate (%)",14,0,100,.1]],unit:"orders"},
- fintech:{title:"Fintech",description:"Active-account fees plus transaction/interchange revenue, net of servicing costs.",fields:[
-  ["volume","Monthly active accounts",85000,0,100000000,1],["price","Monthly revenue per active account (USD)",3.2,0,100000,0.1],["variable","Monthly servicing cost per account (USD)",1.15,0,10000,.05],["fixed","Monthly compliance, staff and overhead (USD)",210000,0,100000000,100],["growth","Monthly active-account growth (%)",3.5,-100,300,.1],["cash","Available operating cash (USD)",2400000,0,1000000000,1000],["paymentVolume","Monthly payment volume (USD)",12500000,0,10000000000,1000],["interchangeBps","Net transaction yield (basis points)",18,0,1000,1]],unit:"active accounts",extra:"Simplified synthetic account-fee and transaction-yield economics; excludes regulatory capital, liquidity, and compliance obligations."},
- healthcare:{title:"Healthcare operations",description:"Encounter volume and reimbursement less clinical delivery and administrative costs.",fields:[
-  ["volume","Monthly patient encounters",9600,0,10000000,1],["price","Average net reimbursement per encounter (USD)",185,0,100000,1],["variable","Clinical delivery cost per encounter (USD)",112,0,10000,1],["fixed","Monthly facility, staffing and admin overhead (USD)",390000,0,100000000,100],["growth","Monthly encounter growth (%)",1.8,-100,300,.1],["cash","Available operating cash (USD)",1800000,0,1000000000,1000]],unit:"encounters",extra:"Synthetic operational economics only; no patient data, clinical decisions, reimbursement advice, or HIPAA assessment."},
- logistics:{title:"Logistics",description:"Shipment revenue, variable handling/fuel costs, and fixed fleet/dispatch overhead.",fields:[
-  ["volume","Monthly shipments",76000,0,100000000,1],["price","Revenue per shipment (USD)",24,0,100000,0.1],["variable","Variable cost per shipment (USD)",17.5,0,10000,.1],["fixed","Monthly fleet, dispatch and overhead (USD)",260000,0,100000000,100],["growth","Monthly shipment growth (%)",2.7,-100,300,.1],["cash","Available operating cash (USD)",1500000,0,1000000000,1000]],unit:"shipments"}
-};
+const $=id=>document.getElementById(id);
+const Engine=window.LTASimulatorEngine;
+if(!Engine) { $("interpretation").textContent="Simulation engine failed to load. Reload the page or contact the administrator."; return; }
+const money=n=>new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits:0}).format(Number.isFinite(n)?n:0);
+const number=n=>new Intl.NumberFormat("en-US",{maximumFractionDigits:1}).format(Number.isFinite(n)?n:0);
+const pct=n=>(Number.isFinite(n)?n:0).toFixed(1)+"%";
 let selected="saas",lastReceipt=null;
-function read(){const d=definitions[selected],v={};d.fields.forEach(([k,,defaultValue,min,max])=>{let n=Number($(k).value);if(!Number.isFinite(n))n=defaultValue;v[k]=Math.min(max,Math.max(min,n));$(k).value=String(v[k]);});return v;}
-function renderFields(){const d=definitions[selected];$("modelTitle").textContent=d.title;$("modelDescription").textContent=d.description+(d.extra?" "+d.extra:"");$("assumptionFields").innerHTML=d.fields.map(([key,label,value,min,max,step])=>'<div><label for="'+key+'">'+label+'</label><input id="'+key+'" type="number" inputmode="decimal" min="'+min+'" max="'+max+'" step="'+step+'" value="'+value+'"></div>').join("");document.querySelectorAll("[data-model]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.model===selected)));run();}
-function calc(model,values,scenario){const d=definitions[model];const factors={base:{volume:1,price:1,cost:1,fixed:1},upside:{volume:1.18,price:1.03,cost:.98,fixed:1.02},downside:{volume:.82,price:.98,cost:1.06,fixed:1.04},shock:{volume:.58,price:.92,cost:1.2,fixed:1.12}}[scenario];const volume=values.volume*factors.volume,price=values.price*factors.price,variable=values.variable*factors.cost,fixed=values.fixed*factors.fixed;let revenue,variableCost,volumeBasis;
-let unitRevenue=price,otherRevenue=0;
-if(model==="marketplace"){unitRevenue=price*(values.takeRate/100);revenue=volume*unitRevenue;variableCost=volume*variable;volumeBasis=volume;}
-else if(model==="api"){const units=volume/1000;revenue=units*price;variableCost=units*variable;volumeBasis=units;unitRevenue=price;otherRevenue=values.enterprise||0;}
-else{revenue=volume*price;variableCost=volume*variable;volumeBasis=volume;if(model==="saas")otherRevenue=values.enterprise||0;if(model==="fintech")otherRevenue=(values.paymentVolume||0)*factors.volume*(values.interchangeBps||0)/10000;}
-revenue+=otherRevenue;
-const costs=variableCost+fixed,profit=revenue-costs,grossProfit=revenue-variableCost,grossMargin=revenue?grossProfit/revenue*100:0,margin=revenue?profit/revenue*100:0,contribution=unitRevenue-variable,breakEvenRaw=(contribution>0)?Math.max(0,(fixed-otherRevenue)/contribution):null,breakEven=breakEvenRaw===null?null:(model==="api"?breakEvenRaw*1000:breakEvenRaw),runway=profit<0?values.cash/Math.abs(profit):null;
-const monthlyGrowth=Math.max(-100,Math.min(300,values.growth||0))/100;let annual=0;for(let month=0;month<12;month++)annual+=revenue*Math.pow(1+monthlyGrowth,month);return{model,scenario,volume,price,variable,fixed,revenue,variableCost,costs,profit,grossProfit,grossMargin,margin,breakEven,runway,annual,volumeBasis};}
-function run(){const values=read(),scenario=$("scenario").value,r=calc(selected,values,scenario);$("revenue").textContent=money(r.revenue);$("costs").textContent=money(r.costs);$("profit").textContent=money(r.profit);$("profit").className=r.profit>=0?"positive":"negative";$("margin").textContent=pct(r.margin);$("margin").className=r.margin>=0?"positive":"negative";$("grossMargin").textContent=pct(r.grossMargin);$("breakEven").textContent=r.breakEven===null?"N/A":number(r.breakEven);$("runway").textContent=r.runway===null?(r.profit>=0?"Cash-flow positive":"N/A"):number(r.runway)+" months";$("annualRevenue").textContent=money(r.annual);
-const comp=[["Revenue",r.revenue,""],["Variable costs",r.variableCost,"cost"],["Fixed costs",r.fixed,"cost"],["Operating profit",Math.max(0,r.profit),r.profit<0?"loss":""]];const max=Math.max(1,...comp.map(x=>Math.abs(x[1])));$("composition").innerHTML=comp.map(([label,val,cls])=>'<div class="barrow"><span>'+label+'</span><div class="track"><div class="fill '+cls+'" style="width:'+Math.min(100,Math.abs(val)/max*100)+'%"></div></div><strong>'+money(val)+'</strong></div>').join("");
-const cases=["base","upside","downside","shock"].map(s=>calc(selected,values,s));const mx=Math.max(1,...cases.map(x=>Math.max(x.revenue,Math.abs(x.profit))));$("sensitivity").innerHTML=cases.map(x=>'<div class="barrow"><span>'+({base:"Base",upside:"Upside",downside:"Downside",shock:"Stress"}[x.scenario])+'</span><div class="track"><div class="fill '+(x.profit<0?"loss":"")+'" style="width:'+Math.min(100,x.revenue/mx*100)+'%"></div></div><strong>'+money(x.profit)+'</strong></div>').join("");
-let msg=r.profit>=0?"The selected assumptions produce a positive monthly operating result.": "The selected assumptions produce a monthly operating loss; cash runway is a simple cash-balance-to-loss ratio.";
-if(r.breakEven===null)msg+=" Unit contribution is zero or negative, so this simplified model has no finite break-even volume.";
-if(r.runway!==null&&r.runway<6)msg+=" The calculated cash runway is below six months and warrants scenario review.";
-$("interpretation").textContent=msg+" Scenario: "+scenario+". All outputs are deterministic calculations from synthetic inputs.";
-lastReceipt={receipt_type:"LTA_SYNTHETIC_BUSINESS_SIMULATION",receipt_version:1,generated_at:new Date().toISOString(),production_evidence:false,cryptographically_signed:false,model:r.model,model_name:definitions[selected].title,assumptions:values,scenario_result:r,scenario_comparison:cases,limitations:["Synthetic data only; not real transactions or business records.","Not a forecast, valuation, credit decision, investment recommendation, or legal conclusion.","Not written to the LTA audit ledger and not cryptographically signed."]};
-$("receiptOutput").textContent=JSON.stringify(lastReceipt,null,2);$("receiptState").textContent="Local synthetic receipt generated.";
+function readInputs() {
+ const raw={};
+ for(const [key] of Engine.definitions[selected].fields) raw[key]=$(key).value;
+ const values=Engine.normalize(selected,raw);
+ for(const [key,value] of Object.entries(values)) $(key).value=String(value);
+ return values;
+}
+function renderFields() {
+ const d=Engine.definitions[selected];
+ $("modelTitle").textContent=d.title;
+ $("modelDescription").textContent=d.description+(d.extra?" "+d.extra:"");
+ const host=$("assumptionFields");host.replaceChildren();
+ for(const [key,label,value,min,max,step] of d.fields) {
+  const wrap=document.createElement("div"),lab=document.createElement("label"),input=document.createElement("input");
+  lab.htmlFor=key;lab.textContent=label;input.id=key;input.type="number";input.inputMode="decimal";input.min=String(min);input.max=String(max);input.step=String(step);input.value=String(value);
+  wrap.append(lab,input);host.append(wrap);
+ }
+ document.querySelectorAll("[data-model]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.model===selected)));
+ run();
+}
+function barRow(label,value,max,kind) {
+ const row=document.createElement("div");row.className="barrow";
+ const name=document.createElement("span");name.textContent=label;
+ const track=document.createElement("div");track.className="track";
+ const fill=document.createElement("div");fill.className="fill "+(kind||"");fill.style.width=Math.min(100,Math.abs(value)/Math.max(1,max)*100)+"%";track.append(fill);
+ const amount=document.createElement("strong");amount.textContent=money(value);
+ row.append(name,track,amount);return row;
+}
+function run() {
+ const values=readInputs(),scenario=$("scenario").value,result=Engine.calculate(selected,values,scenario);
+ $("revenue").textContent=money(result.revenue);$("costs").textContent=money(result.costs);
+ $("profit").textContent=money(result.profit);$("profit").className=result.profit>=0?"positive":"negative";
+ $("margin").textContent=pct(result.margin);$("margin").className=result.margin>=0?"positive":"negative";
+ $("grossMargin").textContent=pct(result.gross_margin);
+ $("breakEven").textContent=result.break_even_volume===null?"N/A":number(result.break_even_volume)+" "+result.unit;
+ $("runway").textContent=result.runway_months===null?">12 months":"~"+number(result.runway_months)+" months";
+ $("annualRevenue").textContent=money(result.twelve_month_revenue);
+ $("annualProfit").textContent=money(result.twelve_month_operating_profit);
+ $("cashEnd").textContent=money(result.cash_end_12m);
+ $("minimumCash").textContent=money(result.minimum_cash_12m);
+ const composition=$("composition");composition.replaceChildren();
+ const max=Math.max(1,result.revenue,result.variable_cost,result.fixed,Math.abs(result.profit));
+ composition.append(barRow("Revenue",result.revenue,max,""),barRow("Variable costs",result.variable_cost,max,"cost"),barRow("Fixed costs",result.fixed,max,"cost"),barRow("Operating profit",result.profit,max,result.profit<0?"loss":""));
+ const comparisons=Object.keys(Engine.scenarios).map(s=>Engine.calculate(selected,values,s));
+ const sensitivity=$("sensitivity");sensitivity.replaceChildren();
+ const maxProfit=Math.max(1,...comparisons.map(x=>Math.abs(x.profit)));
+ for(const x of comparisons) sensitivity.append(barRow(({base:"Base",upside:"Upside",downside:"Downside",shock:"Severe stress"})[x.scenario],x.profit,maxProfit,x.profit<0?"loss":""));
+ const projection=$("projectionRows");projection.replaceChildren();
+ for(const p of result.projection) {
+  const tr=document.createElement("tr");
+  for(const value of [p.month,money(p.revenue),money(p.total_cost),money(p.operating_profit),money(p.closing_cash)]) {
+   const td=document.createElement("td");td.textContent=String(value);tr.append(td);
+  }
+  projection.append(tr);
+ }
+ let message=result.profit>=0?"Current monthly operating result is positive.":"Current monthly operating result is negative.";
+ if(result.break_even_volume===null) message+=" Unit contribution is zero or negative; no finite break-even volume is calculated.";
+ if(result.runway_months!==null) message+=" Projected cash depletion occurs at approximately "+number(result.runway_months)+" months.";
+ else message+=" Starting cash is not depleted within the 12-month projection.";
+ message+=" Cash projection uses operating profit as a simplified cash-flow proxy; it excludes taxes, capital expenditure, working capital, financing, debt service, and timing differences.";
+ $("interpretation").textContent=message+" All figures are deterministic outputs from synthetic assumptions.";
+ lastReceipt={
+  receipt_type:"LTA_SYNTHETIC_BUSINESS_SIMULATION",receipt_version:2,engine_version:Engine.ENGINE_VERSION,
+  generated_at:new Date().toISOString(),production_evidence:false,cryptographically_signed:false,
+  model:result.model,model_name:Engine.definitions[selected].title,scenario,
+  assumptions:values,scenario_result:result,scenario_comparison:comparisons,
+  methodology:{projection_months:12,revenue_growth_applies_to_volume:true,fixed_cost_inflation_applies_monthly:true,cash_runway_method:"Monthly operating profit is used as a simplified cash-flow proxy; first projected zero-cash crossing is linearly interpolated.",excluded_items:["taxes","capital expenditure","working capital","financing","debt service","payment timing","seasonality","bad debt","regulatory capital where applicable"]},
+  limitations:["Synthetic data only; not real transactions or business records.","Not a forecast, valuation, credit decision, investment recommendation, or legal conclusion.","Not written to the LTA audit ledger and not cryptographically signed.","Model outputs depend entirely on user-supplied assumptions and simplified formulas."]
+ };
+ $("receiptOutput").textContent=JSON.stringify(lastReceipt,null,2);
+ $("receiptState").textContent="Local synthetic receipt v2 generated; unsigned and not production evidence.";
 }
 document.querySelectorAll("[data-model]").forEach(b=>b.addEventListener("click",()=>{selected=b.dataset.model;renderFields();}));
 $("runSimulation").addEventListener("click",run);
 $("resetModel").addEventListener("click",renderFields);
 $("scenario").addEventListener("change",run);
-$("exportReceipt").addEventListener("click",()=>{if(!lastReceipt){$("receiptState").textContent="Run a simulation first.";return;}const blob=new Blob([JSON.stringify(lastReceipt,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="lta-synthetic-simulation-"+selected+".json";document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);$("receiptState").textContent="Synthetic JSON receipt exported from this browser.";});
+$("exportReceipt").addEventListener("click",()=>{
+ if(!lastReceipt){$("receiptState").textContent="Run a simulation first.";return;}
+ const blob=new Blob([JSON.stringify(lastReceipt,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");
+ a.href=url;a.download="lta-synthetic-simulation-"+selected+"-v2.json";document.body.appendChild(a);a.click();a.remove();
+ window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+ $("receiptState").textContent="Synthetic JSON receipt exported locally from this browser.";
+});
 renderFields();
 })();
