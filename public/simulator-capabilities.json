@@ -421,7 +421,7 @@
     {
       "id": "lab.runtime_rate_limit",
       "name": "Deterministic source-reused sliding-window rate-limit simulation",
-      "status": "implemented_source_reviewed",
+      "status": "implemented_and_tested",
       "source": [
         "lta/simulator_runtime.py",
         "lta/rate_limiter.py",
@@ -430,7 +430,7 @@
       "routes": [],
       "lab_module": "resilience",
       "fidelity": "source_reused",
-      "notes": "Uses the production SlidingWindowRateLimiter with a deterministic injected clock and per-run in-memory buckets. Covers threshold rejection, retry-after, window expiry, bounded inputs, and no-network execution. CI verification pending."
+      "notes": "CI-tested using the production SlidingWindowRateLimiter with a deterministic injected clock, the same tenant_id bucket key used by the production auth dependency, and per-run in-memory buckets. Covers threshold rejection, retry-after, window expiry, malformed bounds, and no-network execution."
     }
   ],
   "production_source_commit": "e783c442fa550bbf60890c73e067bf5ce2a3d7a8"
