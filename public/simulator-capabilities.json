@@ -401,7 +401,7 @@
       "routes": [],
       "lab_module": "request_pipeline",
       "fidelity": "source_reused",
-      "notes": "Exercises production PolicyEngine input and output paths using four allowlisted repository policy packs copied to a per-run temporary directory. A per-run in-memory SQLite ledger stores content digests and synthetic decision metadata only. CI verification pending; results are never production evidence."
+      "notes": "Exercises production PolicyEngine input and output paths using four allowlisted repository policy packs copied to a per-run temporary directory. SHA-256 fingerprints of exact policy-pack source bytes are included in results and synthetic audit metadata. A per-run in-memory SQLite ledger stores content digests and synthetic decision metadata only. CI verification pending; results are never production evidence."
     }
   ],
   "production_source_commit": "e783c442fa550bbf60890c73e067bf5ce2a3d7a8"
