@@ -20,6 +20,8 @@ services:
         value: "general_enterprise"
       - key: LTA_AUDIT_DB_URL
         value: "sqlite:////var/data/lta_audit_ledger.db"
+      - key: LTA_AUDIT_DB_AUTH_TOKEN
+        sync: false
       - key: LTA_INQUIRY_DB_PATH
         value: "/var/data/lta_inquiries.db"
       - key: LTA_CORS_ORIGINS
@@ -30,6 +32,10 @@ services:
         value: "gemini-2.5-flash"
       - key: AUDIT_HMAC_KEY
         generateValue: true
+      - key: LTA_HMAC_AUDIT_DB_URL
+        sync: false
+      - key: LTA_HMAC_AUDIT_DB_AUTH_TOKEN
+        sync: false
       - key: AUDIT_DB_PATH
         value: "/var/data/lta_hmac_audit.db"
     disk:
