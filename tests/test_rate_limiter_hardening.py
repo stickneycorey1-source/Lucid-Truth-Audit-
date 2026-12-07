@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-import logging
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from lta.rate_limiter import SlidingWindowRateLimiter
+from lta.rate_limiter import RateLimiterUnavailable, SlidingWindowRateLimiter
 
 
 class _FakeClock:
@@ -152,18 +151,46 @@ def test_manual_and_periodic_prune_expired() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_redis_url_logs_local_memory_warning_without_credentials(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    redis_url = "redis://user:secret@localhost:6379/0"
-    with caplog.at_level(logging.WARNING, logger="lta.rate_limiter"):
-        limiter = SlidingWindowRateLimiter(redis_url=redis_url)
+class _FakeRedis:
+    def __init__(self, result=None, error=None):
+        self.result = result or [1, 4, 0]
+        self.error = error
+        self.calls = []
 
-    assert limiter.redis_url == redis_url
-    assert any(
-        "local process memory" in record.getMessage() for record in caplog.records
+    def register_script(self, script):
+        assert "ZREMRANGEBYSCORE" in script
+        def execute(keys, args, client):
+            self.calls.append((keys, args))
+            if self.error:
+                raise self.error
+            return self.result
+        return execute
+
+
+def test_redis_backend_uses_atomic_script_and_hashes_bucket_key() -> None:
+    redis = _FakeRedis(result=[1, 4, 0])
+    limiter = SlidingWindowRateLimiter(
+        redis_url="redis://user:secret@localhost:6379/0",
+        redis_client=redis,
     )
-    assert "secret" not in caplog.text
+
+    decision = limiter.check("tenant-sensitive-id", 5)
+
+    assert limiter.uses_shared_backend is True
+    assert decision.allowed is True
+    assert decision.remaining == 4
+    keys, args = redis.calls[0]
+    assert keys[0].startswith("lta:rate:v1:")
+    assert "tenant-sensitive-id" not in keys[0]
+    assert args[1] == 5
+
+
+def test_redis_backend_denies_when_backend_is_unavailable() -> None:
+    redis = _FakeRedis(error=OSError("connection refused"))
+    limiter = SlidingWindowRateLimiter(redis_url="redis://localhost", redis_client=redis)
+
+    with pytest.raises(RateLimiterUnavailable):
+        limiter.check("tenant-a", 5)
 
 
 # ---------------------------------------------------------------------------
