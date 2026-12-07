@@ -371,7 +371,7 @@
     {
       "id": "lab.inventory",
       "name": "Source-reviewed LTA capability coverage panel",
-      "status": "implemented_source_reviewed",
+      "status": "implemented_and_tested",
       "source": [
         "lta/app.py",
         "public/simulator.html",
@@ -382,12 +382,12 @@
         "GET /simulator-capabilities.json"
       ],
       "lab_module": "framework_inventory",
-      "notes": "Displays production implementation status; it is not a test execution result or security score."
+      "notes": "The panel displays production implementation status; CI verifies inventory schema, source paths, route consistency, and UI wiring. It is not a security score or a production control test."
     },
     {
       "id": "lab.runtime_guard_pipeline",
       "name": "Isolated source-reused input/output policy simulation with ephemeral audit chain",
-      "status": "implemented_source_reviewed",
+      "status": "implemented_and_tested",
       "source": [
         "lta/simulator_runtime.py",
         "lta/policy_engine.py",
@@ -401,12 +401,12 @@
       "routes": [],
       "lab_module": "request_pipeline",
       "fidelity": "source_reused",
-      "notes": "Exercises production PolicyEngine input and output paths using four allowlisted repository policy packs copied to a per-run temporary directory. SHA-256 fingerprints of exact policy-pack source bytes are included in results and synthetic audit metadata. A per-run in-memory SQLite ledger stores content digests and synthetic decision metadata only. CI verification pending; results are never production evidence."
+      "notes": "CI-tested input and output policy paths use four allowlisted repository policy packs copied to a per-run temporary directory. Exact policy-pack source bytes are SHA-256 fingerprinted in results and synthetic audit metadata. The in-memory SQLite ledger stores content digests and decision metadata only; raw prompts and outputs are not persisted."
     },
     {
       "id": "lab.runtime_identity",
       "name": "Isolated source-reused API-key authentication and RBAC simulation",
-      "status": "implemented_source_reviewed",
+      "status": "implemented_and_tested",
       "source": [
         "lta/simulator_runtime.py",
         "lta/config.py",
@@ -416,7 +416,7 @@
       "routes": [],
       "lab_module": "identity_access",
       "fidelity": "source_reused",
-      "notes": "Uses production Settings.authenticate hashed-key lookup and the role_allows predicate shared with the production FastAPI admin dependency. Test-only client/admin identities are constructed in memory; audit records contain credential digests, never raw tokens. CI verification pending."
+      "notes": "CI-tested hashed-key authentication uses production Settings.authenticate and the role_allows predicate shared with the FastAPI admin dependency. Test-only client/admin identities are constructed in memory; audit records contain credential digests, never raw tokens."
     }
   ],
   "production_source_commit": "e783c442fa550bbf60890c73e067bf5ce2a3d7a8"
