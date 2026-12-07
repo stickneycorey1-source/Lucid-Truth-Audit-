@@ -43,7 +43,17 @@ The endpoint does not return the raw prompt. Its digest is not anonymization and
 
 The SHA-256 ledger and optional HMAC event log are distinct mechanisms. A successful chain check establishes integrity relative to the records and verification context available to the service; it does not establish source truth, authority, completeness, or legal sufficiency.
 
-## Governance capability status\n\nThe current application source does not expose a `/api/v1/governance/*` route family. An AI-system register, requirements catalogue, and applicability-assessment API are **not implemented in the deployed application**. They are planned capabilities and must not be treated as available API contracts. The Lab's digital-twin roadmap includes a synthetic governance workbench, clearly labeled as planned until the production capability exists and is tested.\n\n## Commercial inquiry routes\n\n| Method | Path | Access | Behavior |\n|---|---|---|---|\n| POST | `/v1/inquiries` | Public | Submit a pilot/quote inquiry; consent required, bounded fields, IP rate limiting, and 90-day retention |\n| GET | `/v1/admin/inquiries` | Admin | List inquiries after applying retention purge |\n\n## Error handling and operational guidance
+## Governance capability status
+
+The current application source does not expose a `/api/v1/governance/*` route family. An AI-system register, requirements catalogue, and applicability-assessment API are **not implemented in the deployed application**. They are planned capabilities and must not be treated as available API contracts. The Lab's digital-twin roadmap includes a synthetic governance workbench, clearly labeled as planned until the production capability exists and is tested.
+
+## Commercial inquiry routes
+
+| Method | Path | Access | Behavior |
+|---|---|---|---|
+| POST | `/v1/inquiries` | Public | Submit a pilot/quote inquiry; consent required, bounded fields, IP rate limiting, and 90-day retention |
+| GET | `/v1/admin/inquiries` | Admin | List inquiries after applying retention purge |
+## Error handling and operational guidance
 
 Validation failures generally return 422; missing resources return 404; conflicts return 409; unavailable optional HMAC functionality returns 503; readiness returns 503 when dependencies or policies are unavailable. Consult the actual response body and source version for exact error codes.
 
