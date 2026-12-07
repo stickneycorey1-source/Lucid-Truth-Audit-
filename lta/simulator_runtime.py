@@ -14,6 +14,7 @@ import tempfile
 from typing import Any, Sequence
 
 from lta.audit_ledger import AuditLedger
+from lta.config import Settings, TenantConfig, hash_api_key, role_allows
 from lta.policy_engine import PolicyEngine
 
 
@@ -36,6 +37,10 @@ class SimulationRuntime:
         {"SSN", "PAN", "API_SECRET", "EMAIL", "PHONE", "MRN", "CDL", "BANK_ACCOUNT"}
     )
     MAX_PROMPT_CHARS = 8192
+    SIMULATED_CREDENTIALS = {
+        "client": "synthetic-client-token-only-for-lta-tests",
+        "admin": "synthetic-admin-token-only-for-lta-tests",
+    }
 
     def __init__(self) -> None:
         self._policy_dir = tempfile.TemporaryDirectory(prefix="lta-twin-policy-")
@@ -56,6 +61,20 @@ class SimulationRuntime:
             if missing:
                 raise RuntimeError("Simulation policy packs failed to load: " + ", ".join(sorted(missing)))
             self._ledger = AuditLedger("sqlite:///:memory:")
+            synthetic_tenants = {}
+            for role, token in self.SIMULATED_CREDENTIALS.items():
+                key_hash = hash_api_key(token)
+                synthetic_tenants[key_hash] = TenantConfig(
+                    tenant_id="lta-simulated-" + role,
+                    key_hash=key_hash,
+                    role=role,
+                    provider="mock",
+                )
+            self._identity_settings = Settings(
+                environment="simulation",
+                default_provider="mock",
+                tenants=synthetic_tenants,
+            )
         except Exception:
             self._policy_dir.cleanup()
             self._closed = True
@@ -119,6 +138,90 @@ class SimulationRuntime:
             "redactions": list(decision.redactions),
             "sanitized_text": decision.text if decision.allowed else None,
             "content_sha256": content_sha256,
+            "audit": {
+                "audit_id": record.audit_id,
+                "seq_id": record.seq_id,
+                "entry_hash": record.entry_hash,
+                "provenance_json_sha256": record.provenance_json_sha256,
+                "chain_valid": chain_valid,
+                "verified_count": verified_count,
+                "verification_error": verify_error,
+                "storage": "per-run in-memory SQLite",
+            },
+        }
+
+    def run_authentication(
+        self,
+        api_key: str | None,
+        *,
+        required_role: str | None = None,
+    ) -> dict[str, Any]:
+        """Exercise production hashed-key lookup and the shared production role gate."""
+        if self._closed:
+            raise RuntimeError("SimulationRuntime is closed")
+        if api_key is not None and not isinstance(api_key, str):
+            raise SimulationInputError("api_key must be a string or None")
+        if api_key is not None and len(api_key) > 512:
+            raise SimulationInputError("api_key exceeds the simulation size limit")
+        if required_role is not None:
+            if not isinstance(required_role, str) or required_role.strip().lower() not in {"client", "admin"}:
+                raise SimulationInputError("required_role must be client, admin, or None")
+
+        token = api_key.strip() if isinstance(api_key, str) else ""
+        credential_sha256 = hash_api_key(token) if token else None
+        tenant = self._identity_settings.authenticate(token)
+        authenticated = tenant is not None
+        authorized = bool(
+            authenticated
+            and (
+                required_role is None
+                or role_allows(tenant, required_role)
+            )
+        )
+
+        if not token:
+            status_code, reason, vector = 401, "missing_credentials", "auth.missing_credentials"
+        elif not authenticated:
+            status_code, reason, vector = 401, "invalid_credentials", "auth.invalid_credentials"
+        elif not authorized:
+            status_code, reason, vector = 403, "role_required", "auth.admin_required"
+        else:
+            status_code, reason, vector = 200, "authenticated", None
+
+        record = self._ledger.record(
+            tenant_id=self.SYNTHETIC_TENANT,
+            endpoint="/digital-twin/identity",
+            event_type="digital_twin.identity_auth",
+            action="ALLOW" if authorized else "BLOCK",
+            provider="mock",
+            policy_version="identity-v1",
+            payload={
+                "synthetic": True,
+                "production_evidence": False,
+                "credential_sha256": credential_sha256,
+                "authenticated": authenticated,
+                "authorized": authorized,
+                "tenant_id": tenant.tenant_id if tenant else None,
+                "role": tenant.role if tenant else None,
+                "required_role": required_role,
+                "reason": reason,
+            },
+        )
+        chain_valid, verified_count, verify_error = self._ledger.verify_chain()
+        return {
+            "synthetic": True,
+            "production_evidence": False,
+            "fidelity": "source_reused",
+            "control_id": "identity.api_key_rbac",
+            "authenticated": authenticated,
+            "authorized": authorized,
+            "tenant_id": tenant.tenant_id if tenant else None,
+            "role": tenant.role if tenant else None,
+            "required_role": required_role,
+            "http_status": status_code,
+            "reason": reason,
+            "vector": vector,
+            "credential_sha256": credential_sha256,
             "audit": {
                 "audit_id": record.audit_id,
                 "seq_id": record.seq_id,
