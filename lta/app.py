@@ -1281,11 +1281,13 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 
     @fastapi_app.get("/readyz")
     async def readyz(response: Response) -> Dict[str, Any]:
-        ledger_ok = audit_ledger.ping()
+        ledger_ok = await run_in_threadpool(audit_ledger.ping)
         hmac_configured = bool(cfg.audit_hmac_key) or is_turso_url(cfg.hmac_audit_db_path)
         hmac_audit_ok = (
-            hmac_audit is not None and hmac_audit.ping()
-        ) if hmac_configured else True
+            bool(hmac_audit and await run_in_threadpool(hmac_audit.ping))
+            if hmac_configured
+            else True
+        )
         packs = policy_engine.list_packs()
         rate_limiter_shared = rate_limiter.uses_shared_backend
         try:
