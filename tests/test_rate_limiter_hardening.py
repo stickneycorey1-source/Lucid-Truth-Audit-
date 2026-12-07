@@ -166,6 +166,11 @@ class _FakeRedis:
             return self.result
         return execute
 
+    def ping(self):
+        if self.error:
+            raise self.error
+        return True
+
 
 def test_redis_backend_uses_atomic_script_and_hashes_bucket_key() -> None:
     redis = _FakeRedis(result=[1, 4, 0])
@@ -191,6 +196,22 @@ def test_redis_backend_denies_when_backend_is_unavailable() -> None:
 
     with pytest.raises(RateLimiterUnavailable):
         limiter.check("tenant-a", 5)
+
+
+def test_redis_backend_health_probe_does_not_consume_a_rate_limit_slot() -> None:
+    redis = _FakeRedis()
+    limiter = SlidingWindowRateLimiter(redis_url="redis://localhost", redis_client=redis)
+
+    assert limiter.ping() is True
+    assert redis.calls == []
+
+
+def test_redis_backend_health_probe_fails_closed() -> None:
+    redis = _FakeRedis(error=OSError("connection refused"))
+    limiter = SlidingWindowRateLimiter(redis_url="redis://localhost", redis_client=redis)
+
+    with pytest.raises(RateLimiterUnavailable):
+        limiter.ping()
 
 
 # ---------------------------------------------------------------------------
