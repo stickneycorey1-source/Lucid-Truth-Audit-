@@ -143,7 +143,8 @@ class Settings:
         single_key = (os.environ.get("LTA_API_KEY") or os.environ.get("LTA_DEFAULT_API_KEY") or "").strip()
         api_keys_csv = os.environ.get("API_KEYS", "").strip()
         shadow_key = os.environ.get("LTA_SHADOW_KEY", "").strip()
-        api_key_pepper = load_api_key_pepper() if (tenants_json or single_key or api_keys_csv or shadow_key) else None
+        test_key = os.environ.get("LTA_TEST_API_KEY", "").strip()
+        api_key_pepper = load_api_key_pepper() if (tenants_json or single_key or api_keys_csv or shadow_key or test_key) else None
 
         if tenants_json:
             tenant_source = "LTA_TENANTS_JSON"
@@ -252,6 +253,28 @@ class Settings:
                     )
                 else:
                     logger.warning("API_KEYS entry %d skipped: empty tenant_id or secret under 24 characters.", position)
+
+        # A dedicated, least-privilege test tenant is additive: it never replaces
+        # LTA_API_KEY or entries loaded from LTA_TENANTS_JSON / API_KEYS.
+        if test_key:
+            if len(test_key) < 32:
+                raise ValueError("LTA_TEST_API_KEY must contain at least 32 characters")
+            test_rpm_raw = os.environ.get("LTA_TEST_RATE_LIMIT_RPM", "5")
+            try:
+                test_rpm = _validate_positive_int(int(test_rpm_raw), "LTA_TEST_RATE_LIMIT_RPM")
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"Invalid LTA_TEST_RATE_LIMIT_RPM: {exc}") from exc
+            test_hash = hash_api_key(test_key, api_key_pepper)
+            if test_hash in tenants:
+                raise ValueError("LTA_TEST_API_KEY must be distinct from every configured tenant key")
+            tenants[test_hash] = TenantConfig(
+                tenant_id="lta-rate-limit-test",
+                key_hash=test_hash,
+                role="client",
+                policy_pack="general_enterprise",
+                provider="mock",
+                rate_limit_rpm=test_rpm,
+            )
 
         if not tenants:
             logger.error(
