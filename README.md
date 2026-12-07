@@ -58,7 +58,10 @@ The simulator runs calculations in the browser. Its results view includes access
 - Optional HMAC audit events and tenant checkpoints when a sufficiently long HMAC key is configured.
 - Shadow ingestion that evaluates a prompt in memory and submits a digest—not the raw prompt—to the audit ledger.
 
-### Governance capability boundary\n\nThe current production source does **not** implement an AI-system inventory, requirements catalogue, applicability-assessment API, or governance register. These capabilities are planned work, not live features. LTA currently provides technical gateway controls, policy decisions, audit/provenance mechanisms, HMAC checkpoints, and operational metrics that may contribute evidence to a wider governance program.\n\n## Request and evidence flow
+### Governance capability boundary
+
+The current production source does **not** implement an AI-system inventory, requirements catalogue, applicability-assessment API, or governance register. These capabilities are planned work, not live features. LTA currently provides technical gateway controls, policy decisions, audit/provenance mechanisms, HMAC checkpoints, and operational metrics that may contribute evidence to a wider governance program.
+## Request and evidence flow
 
 ```mermaid
 flowchart TD
@@ -93,10 +96,8 @@ All paths are relative to the deployed service base URL. All non-health routes r
 | POST | `/v1/audit/checkpoint` | Tenant | Create an HMAC checkpoint |
 | POST | `/v1/audit/checkpoint/verify` | Tenant | Verify a checkpoint |
 | GET | `/metrics` | Admin | Prometheus metrics |
-| GET/POST/PATCH | `/api/v1/governance/systems...` | Tenant read; admin write | AI-system inventory and versions |
-| GET | `/api/v1/governance/requirements...` | Tenant | Requirement catalogue |
-| GET/POST | `/api/v1/governance/.../requirements...` | Tenant read; admin write | Applicability assessments |
-
+| POST | `/v1/inquiries` | Public, consent required | Submit a commercial inquiry; bounded fields and rate limited |
+| GET | `/v1/admin/inquiries` | Admin | Review commercial inquiries |
 For exact request/response details and route parameters, see [API_REFERENCE.md](docs/API_REFERENCE.md).
 
 ## Quickstart
