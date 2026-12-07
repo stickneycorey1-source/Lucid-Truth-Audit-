@@ -103,7 +103,7 @@ test("assumption quality distinguishes defaults, user inputs, and documented met
  const quality=Engine.assumptionQuality("saas",values,{volume:{source:"ERP export",as_of:"2026-12-01",owner:"Finance"}});
  assert.equal(quality.field_count,8);
  assert.equal(quality.fields.find(x=>x.key==="volume").status,"documented");
- assert.equal(quality.fields.find(x=>x.key==="price").status,"user_supplied_unverified");
+ assert.equal(quality.fields.find(x=>x.key==="price").status,"unverified_input");
  assert.equal(quality.fields.find(x=>x.key==="enterprise").status,"defaulted");
  assert.match(quality.interpretation,/not an accuracy/);
 });
