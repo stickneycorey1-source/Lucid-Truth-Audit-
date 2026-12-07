@@ -22,7 +22,6 @@ from typing import Any, Dict, List, Literal, Optional, Tuple
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response, status
 from fastapi.responses import FileResponse, PlainTextResponse
-from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from lta.audit_ledger import (
     AuditLedger,
@@ -30,13 +29,14 @@ from lta.audit_ledger import (
     compute_config_fingerprint,
     compute_policy_digest,
 )
-from lta.config import Settings, TenantConfig
+from lta.config import Settings, TenantConfig, role_allows
 from lta.hmac_audit import HmacAuditLog
 from lta.metrics import MetricsRegistry
 from lta.policy_engine import PolicyEngine
 from lta.providers import UpstreamProviderError, call_upstream
 from lta.rate_limiter import SlidingWindowRateLimiter
 from lta.intake import build_intake_router
+from lta.body_limit import StreamingBodyLimitMiddleware
 
 logger = logging.getLogger("lta.app")
 
@@ -62,59 +62,12 @@ MAX_BODY_BYTES = int(os.getenv("LTA_MAX_BODY_BYTES", str(256 * 1024)))
 _REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 
 
-def _validate_metadata_finite(value: Dict[str, Any]) -> Dict[str, Any]:
-    for k, v in value.items():
-        if isinstance(v, float) and (v != v or v in (float("inf"), float("-inf"))):
-            raise ValueError(f"Non-finite float in metadata key '{k}'")
-    return value
-
-
-class ChatMessage(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    role: Literal["system", "user", "assistant"]
-    content: str = Field(..., min_length=1)
-
-
-class OpenAIChatCompletionRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    model: str = Field(default="gpt-4o-mini", min_length=1)
-    messages: List[ChatMessage] = Field(..., min_length=1, max_length=50)
-    temperature: Optional[float] = Field(default=None, ge=0.0, le=2.0)
-    max_tokens: Optional[int] = Field(default=None, ge=1, le=128000)
-    metadata: Dict[str, Any] = Field(default_factory=dict)
-
-    @field_validator("metadata")
-    @classmethod
-    def _validate_metadata(cls, value: Dict[str, Any]) -> Dict[str, Any]:
-        return _validate_metadata_finite(value)
-
-
-class LegacyGuardRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    model_input: str = Field(..., min_length=1)
-    metadata: Dict[str, Any] = Field(default_factory=dict)
-
-    @field_validator("metadata")
-    @classmethod
-    def _validate_metadata(cls, value: Dict[str, Any]) -> Dict[str, Any]:
-        return _validate_metadata_finite(value)
-
-
-class ShadowIngestRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    prompt: str = Field(..., min_length=1)
-    request_id: Optional[str] = Field(default=None, max_length=128)
-    model_target: Optional[str] = Field(default=None, max_length=128)
-    metadata: Dict[str, Any] = Field(default_factory=dict)
-
-    @field_validator("metadata")
-    @classmethod
-    def _validate_metadata(cls, value: Dict[str, Any]) -> Dict[str, Any]:
-        return _validate_metadata_finite(value)
+from lta.schemas import (
+    ChatMessage,
+    LegacyGuardRequest,
+    OpenAIChatCompletionRequest,
+    ShadowIngestRequest,
+)
 
 
 @dataclass
@@ -463,128 +416,6 @@ async def _app_lifespan(fastapi_app: FastAPI):
         logger.info("Lucid-Truth-Audit shutdown complete")
 
 
-class _PayloadTooLargeError(Exception):
-    """Internal signal raised when a streaming request body exceeds MAX_BODY_BYTES."""
-
-
-class StreamingBodyLimitMiddleware:
-    """Pure ASGI middleware enforcing MAX_BODY_BYTES on Content-Length and chunked streams.
-
-    - Populates scope["state"]["request_id"] for downstream routes & dependencies.
-    - Injects X-Request-ID and security headers on all HTTP responses.
-    - Fast-fails oversized Content-Length headers.
-    - Counts raw bytes on the ASGI receive stream for Transfer-Encoding: chunked.
-    - Aborts immediately with HTTP 413 the moment the limit is crossed.
-    - Never materializes an oversized body in memory.
-    - Emits the same structured detail format used by the rest of the gateway.
-    """
-
-    def __init__(self, app: Any, max_body_bytes: int = MAX_BODY_BYTES) -> None:
-        self.app = app
-        self.max_body_bytes = max(1, int(max_body_bytes))
-
-    async def __call__(self, scope: Dict[str, Any], receive: Any, send: Any) -> None:
-        if scope.get("type") != "http":
-            await self.app(scope, receive, send)
-            return
-
-        # Extract request ID for consistent state & security headers
-        req_id = str(uuid.uuid4())
-        for raw_name, raw_val in scope.get("headers") or ():
-            if raw_name.lower() == b"x-request-id":
-                try:
-                    candidate = raw_val.decode("latin-1").strip()
-                    if _REQUEST_ID_RE.match(candidate):
-                        req_id = candidate
-                except Exception:
-                    pass
-                break
-
-        # 0. Populate request.state.request_id for downstream routes & dependencies
-        scope.setdefault("state", {})["request_id"] = req_id
-
-        # 1. Fast-path check on Content-Length
-        for raw_name, raw_val in scope.get("headers") or ():
-            if raw_name.lower() == b"content-length":
-                try:
-                    if int(raw_val.decode("ascii").strip()) > self.max_body_bytes:
-                        await self._send_413(send, req_id)
-                        return
-                except (ValueError, UnicodeDecodeError):
-                    pass
-                break
-
-        # 2. Streaming byte counter
-        received_bytes = 0
-        response_started = False
-        limit_exceeded = False
-
-        async def limited_receive() -> Dict[str, Any]:
-            nonlocal received_bytes, limit_exceeded
-            message = await receive()
-            if message.get("type") == "http.request":
-                body = message.get("body", b"")
-                received_bytes += len(body)
-                if received_bytes > self.max_body_bytes:
-                    limit_exceeded = True
-                    raise _PayloadTooLargeError()
-            return message
-
-        async def tracked_send(message: Dict[str, Any]) -> None:
-            nonlocal response_started
-            if limit_exceeded:
-                if not response_started:
-                    response_started = True
-                    await self._send_413(send, req_id)
-                return
-            if message.get("type") == "http.response.start":
-                response_started = True
-                headers = list(message.get("headers") or ())
-                existing = {k.lower() for k, _ in headers}
-                for key, val in (
-                    (b"x-request-id", req_id.encode("latin-1")),
-                    (b"cache-control", b"no-store"),
-                    (b"x-content-type-options", b"nosniff"),
-                    (b"x-frame-options", b"DENY"),
-                ):
-                    if key not in existing:
-                        headers.append((key, val))
-                message = {**message, "headers": headers}
-            await send(message)
-
-        try:
-            await self.app(scope, limited_receive, tracked_send)
-        except _PayloadTooLargeError:
-            if not response_started:
-                response_started = True
-                await self._send_413(send, req_id)
-
-    async def _send_413(self, send: Any, req_id: str) -> None:
-        payload = json.dumps(
-            {
-                "detail": {
-                    "vector": "ingress.body_too_large",
-                    "message": "Request body exceeds maximum allowed size",
-                }
-            },
-            separators=(",", ":"),
-        ).encode("utf-8")
-        await send(
-            {
-                "type": "http.response.start",
-                "status": 413,
-                "headers": [
-                    (b"content-type", b"application/json"),
-                    (b"content-length", str(len(payload)).encode("ascii")),
-                    (b"x-request-id", req_id.encode("latin-1")),
-                    (b"cache-control", b"no-store"),
-                    (b"x-content-type-options", b"nosniff"),
-                    (b"x-frame-options", b"DENY"),
-                ],
-            }
-        )
-        await send({"type": "http.response.body", "body": payload, "more_body": False})
-
 
 def create_app(settings: Optional[Settings] = None) -> FastAPI:
     cfg = settings or Settings.from_env()
@@ -648,6 +479,10 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     @fastapi_app.get("/simulator.js", include_in_schema=False)
     async def serve_business_simulator_script() -> FileResponse:
         return FileResponse(public_dir / "simulator.js", media_type="application/javascript")
+
+    @fastapi_app.get("/simulator-capabilities.json", include_in_schema=False)
+    async def serve_simulator_capability_inventory() -> FileResponse:
+        return FileResponse(public_dir / "simulator-capabilities.json", media_type="application/json")
 
     @fastapi_app.get("/simulator-engine.js", include_in_schema=False)
     async def serve_business_simulator_engine() -> FileResponse:
@@ -843,7 +678,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         return tenant.tenant_id
 
     async def _require_admin(tenant: TenantConfig = Depends(_authenticate_tenant)) -> TenantConfig:
-        if tenant.role.lower() != "admin":
+        if not role_allows(tenant, "admin"):
             raise HTTPException(
                 status_code=403,
                 detail=_blocked_detail("auth.admin_required", "Admin role required"),
@@ -1455,6 +1290,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         tenant_id: Optional[str] = Query(default=None),
         _admin: TenantConfig = Depends(_require_admin),
     ) -> PlainTextResponse:
+        # The admin role is the platform-level audit export permission.
+        # An optional tenant_id narrows the export; omission exports the full ledger.
         rows = audit_ledger.export_jsonl(tenant_id=tenant_id)
         payload = _format_jsonl_rows(rows)
         return PlainTextResponse(content=payload, media_type="application/x-ndjson")

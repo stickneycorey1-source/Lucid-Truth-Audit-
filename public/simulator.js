@@ -7,6 +7,48 @@ const money=n=>new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",ma
 const number=n=>new Intl.NumberFormat("en-US",{maximumFractionDigits:1}).format(Number.isFinite(n)?n:0);
 const pct=n=>(Number.isFinite(n)?n:0).toFixed(1)+"%";
 const scenarioNames={base:"Base",upside:"Upside",downside:"Downside",shock:"Severe stress"};
+function addFrameworkMetric(label,value) {
+ const card=document.createElement("div"),name=document.createElement("span"),amount=document.createElement("strong");
+ card.className="metric";name.textContent=label;amount.textContent=String(value);card.append(name,amount);return card;
+}
+async function loadFrameworkInventory() {
+ const state=$("frameworkState"),summary=$("frameworkSummary"),rows=$("frameworkRows");
+ if(!state||!summary||!rows)return;
+ try {
+  const response=await fetch("/simulator-capabilities.json",{credentials:"same-origin",cache:"no-store",redirect:"error"});
+  if(!response.ok)throw new Error("HTTP "+response.status);
+  const inventory=await response.json();
+  if(!Array.isArray(inventory.capabilities))throw new Error("Capability inventory schema is invalid");
+  const capabilities=inventory.capabilities;
+  const count=status=>capabilities.filter(item=>item.status===status).length;
+  summary.replaceChildren(
+   addFrameworkMetric("Capabilities inventoried",capabilities.length),
+   addFrameworkMetric("Implemented and tested",count("implemented_and_tested")),
+   addFrameworkMetric("Source reviewed",count("implemented_source_reviewed")),
+   addFrameworkMetric("Planned / not present",count("documented_or_planned")+count("not_present"))
+  );
+  rows.replaceChildren();
+  for(const item of capabilities) {
+   const tr=document.createElement("tr");
+   const name=document.createElement("td"),module=document.createElement("td"),statusCell=document.createElement("td"),pill=document.createElement("span");
+   name.textContent=item.name;module.textContent=String(item.lab_module||"unassigned").replaceAll("_"," ");
+   pill.className="framework-status";
+   const labels={
+    implemented_and_tested:"Implemented · tests present",
+    implemented_source_reviewed:"Implemented · review required",
+    documented_or_planned:"Planned / documented",
+    not_present:"Not implemented"
+   };
+   pill.textContent=labels[item.status]||"Unknown status";statusCell.append(pill);
+   tr.append(name,module,statusCell);rows.append(tr);
+  }
+  state.textContent="Inventory "+inventory.inventory_version+" · source baseline "+inventory.production_source_commit.slice(0,7)+" · status describes production source, not Lab test coverage. Synthetic-only boundary is active.";
+ } catch(error) {
+  summary.replaceChildren(addFrameworkMetric("Capability inventory","Unavailable"));
+  rows.replaceChildren();
+  state.textContent="Could not load the source-reviewed capability inventory: "+error.message;
+ }
+}
 let selected="saas",lastReceipt=null,lastReport=null;
 function readInputs() {
  const raw={};
@@ -236,4 +278,5 @@ $("exportReport").addEventListener("click",()=>{
  $("reportState").textContent="Analytical report exported locally as HTML.";
 });
 renderFields();
+loadFrameworkInventory();
 })();

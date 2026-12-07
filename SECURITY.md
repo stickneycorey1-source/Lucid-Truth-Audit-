@@ -30,7 +30,6 @@ The project implements controls including:
 - SQLite-backed SHA-256 audit-chain records and chain verification.
 - Provenance JSON digest binding in version-2 audit entry hashing.
 - Optional HMAC audit events/checkpoints when an HMAC key of sufficient length is configured.
-- Tenant-scoped governance data with immutable requirement records and append-only assessment history.
 
 These are implementation features, not a claim that every deployment is secure against every attacker. Configuration, dependency versions, hosting controls, secrets, network boundaries, and operator practices materially affect security.
 
@@ -56,7 +55,7 @@ Before production use:
 - Hash-chain verification detects certain forms of record alteration; it does not prevent a privileged operator or infrastructure attacker from changing both data and verification context.
 - HMAC checkpoint strength depends on secret-key protection and independent retention of checkpoints.
 - API-key principal identifiers are not verified natural-person identities and do not provide enterprise SSO.
-- The governance dashboard is read-only; authenticated API routes include administrative mutation operations.
+- The current application does not implement an AI-system register, requirements catalogue, or applicability-assessment API. The browser dashboard is an operations console, not a governance register.
 - Policy checks are heuristic/configuration-dependent controls and cannot guarantee detection of every prompt injection, secret, or unsafe output.
 - LTA does not provide legal advice, EU AI Act conformity assessment, certification, or a compliance guarantee.
 

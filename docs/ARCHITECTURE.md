@@ -2,7 +2,7 @@
 
 ## System purpose
 
-Lucid-Truth-Audit is a FastAPI service that provides configurable request security controls, an LLM gateway path, audit evidence handling, and tenant-scoped governance records. It is an application-layer control and evidence component; it is not a model, identity provider, legal decision-maker, or conformity-assessment body.
+Lucid-Truth-Audit is a FastAPI service that provides configurable request security controls, an LLM gateway path, audit evidence handling, and operational metrics. It is an application-layer control and evidence component; it is not a model, identity provider, legal decision-maker, or conformity-assessment body.
 
 ## Logical request path
 
@@ -47,7 +47,7 @@ Normalization and policy rules are deterministic software checks over configured
 Provider requests and responses cross into separately operated systems. Their retention, training, regional processing, access controls, and logging are governed by provider configuration and contracts, not solely by LTA.
 
 ### Persistence boundary
-The audit ledger and governance store use SQLite in the current implementation. The audit ledger explicitly rejects PostgreSQL connection URLs. Persistent deployments therefore require a durable mounted volume, backup and restore controls, file permissions, and migration testing.
+The audit ledger and commercial inquiry store use SQLite in the current implementation. The audit ledger explicitly rejects PostgreSQL connection URLs. Persistent deployments therefore require a durable mounted volume, backup and restore controls, file permissions, and migration testing.
 
 The audit ledger records structured metadata and cryptographic digests. The shadow-ingestion route computes a digest of the submitted prompt and passes the digest—not raw prompt text—to the ledger. This does not establish zero retention across reverse proxies, app logs, providers, tracing, crash reports, backups, or client systems.
 
@@ -59,20 +59,13 @@ An optional HMAC audit log supports tenant-scoped events and checkpoints when co
 
 Cryptographic integrity is narrower than truth or legal sufficiency. It cannot independently establish that a source is authoritative, the evidence is complete, the event occurred as described, or the legal interpretation is correct. A privileged attacker who can alter the database and the verification environment may exceed the protection offered by a local hash chain.
 
-## Governance data model
+## Governance implementation boundary
 
-- **AI systems:** tenant-owned records describing an AI system.
-- **System versions:** versioned snapshots associated with a tenant-owned system.
-- **Catalogue releases:** versioned collections of shared requirement records.
-- **Requirements:** immutable reference records within a catalogue release.
-- **Assessments:** tenant-scoped applicability records linked to a system, system version, and requirement release.
-- **Supersession:** a new assessment can supersede a previous assessment with a recorded reason; assessment history is append-only.
-
-The current browser console is read-only. Authorized administrators can create/update governance records through the API. Catalogue contents must be sourced, version-pinned, and reviewed; the presence of a catalogue API does not establish completeness or legal currency.
+The current application source does not contain the AI-system register, requirements catalogue, or applicability-assessment route family described in some earlier project prose. Those are planned capabilities, not part of the verified runtime. The dashboard is an operations console for health/readiness, policy listing, shadow evaluation, and audit operations; it is not a governance register. A future governance module must be implemented and tested before documentation describes it as live.
 
 ## Deployment posture
 
-The repository's Render blueprint configures a Docker web service, persistent disk at `/var/data`, health check at `/healthz`, SQLite audit/governance paths, a mock provider default, and secret environment variables. Review [render.yaml](../render.yaml) and [SECURITY.md](../SECURITY.md) before deploying elsewhere.
+The repository's Render blueprint configures a Docker web service, persistent disk at `/var/data`, health check at `/healthz`, SQLite audit and inquiry paths, a mock provider default, and secret environment variables. Review [render.yaml](../render.yaml) and [SECURITY.md](../SECURITY.md) before deploying elsewhere.
 
 Production interactive API documentation is disabled by default. The supported public checks are [health](https://lucid-truth-audit.onrender.com/healthz) and [readiness](https://lucid-truth-audit.onrender.com/readyz).
 
