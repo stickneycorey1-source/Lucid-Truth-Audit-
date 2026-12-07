@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import hashlib
+from lta.credential_hashing import hash_api_key
 from pathlib import Path
 
 import pytest
@@ -14,7 +14,7 @@ from lta.config import Settings, TenantConfig
 
 def _make_app(tmp_path: Path, name: str):
     key = "p0-test-key-at-least-24-chars-long"
-    kh = hashlib.sha256(key.encode("utf-8")).hexdigest()
+    kh = hash_api_key(key)
     cfg = Settings(
         audit_db_url=f"sqlite:///{tmp_path / name}",
         redis_url=None,
