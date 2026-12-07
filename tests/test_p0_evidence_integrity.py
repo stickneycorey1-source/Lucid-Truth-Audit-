@@ -9,12 +9,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 import lta.app as lta_app_mod
-from lta.config import Settings, TenantConfig
+from lta.config import Settings, TenantConfig, hash_api_key
 
 
 def _make_app(tmp_path: Path, name: str):
     key = "p0-test-key-at-least-24-chars-long"
-    kh = hashlib.sha256(key.encode("utf-8")).hexdigest()
+    kh = hash_api_key(key)
     cfg = Settings(
         audit_db_url=f"sqlite:///{tmp_path / name}",
         redis_url=None,

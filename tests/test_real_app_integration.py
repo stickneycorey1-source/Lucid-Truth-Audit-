@@ -12,11 +12,12 @@ AUTH_HEADERS = {"X-API-Key": "test-guard-key"}
 def real_lta_client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
     import hashlib, json, sys
     key = "test-guard-key"
-    key_hash = hashlib.sha256(key.encode("utf-8")).hexdigest()
+    from lta.config import hash_api_key
+    key_hash = hash_api_key(key)
     monkeypatch.setenv("USE_REAL_APP", "1")
     monkeypatch.setenv("LTA_API_KEY", key)
     monkeypatch.setenv("LTA_DEFAULT_API_KEY", key)
-    monkeypatch.setenv("LTA_TENANTS_JSON", json.dumps([{"tenant_id": "default-tenant", "key_hash": key_hash, "role": "admin", "policy_pack": "general_enterprise", "provider": "mock", "rate_limit_rpm": 120}]))
+    monkeypatch.setenv("LTA_TENANTS_JSON", json.dumps([{"tenant_id": "default-tenant", "key_hash": key_hash, "key_hash_version": "hmac-sha256-v1", "role": "admin", "policy_pack": "general_enterprise", "provider": "mock", "rate_limit_rpm": 120}]))
     monkeypatch.setenv("LTA_SHADOW_KEY", "test-guard-key")
     monkeypatch.setenv("LTA_AUTH_FAIL_LIMIT_RPM", "120")
     for mod_name in list(sys.modules):

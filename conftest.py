@@ -3,7 +3,8 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def isolate_runtime_state(monkeypatch, tmp_path):
-    """Keep ledger and rate-limiter state isolated between tests."""
+    """Keep ledger, limiter, and credential state isolated between tests."""
+    monkeypatch.setenv("LTA_API_KEY_PEPPER", "test-only-pepper-for-lta-ci-and-unit-tests-2026")
     monkeypatch.setenv(
         "LUCID_LEDGER_DB_PATH",
         str(tmp_path / "isolated_audit.db"),

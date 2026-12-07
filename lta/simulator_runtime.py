@@ -49,6 +49,7 @@ class SimulationRuntime:
         {"SSN", "API_SECRET", "MRN", "BANK_ACCOUNT", "ROUTING"}
     )
     MAX_PROMPT_CHARS = 8192
+    SIMULATED_API_KEY_PEPPER = b"lta-digital-twin-synthetic-pepper-v1-32bytes"
     SIMULATED_CREDENTIALS = {
         "client": "synthetic-client-token-only-for-lta-tests",
         "admin": "synthetic-admin-token-only-for-lta-tests",
@@ -75,7 +76,7 @@ class SimulationRuntime:
             self._ledger = AuditLedger("sqlite:///:memory:")
             synthetic_tenants = {}
             for role, token in self.SIMULATED_CREDENTIALS.items():
-                key_hash = hash_api_key(token)
+                key_hash = hash_api_key(token, self.SIMULATED_API_KEY_PEPPER)
                 synthetic_tenants[key_hash] = TenantConfig(
                     tenant_id="lta-simulated-" + role,
                     key_hash=key_hash,
@@ -86,6 +87,7 @@ class SimulationRuntime:
                 environment="simulation",
                 default_provider="mock",
                 tenants=synthetic_tenants,
+                api_key_pepper=self.SIMULATED_API_KEY_PEPPER,
             )
         except Exception:
             self._policy_dir.cleanup()
