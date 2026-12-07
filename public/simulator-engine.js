@@ -73,20 +73,20 @@ function normalize(model, input) {
   if(!d) throw new RangeError("Unknown simulation model");
   const out={};
   for(const [key,,fallback,min,max] of d.fields) {
-    const raw=Number(input && input[key]);
+    const raw=Number(input && input[key]!=="" ? input[key] : NaN);
     const n=Number.isFinite(raw)?raw:fallback;
     out[key]=Math.min(max,Math.max(min,n));
   }
   return out;
 }
-function unitEconomics(model,v,price,variable) {
+function unitEconomics(model,v,price,variable,priceFactor) {
   if(model==="marketplace") {
     const revenuePerOrder=price*(v.takeRate/100);
     return {revenuePerUnit:revenuePerOrder,costPerUnit:variable,enterpriseRevenue:0,volumeDivisor:1};
   }
   if(model==="api") return {revenuePerUnit:price,costPerUnit:variable,enterpriseRevenue:v.enterprise,volumeDivisor:1000};
   if(model==="fintech") {
-    const transactionYield=(v.paymentPerAccount*v.interchangeBps)/10000;
+    const transactionYield=(v.paymentPerAccount*v.interchangeBps/10000)*priceFactor;
     return {revenuePerUnit:price+transactionYield,costPerUnit:variable,enterpriseRevenue:0,volumeDivisor:1};
   }
   return {revenuePerUnit:price,costPerUnit:variable,enterpriseRevenue:model==="saas"?v.enterprise:0,volumeDivisor:1};
@@ -95,7 +95,7 @@ function calculate(model, input, scenario) {
   const d=definitions[model], v=normalize(model,input), f=scenarios[scenario];
   if(!f) throw new RangeError("Unknown simulation scenario");
   const volume=v.volume*f.volume, price=v.price*f.price, variable=v.variable*f.cost, fixed=v.fixed*f.fixed;
-  const e=unitEconomics(model,v,price,variable);
+  const e=unitEconomics(model,v,price,variable,f.price);
   const revenue=(volume/e.volumeDivisor)*e.revenuePerUnit+e.enterpriseRevenue;
   const variableCost=(volume/e.volumeDivisor)*e.costPerUnit;
   const costs=variableCost+fixed, profit=revenue-costs;
