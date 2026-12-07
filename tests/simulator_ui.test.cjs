@@ -40,3 +40,15 @@ test("simulation UI exposes Monte Carlo, sensitivity, and assumption quality out
  assert.match(source,/assumption_metadata:assumptionMetadata/);
  assert.match(source,/independent uniform bounded/);
 });
+
+test("framework digital-twin panel loads the source-reviewed capability inventory",()=>{
+ const html=fs.readFileSync("public/simulator.html","utf8");
+ const source=fs.readFileSync("public/simulator.js","utf8");
+ const app=fs.readFileSync("lta/app.py","utf8");
+ for(const id of ["frameworkCoverage","frameworkSummary","frameworkRows","frameworkState"])
+  assert.match(html,new RegExp('id="'+id+'"'),"missing framework inventory region: "+id);
+ assert.match(source,/fetch\("\/simulator-capabilities\.json"/);
+ assert.match(source,/loadFrameworkInventory\(\)/);
+ assert.match(source,/Not implemented/);
+ assert.match(app,/@fastapi_app\.get\("\/simulator-capabilities\.json"/);
+});
