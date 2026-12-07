@@ -35,6 +35,8 @@ test("simulation UI exposes Monte Carlo, sensitivity, and assumption quality out
  assert.match(html,/One-factor sensitivity analysis/);
  assert.match(source,/Engine\.monteCarlo/);
  assert.match(source,/Engine\.sensitivity/);
- assert.match(source,/Engine\.assumptionQuality/);\n assert.match(source,/readAssumptionMetadata/);\n assert.match(source,/assumption_metadata:assumptionMetadata/);
+ assert.match(source,/Engine\.assumptionQuality/);
+ assert.match(source,/readAssumptionMetadata/);
+ assert.match(source,/assumption_metadata:assumptionMetadata/);
  assert.match(source,/independent uniform bounded/);
 });
