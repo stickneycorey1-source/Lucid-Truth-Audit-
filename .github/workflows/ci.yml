@@ -19,6 +19,10 @@ jobs:
       uses: actions/setup-python@v5
       with:
         python-version: '3.11'
+    - name: Set up Node.js for simulator engine tests
+      uses: actions/setup-node@v4
+      with:
+        node-version: '22'
     - name: Install dependencies
       run: 'python -m pip install --upgrade pip "setuptools>=84.1.0"
 
@@ -26,6 +30,8 @@ jobs:
         requests pip-audit
 
         '
+    - name: Run Business Simulation Engine Tests
+      run: node --test tests/simulator_engine.test.cjs tests/simulator_ui.test.cjs
     - name: Run Dependency Audit (pip_audit)
       run: python -m pip_audit
     - name: Run Full Unit & Hardening Suite

@@ -49,6 +49,7 @@ def test_api_routes_are_registered(real_lta_client: TestClient) -> None:
         "/dashboard.js",
         "/simulator",
         "/simulator.js",
+        "/simulator-engine.js",
         "/healthz",
         "/readyz",
         "/v1/policies",
@@ -133,6 +134,11 @@ def test_business_simulation_lab_is_served_without_api_credentials(real_lta_clie
 
     script = real_lta_client.get("/simulator.js")
     assert script.status_code == 200
-    for model in ("saas", "api", "marketplace", "fintech", "healthcare", "logistics"):
-        assert model in script.text
     assert "LTA_SYNTHETIC_BUSINESS_SIMULATION" in script.text
+    assert "projectionRows" in page.text
+    engine = real_lta_client.get("/simulator-engine.js")
+    assert engine.status_code == 200
+    for model in ("saas", "api", "marketplace", "fintech", "healthcare", "logistics"):
+        assert model in engine.text
+    assert "twelve_month_operating_profit" in engine.text
+    assert "runway_months" in engine.text

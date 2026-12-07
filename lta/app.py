@@ -649,6 +649,10 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     async def serve_business_simulator_script() -> FileResponse:
         return FileResponse(public_dir / "simulator.js", media_type="application/javascript")
 
+    @fastapi_app.get("/simulator-engine.js", include_in_schema=False)
+    async def serve_business_simulator_engine() -> FileResponse:
+        return FileResponse(public_dir / "simulator-engine.js", media_type="application/javascript")
+
     @fastapi_app.get("/dashboard.js", include_in_schema=False)
     async def serve_dashboard_script() -> FileResponse:
         return FileResponse(public_dir / "dashboard.js", media_type="application/javascript")

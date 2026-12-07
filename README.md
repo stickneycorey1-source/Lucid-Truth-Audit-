@@ -16,7 +16,7 @@ Lucid-Truth-Audit (LTA) is a Python/FastAPI service that places configurable req
 |---|---|---|
 | Public website | [lucid-truth-audit.onrender.com](https://lucid-truth-audit.onrender.com/) | Product overview |
 | Governance console | [Open dashboard](https://lucid-truth-audit.onrender.com/dashboard) | Read-only browser console; authorized API key required to load tenant data |
-| Business Simulation Lab | Available in the pending deployment: `/simulator` | Synthetic-only business model scenarios; separate from production evidence |
+| Business Simulation Lab | [Open simulator](https://lucid-truth-audit.onrender.com/simulator) | Synthetic-only business model scenarios; separate from production evidence |
 | Liveness | [`/healthz`](https://lucid-truth-audit.onrender.com/healthz) | Public process/service health |
 | Readiness | [`/readyz`](https://lucid-truth-audit.onrender.com/readyz) | Database and policy readiness |
 | Latest release | [v2.4.0](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/releases/tag/v2.4.0) | Published release |
@@ -33,9 +33,9 @@ Production interactive API documentation at `/docs` is disabled by default. Use 
 
 ## Business Simulation Lab
 
-The optional browser-based simulator at `/simulator` provides six synthetic business models: enterprise SaaS, AI API provider, marketplace, fintech, healthcare operations, and logistics. It supports editable operating assumptions, base/upside/downside/stress scenarios, monthly operating metrics, growth-adjusted 12-month revenue projections, and local JSON receipt export.
+The optional browser-based simulator at `/simulator` provides six synthetic business models: enterprise SaaS, AI API provider, marketplace, fintech, healthcare operations, and logistics. It supports editable operating assumptions, base/upside/downside/stress scenarios, monthly operating metrics, 12-month revenue/cost/profit and cash projections, fixed-cost inflation, break-even analysis, and local JSON receipt export. The calculation engine is isolated from the application API and has deterministic Node.js regression tests in CI. Fintech transaction yield is modeled as per-active-account revenue; cash runway uses operating profit as an explicitly simplified cash-flow proxy.
 
-The simulator runs calculations in the browser. It does not connect to customer systems, access production records, call model providers, write to the LTA audit ledger, or create cryptographically signed evidence. Its outputs are illustrative planning scenarios—not forecasts, valuations, credit decisions, legal conclusions, or proof of real business activity. Do not enter personal, confidential, patient, payment-card, or production data.
+The simulator runs calculations in the browser. Its results view includes accessible SVG charts for 12-month revenue/cost/profit trends, cash trajectory, and scenario comparisons, plus a rule-based analytical report covering executive assessment, unit economics, break-even, liquidity, scenario sensitivity, risk indicators, and validation actions. The report can be exported locally as HTML and is also included in the synthetic JSON receipt. The report is generated from the selected assumptions and deterministic model outputs; it is not an independent audit or professional opinion. It does not connect to customer systems, access production records, call model providers, write to the LTA audit ledger, or create cryptographically signed evidence. Its outputs are illustrative planning scenarios—not forecasts, valuations, credit decisions, legal conclusions, or proof of real business activity. Do not enter personal, confidential, patient, payment-card, or production data.
 
 ## What LTA does
 
