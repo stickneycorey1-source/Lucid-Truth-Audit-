@@ -568,7 +568,7 @@ class SimulationRuntime:
             policy_version="ingress-body-limit-v1",
             payload={
                 "synthetic": True, "production_evidence": False,
-                "max_body_bytes": max_body_bytes, "observed_bytes": total_bytes,
+                "max_body_bytes": max_body_bytes, "submitted_bytes": total_bytes,
                 "content_length_header": content_length,
                 "body_sha256": hashlib.sha256(b"".join(chunks)).hexdigest(),
                 "blocked": blocked, "http_status": status_code,
@@ -580,7 +580,7 @@ class SimulationRuntime:
             "fidelity": "production_asgi_middleware_reused",
             "control_id": "ingress.streaming_body_limit",
             "http_status": status_code, "blocked": blocked,
-            "observed_bytes": total_bytes, "max_body_bytes": max_body_bytes,
+            "submitted_bytes": total_bytes, "max_body_bytes": max_body_bytes,
             "response_detail": json.loads(response_body) if blocked else None,
             "security_headers_present": any(
                 key.lower() == b"x-content-type-options"
