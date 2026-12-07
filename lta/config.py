@@ -142,7 +142,8 @@ class Settings:
         tenants_json = os.environ.get("LTA_TENANTS_JSON", "").strip()
         single_key = (os.environ.get("LTA_API_KEY") or os.environ.get("LTA_DEFAULT_API_KEY") or "").strip()
         api_keys_csv = os.environ.get("API_KEYS", "").strip()
-        api_key_pepper = load_api_key_pepper() if (tenants_json or single_key or api_keys_csv) else None
+        shadow_key = os.environ.get("LTA_SHADOW_KEY", "").strip()
+        api_key_pepper = load_api_key_pepper() if (tenants_json or single_key or api_keys_csv or shadow_key) else None
 
         if tenants_json:
             tenant_source = "LTA_TENANTS_JSON"
