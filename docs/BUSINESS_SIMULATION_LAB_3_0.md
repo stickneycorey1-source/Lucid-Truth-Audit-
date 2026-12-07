@@ -40,7 +40,7 @@ This is a local, one-factor-at-a-time diagnostic. It does not capture interactio
 
 The engine can accept per-field metadata containing a source description, an as-of date, and an owner. A field is marked documented only when all three metadata values are present. Missing or incomplete metadata remains unverified. The coverage percentage is the share of model fields with all three metadata attributes recorded.
 
-This indicator measures metadata completeness only. It does not authenticate a source, inspect the source record, establish accuracy, or provide a truth/reliability score. The current browser UI reports zero documented coverage unless metadata is supplied by a future evidence-entry workflow.
+This indicator measures metadata completeness only. It does not authenticate a source, inspect the source record, establish accuracy, or provide a truth/reliability score. The browser UI accepts optional local JSON metadata keyed by assumption field. Metadata is not uploaded or independently verified.
 
 ## Reproducibility and integrity
 
