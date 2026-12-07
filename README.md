@@ -156,7 +156,18 @@ See [SECURITY.md](SECURITY.md) and [ARCHITECTURE.md](docs/ARCHITECTURE.md) befor
 
 ## Storage, retention, and deployment boundaries
 
-The current audit ledger and governance store use SQLite. The audit-ledger implementation explicitly rejects PostgreSQL URLs; PostgreSQL support must not be assumed. Persistent deployments need durable storage, tested backups, and a recovery plan.
+The audit ledger and HMAC audit log support local SQLite by default and optional remote Turso Cloud storage through the official `turso-serverless` DB-API driver. The primary SHA-256 ledger and HMAC event log must use separate databases because each owns an `audit_events` table.
+
+To enable the two remote stores, configure these four variables in the hosting provider's secret/environment settings:
+
+- `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` for the primary SHA-256 ledger.
+- `TURSO_HMAC_DATABASE_URL` and `TURSO_HMAC_AUTH_TOKEN` for the separate HMAC audit log.
+
+When a Turso URL is configured, its matching token is mandatory. Startup fails closed if the token or remote driver is unavailable; the application does not silently fall back to local SQLite. Turso URL variables take precedence over the legacy `LTA_AUDIT_DB_URL` and `AUDIT_DB_PATH` / `LTA_HMAC_AUDIT_DB_PATH` settings. Keep the API-key pepper, audit-HMAC key, and both Turso auth tokens as distinct secrets.
+
+Remote append operations use explicit `BEGIN IMMEDIATE` transactions so sequence allocation and hash-chain writes are serialized at the database, not merely by a process-local lock. The serverless driver maintains transaction state across its HTTP requests; network or transaction failures are surfaced rather than transparently retried.
+
+Switching to a new Turso database does not automatically migrate existing SQLite audit history. A newly initialized remote ledger is a separate chain; do not represent it as a continuation of prior local records. Any historical migration requires a separately reviewed, integrity-preserving import and verification procedure. The governance store remains SQLite-backed in this release. Persistent deployments still need tested backups, restore procedures, and a recovery plan.
 
 The shadow endpoint computes a SHA-256 digest of the submitted prompt and sends the digest, not the raw prompt, to the audit ledger. This is endpoint-specific behavior—not a blanket zero-retention guarantee for every application component. Provider systems, reverse proxies, hosting logs, tracing, crash reports, and client applications are separate retention boundaries and must be configured and assessed independently.
 
