@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import sqlite3
-from typing import Any, Optional
+from typing import Any, Optional, Sequence
 
 
 TURSO_URL_PREFIXES = ("libsql://", "turso://")
@@ -10,6 +10,20 @@ TURSO_URL_PREFIXES = ("libsql://", "turso://")
 
 def is_turso_url(database_url: Optional[str]) -> bool:
     return isinstance(database_url, str) and database_url.strip().lower().startswith(TURSO_URL_PREFIXES)
+
+
+class _NamedRow(dict):
+    """Mapping row compatible with sqlite3.Row indexing and dict(row)."""
+
+    def __init__(self, cursor: Any, values: Sequence[Any]) -> None:
+        names = [column[0] for column in (cursor.description or ())]
+        self._values = tuple(values)
+        super().__init__(zip(names, self._values))
+
+    def __getitem__(self, key: Any) -> Any:
+        if isinstance(key, int):
+            return self._values[key]
+        return super().__getitem__(key)
 
 
 def sqlite_path(database_url: str) -> str:
@@ -62,7 +76,7 @@ def connect_database(
             auth_token=auth_token.strip(),
             isolation_level=isolation_level,
         )
-        connection.row_factory = turso_serverless.Row
+        connection.row_factory = _NamedRow
         return connection
 
     connection = sqlite3.connect(
