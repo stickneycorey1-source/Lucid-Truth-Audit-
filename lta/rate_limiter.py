@@ -6,6 +6,7 @@ import hashlib
 import logging
 import math
 import time
+import uuid
 from threading import RLock
 from typing import Callable, Deque, Iterator, Optional
 
@@ -126,7 +127,7 @@ class SlidingWindowRateLimiter:
         # Hash caller-controlled identifiers so Redis keys are bounded and do not expose tenant/IP strings.
         digest = hashlib.sha256(str(key).encode("utf-8")).hexdigest()
         redis_key = f"lta:rate:v1:{digest}"
-        member = f"{time.time_ns()}:{id(self)}"
+        member = uuid.uuid4().hex
         try:
             result = self._redis_script(
                 keys=[redis_key],
