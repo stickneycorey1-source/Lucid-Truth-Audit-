@@ -73,6 +73,14 @@ class HmacAuditLog:
             conn.execute("PRAGMA synchronous=FULL")
         return conn
 
+    def ping(self) -> bool:
+        try:
+            with closing(self._connect()) as conn:
+                conn.execute("SELECT COUNT(*) FROM audit_events").fetchone()
+            return True
+        except Exception:
+            return False
+
     def _mac(self, row_id: int, prev: str, ts: str, tenant: str, event: str, ref: str, detail: str) -> str:
         body = json.dumps([row_id, prev, ts, tenant, event, ref, detail], separators=(",", ":"), ensure_ascii=True)
         return hmac.new(self._key, b"event\x00" + body.encode(), hashlib.sha256).hexdigest()
