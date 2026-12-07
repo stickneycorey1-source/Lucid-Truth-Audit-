@@ -32,6 +32,7 @@ from lta.audit_ledger import (
     compute_policy_digest,
 )
 from lta.config import Settings, TenantConfig
+from lta.database import is_remote_database_url
 from lta.credential_hashing import hash_api_key
 from lta.hmac_audit import HmacAuditLog
 from lta.metrics import MetricsRegistry
@@ -674,6 +675,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             hmac_audit = HmacAuditLog(cfg.hmac_audit_db_path, cfg.audit_hmac_key, auth_token=cfg.hmac_audit_auth_token)
         except Exception as exc:
             logger.error("Failed to initialize HMAC audit log: %s", type(exc).__name__)
+            if is_remote_database_url(cfg.hmac_audit_db_path):
+                raise RuntimeError("Configured remote HMAC audit backend failed to initialize") from exc
     fastapi_app.state.hmac_audit = hmac_audit
 
     def _resolve_runtime_provenance(
@@ -1282,7 +1285,13 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         except RateLimiterUnavailable:
             rate_limiter_ok = False
 
-        ready = bool(ledger_ok and packs and rate_limiter_ok)
+        hmac_audit_ok = True
+        if cfg.audit_hmac_key:
+            hmac_audit_ok = bool(
+                hmac_audit and await run_in_threadpool(hmac_audit.ping)
+            )
+
+        ready = bool(ledger_ok and packs and rate_limiter_ok and hmac_audit_ok)
         if not ready:
             response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
         return {
@@ -1291,6 +1300,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             "ledger_ok": ledger_ok,
             "rate_limiter_ok": rate_limiter_ok,
             "rate_limiter_shared": rate_limiter_shared,
+            "hmac_audit_ok": hmac_audit_ok,
             "policies_loaded": len(packs),
             "version": "2.4.0",
         }
