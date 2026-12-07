@@ -98,6 +98,8 @@ All paths are relative to the deployed service base URL. All non-health routes r
 | GET | `/metrics` | Admin | Prometheus metrics |
 | POST | `/v1/inquiries` | Public, consent required | Submit a commercial inquiry; bounded fields and rate limited |
 | GET | `/v1/admin/inquiries` | Admin | Review commercial inquiries |
+| POST | `/v1/inquiries` | Public, consent required | Submit a commercial inquiry; bounded fields and rate limited |
+| GET | `/v1/admin/inquiries` | Admin | Review commercial inquiries |
 For exact request/response details and route parameters, see [API_REFERENCE.md](docs/API_REFERENCE.md).
 
 ## Quickstart
