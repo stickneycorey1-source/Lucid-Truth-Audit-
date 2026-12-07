@@ -147,7 +147,7 @@ def test_business_simulation_lab_is_served_without_api_credentials(real_lta_clie
 def test_shadow_ingest_uses_peppered_hmac_and_rejects_wrong_key(
     real_lta_client: TestClient,
 ) -> None:
-    payload = {"event_type": "shadow_ingest", "payload": {"probe": "shadow-hmac"}}
+    payload = {"prompt": "synthetic shadow HMAC authentication probe"}
     rejected = real_lta_client.post(
         "/v1/shadow/ingest",
         headers={"Authorization": "Bearer wrong-shadow-key"},
