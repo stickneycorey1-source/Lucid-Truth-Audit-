@@ -1,16 +1,17 @@
 """Synthetic-only execution harness for the LTA Framework Digital Twin.
 
-This module deliberately does not load application Settings, environment secrets,
-production databases, provider adapters, or the production FastAPI lifespan.
-It reuses the production PolicyEngine and AuditLedger with a fixed policy source
-and a per-instance in-memory SQLite ledger.
+The runtime copies a fixed allowlist of repository policy packs into an isolated
+temporary directory, reuses the production PolicyEngine and AuditLedger, and
+keeps all generated audit records in a per-instance in-memory SQLite database.
+It never loads deployment settings or secrets and never calls a provider.
 """
 from __future__ import annotations
 
 import hashlib
 from pathlib import Path
+import shutil
 import tempfile
-from typing import Any
+from typing import Any, Sequence
 
 from lta.audit_ledger import AuditLedger
 from lta.policy_engine import PolicyEngine
@@ -21,61 +22,89 @@ class SimulationInputError(ValueError):
 
 
 class SimulationRuntime:
-    """Run bounded guard scenarios against real LTA policy logic in isolation."""
+    """Run bounded input and output policy scenarios against real LTA logic."""
 
     SYNTHETIC_TENANT = "lta-digital-twin-synthetic"
-    ALLOWED_POLICIES = frozenset({"default", "general_enterprise"})
+    POLICY_FILES = {
+        "general_enterprise": "general_enterprise.yaml",
+        "finance_pci": "finance_pci.yaml",
+        "healthcare_hipaa": "healthcare_hipaa.yaml",
+        "logistics_fmcsa": "logistics_fmcsa.yaml",
+    }
+    ALLOWED_POLICIES = frozenset(POLICY_FILES)
+    ALLOWED_PII_TYPES = frozenset(
+        {"SSN", "PAN", "API_SECRET", "EMAIL", "PHONE", "MRN", "CDL", "BANK_ACCOUNT"}
+    )
     MAX_PROMPT_CHARS = 8192
 
     def __init__(self) -> None:
-        # An empty per-instance directory prevents loading repository or
-        # operator-supplied policy files. PolicyEngine supplies its safe default.
         self._policy_dir = tempfile.TemporaryDirectory(prefix="lta-twin-policy-")
-        self._policy = PolicyEngine(policy_dir=Path(self._policy_dir.name))
-        self._ledger = AuditLedger("sqlite:///:memory:")
         self._closed = False
+        try:
+            source_dir = Path(__file__).resolve().parents[1] / "policy_packs"
+            for filename in self.POLICY_FILES.values():
+                source = source_dir / filename
+                if not source.is_file():
+                    raise RuntimeError(f"Required simulation policy pack is missing: {filename}")
+                shutil.copyfile(source, Path(self._policy_dir.name) / filename)
 
-    def run_guard(self, prompt: str, *, policy_name: str = "default") -> dict[str, Any]:
+            self._policy = PolicyEngine(policy_dir=Path(self._policy_dir.name))
+            missing = self.ALLOWED_POLICIES.difference(self._policy.list_packs())
+            if missing:
+                raise RuntimeError("Simulation policy packs failed to load: " + ", ".join(sorted(missing)))
+            self._ledger = AuditLedger("sqlite:///:memory:")
+        except Exception:
+            self._policy_dir.cleanup()
+            self._closed = True
+            raise
+
+    def _validate_request(self, text: str, policy_name: str) -> None:
         if self._closed:
             raise RuntimeError("SimulationRuntime is closed")
-        if not isinstance(prompt, str) or not prompt.strip():
-            raise SimulationInputError("prompt must be a non-empty string")
-        if len(prompt) > self.MAX_PROMPT_CHARS:
-            raise SimulationInputError("prompt exceeds the simulation size limit")
+        if not isinstance(text, str) or not text.strip():
+            raise SimulationInputError("text must be a non-empty string")
+        if len(text) > self.MAX_PROMPT_CHARS:
+            raise SimulationInputError("text exceeds the simulation size limit")
         if policy_name not in self.ALLOWED_POLICIES:
             raise SimulationInputError("policy_name is not in the simulation allowlist")
 
-        decision = self._policy.evaluate_input(prompt, policy_name=policy_name)
+    def _record_decision(
+        self,
+        *,
+        text: str,
+        policy_name: str,
+        control_id: str,
+        event_type: str,
+        decision: Any,
+    ) -> dict[str, Any]:
         pack = self._policy.get_pack(policy_name)
-        prompt_sha256 = hashlib.sha256(prompt.encode("utf-8")).hexdigest()
-
-        # Never persist the prompt or the decision's potentially unredacted
-        # blocked text. The ephemeral ledger stores only synthetic metadata.
+        content_sha256 = hashlib.sha256(text.encode("utf-8")).hexdigest()
         record = self._ledger.record(
             tenant_id=self.SYNTHETIC_TENANT,
-            endpoint="/api/v1/guard",
-            event_type="digital_twin.guard",
+            endpoint="/digital-twin/" + control_id,
+            event_type=event_type,
             action=decision.action,
             provider="mock",
             policy_version=str(pack.get("version", "unknown")),
             payload={
                 "synthetic": True,
                 "production_evidence": False,
-                "prompt_sha256": prompt_sha256,
+                "content_sha256": content_sha256,
                 "allowed": bool(decision.allowed),
                 "reason": str(decision.reason),
                 "vector": decision.vector,
                 "redactions": list(decision.redactions),
+                "policy_name": policy_name,
             },
         )
         chain_valid, verified_count, verify_error = self._ledger.verify_chain()
-
         return {
             "synthetic": True,
             "production_evidence": False,
             "fidelity": "source_reused",
-            "control_id": "gateway.guard",
+            "control_id": control_id,
             "policy_name": policy_name,
+            "policy_version": str(pack.get("version", "unknown")),
             "allowed": bool(decision.allowed),
             "action": str(decision.action),
             "http_status": int(decision.http_status),
@@ -83,7 +112,7 @@ class SimulationRuntime:
             "vector": decision.vector,
             "redactions": list(decision.redactions),
             "sanitized_text": decision.text if decision.allowed else None,
-            "prompt_sha256": prompt_sha256,
+            "content_sha256": content_sha256,
             "audit": {
                 "audit_id": record.audit_id,
                 "seq_id": record.seq_id,
@@ -95,6 +124,56 @@ class SimulationRuntime:
                 "storage": "per-run in-memory SQLite",
             },
         }
+
+    def run_guard(self, prompt: str, *, policy_name: str = "general_enterprise") -> dict[str, Any]:
+        """Evaluate synthetic user input through the production input-policy path."""
+        self._validate_request(prompt, policy_name)
+        decision = self._policy.evaluate_input(prompt, policy_name=policy_name)
+        return self._record_decision(
+            text=prompt,
+            policy_name=policy_name,
+            control_id="gateway.input_guard",
+            event_type="digital_twin.input_guard",
+            decision=decision,
+        )
+
+    def run_output(
+        self,
+        output_text: str,
+        *,
+        policy_name: str = "general_enterprise",
+        blocked_pii_types: Sequence[str] | None = None,
+    ) -> dict[str, Any]:
+        """Evaluate synthetic model output for secret and configured PII exposure.
+
+        Additional blocked PII types can only tighten a policy pack; callers
+        cannot remove restrictions declared by the selected pack.
+        """
+        self._validate_request(output_text, policy_name)
+        metadata: dict[str, Any] | None = None
+        if blocked_pii_types is not None:
+            if isinstance(blocked_pii_types, (str, bytes)):
+                raise SimulationInputError("blocked_pii_types must be a sequence of type names")
+            requested = [str(item).upper() for item in blocked_pii_types]
+            unknown = set(requested).difference(self.ALLOWED_PII_TYPES)
+            if unknown:
+                raise SimulationInputError(
+                    "unsupported PII types: " + ", ".join(sorted(unknown))
+                )
+            metadata = {"block_on_pii_output": sorted(set(requested))}
+
+        decision = self._policy.evaluate_output(
+            output_text,
+            policy_name=policy_name,
+            metadata=metadata,
+        )
+        return self._record_decision(
+            text=output_text,
+            policy_name=policy_name,
+            control_id="gateway.output_guard",
+            event_type="digital_twin.output_guard",
+            decision=decision,
+        )
 
     def close(self) -> None:
         if not self._closed:
