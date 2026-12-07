@@ -591,7 +591,7 @@ class StreamingBodyLimitMiddleware:
 def create_app(settings: Optional[Settings] = None) -> FastAPI:
     cfg = settings or Settings.from_env()
     policy_engine = PolicyEngine(cfg.policy_dir)
-    audit_ledger = AuditLedger(cfg.audit_db_url)
+    audit_ledger = AuditLedger(cfg.audit_db_url, auth_token=cfg.audit_db_auth_token)
     rate_limiter = SlidingWindowRateLimiter(redis_url=cfg.redis_url)
     auth_fail_limiter = SlidingWindowRateLimiter(redis_url=cfg.redis_url)
     auth_fail_limit_rpm = int(os.getenv("LTA_AUTH_FAIL_LIMIT_RPM", "20"))
@@ -671,7 +671,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     hmac_audit = None
     if cfg.audit_hmac_key:
         try:
-            hmac_audit = HmacAuditLog(cfg.hmac_audit_db_path, cfg.audit_hmac_key)
+            hmac_audit = HmacAuditLog(cfg.hmac_audit_db_path, cfg.audit_hmac_key, auth_token=cfg.hmac_audit_auth_token)
         except Exception as exc:
             logger.error("Failed to initialize HMAC audit log: %s", type(exc).__name__)
     fastapi_app.state.hmac_audit = hmac_audit
