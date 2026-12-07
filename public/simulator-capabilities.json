@@ -368,6 +368,22 @@
       "routes": [],
       "lab_module": "governance",
       "notes": "Requires authoritative legal sources, version control and accountable human review; not an automated compliance determination."
+    },
+    {
+      "id": "lab.inventory",
+      "name": "Source-reviewed LTA capability coverage panel",
+      "status": "implemented_source_reviewed",
+      "source": [
+        "lta/app.py",
+        "public/simulator.html",
+        "public/simulator.js",
+        "public/simulator-capabilities.json"
+      ],
+      "routes": [
+        "GET /simulator-capabilities.json"
+      ],
+      "lab_module": "framework_inventory",
+      "notes": "Displays production implementation status; it is not a test execution result or security score."
     }
   ]
 }
