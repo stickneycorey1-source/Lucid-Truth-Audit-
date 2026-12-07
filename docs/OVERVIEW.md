@@ -2,7 +2,7 @@
 
 ## One-sentence description
 
-Lucid-Truth-Audit (LTA) is an application-layer AI security and governance service that combines configurable LLM request controls, tenant-scoped governance records, and cryptographically verifiable audit metadata.
+Lucid-Truth-Audit (LTA) is an application-layer AI security and governance service that combines configurable LLM request controls, operational metrics, and cryptographically verifiable audit metadata.
 
 ## The problem it addresses
 
@@ -22,14 +22,14 @@ LLM applications often need more than a model API call: they need request valida
 
 - Developers integrating policy controls into LLM applications.
 - Security and platform teams operating model gateways.
-- AI governance and risk teams maintaining system inventories and assessment evidence.
+- AI governance and risk teams reviewing technical control and audit evidence; LTA does not currently provide a full system inventory or assessment register.
 - Auditors and technical reviewers examining records and control operation.
 
 LTA does not replace a security operations program, model evaluation program, identity governance platform, legal counsel, or independent auditor.
 
 ## Deployment model
 
-The repository provides a Python/FastAPI application and Docker/Render deployment configuration. The current audit and governance stores are SQLite. A production deployment requires persistent storage, secret management, TLS, network controls, backups, monitoring, and tested recovery procedures.
+The repository provides a Python/FastAPI application and Docker/Render deployment configuration. The current audit ledger and commercial inquiry store are SQLite. A production deployment requires persistent storage, secret management, TLS, network controls, backups, monitoring, and tested recovery procedures.
 
 ## Evidence principles
 
@@ -47,7 +47,7 @@ LTA can support technical evidence collection and governance workflows that an o
 
 - [Latest release: v2.4.0](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/releases/tag/v2.4.0)
 - [Live website](https://lucid-truth-audit.onrender.com/)
-- [Read-only governance console](https://lucid-truth-audit.onrender.com/dashboard)
+- [Operations console](https://lucid-truth-audit.onrender.com/dashboard)
 - [API reference](API_REFERENCE.md)
 - [Architecture](ARCHITECTURE.md)
 - [Security policy](../SECURITY.md)
