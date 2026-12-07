@@ -143,3 +143,34 @@ def test_business_simulation_lab_is_served_without_api_credentials(real_lta_clie
         assert model in engine.text
     assert "twelve_month_operating_profit" in engine.text
     assert "runway_months" in engine.text
+
+def test_shadow_ingest_uses_peppered_hmac_and_rejects_wrong_key(
+    real_lta_client: TestClient,
+) -> None:
+    payload = {"event_type": "shadow_ingest", "payload": {"probe": "shadow-hmac"}}
+    rejected = real_lta_client.post(
+        "/v1/shadow/ingest",
+        headers={"Authorization": "Bearer wrong-shadow-key"},
+        json=payload,
+    )
+    assert rejected.status_code == 403
+
+    accepted = real_lta_client.post(
+        "/v1/shadow/ingest",
+        headers={"Authorization": "Bearer test-guard-key"},
+        json=payload,
+    )
+    assert accepted.status_code in {200, 202}
+
+
+def test_shadow_key_configuration_fails_closed_without_pepper(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from lta.app import create_app
+    from lta.config import Settings
+
+    monkeypatch.setenv("LTA_SHADOW_KEY", "configured-shadow-key")
+    monkeypatch.delenv("LTA_API_KEY_PEPPER", raising=False)
+    with pytest.raises(ValueError, match="LTA_API_KEY_PEPPER"):
+        create_app(Settings())
+
