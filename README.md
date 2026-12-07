@@ -6,7 +6,7 @@
 [![API health](https://img.shields.io/website?url=https%3A%2F%2Flucid-truth-audit.onrender.com%2Fhealthz&label=API%20health)](https://lucid-truth-audit.onrender.com/healthz)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 
-**Evidence-oriented security and governance infrastructure for applications that use large language models.**
+**Evidence-oriented AI security and audit infrastructure for applications that use large language models.**
 
 Lucid-Truth-Audit (LTA) is a Python/FastAPI service that places configurable request controls and verifiable audit metadata around LLM application traffic. It includes authenticated guard and chat-completions routes, shadow ingestion, audit-chain verification, optional HMAC checkpoints, operational metrics, and a browser-based operations console.
 
@@ -18,7 +18,7 @@ Lucid-Truth-Audit (LTA) is a Python/FastAPI service that places configurable req
 | Operations console | [Open dashboard](https://lucid-truth-audit.onrender.com/dashboard) | Health/readiness, policy listing, shadow evaluation, and audit tools |
 | Business Simulation Lab | [Open simulator](https://lucid-truth-audit.onrender.com/simulator) | Synthetic-only business model scenarios; separate from production evidence |
 | Liveness | [`/healthz`](https://lucid-truth-audit.onrender.com/healthz) | Public process/service health |
-| Readiness | [`/readyz`](https://lucid-truth-audit.onrender.com/readyz) | Database and policy readiness |
+| Readiness | [`/readyz`](https://lucid-truth-audit.onrender.com/readyz) | Audit database and policy readiness |
 | Latest release | [v2.4.0](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/releases/tag/v2.4.0) | Published release |
 | Source repository | [GitHub](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-) | Code, issues, changes |
 | Documentation index | [docs/](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/tree/main/docs) | Technical documentation |
@@ -96,8 +96,6 @@ All paths are relative to the deployed service base URL. All non-health routes r
 | POST | `/v1/audit/checkpoint` | Tenant | Create an HMAC checkpoint |
 | POST | `/v1/audit/checkpoint/verify` | Tenant | Verify a checkpoint |
 | GET | `/metrics` | Admin | Prometheus metrics |
-| POST | `/v1/inquiries` | Public, consent required | Submit a commercial inquiry; bounded fields and rate limited |
-| GET | `/v1/admin/inquiries` | Admin | Review commercial inquiries |
 | POST | `/v1/inquiries` | Public, consent required | Submit a commercial inquiry; bounded fields and rate limited |
 | GET | `/v1/admin/inquiries` | Admin | Review commercial inquiries |
 For exact request/response details and route parameters, see [API_REFERENCE.md](docs/API_REFERENCE.md).
