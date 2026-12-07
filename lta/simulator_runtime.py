@@ -7,9 +7,8 @@ It never loads deployment settings or secrets and never calls a provider.
 """
 from __future__ import annotations
 
-import hashlib
 import asyncio
-import json
+import hashlib
 import json
 import math
 from pathlib import Path
