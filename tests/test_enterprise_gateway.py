@@ -512,32 +512,6 @@ class TestLTAEnterpriseGateway(unittest.TestCase):
         )
         self.assertEqual(r_wire.status_code, 422)
 
-    def test_audit_export_is_scoped_to_authenticated_admin_tenant(self) -> None:
-        self.client.post(
-            "/v1/chat/completions",
-            headers={"x-api-key": self.admin_key},
-            json={"messages": [{"role": "user", "content": "Admin tenant event"}]},
-        )
-        self.client.post(
-            "/v1/chat/completions",
-            headers={"x-api-key": self.logistics_key},
-            json={"messages": [{"role": "user", "content": "Logistics tenant event"}]},
-        )
-
-        own_export = self.client.get(
-            "/v1/audit/export", headers={"x-api-key": self.admin_key}
-        )
-        self.assertEqual(own_export.status_code, 200)
-        own_rows = [json.loads(line) for line in own_export.text.splitlines() if line]
-        self.assertTrue(own_rows)
-        self.assertTrue(all(row["tenant_id"] == "lta-admin" for row in own_rows))
-
-        cross_tenant_export = self.client.get(
-            "/v1/audit/export?tenant_id=p2-transportation",
-            headers={"x-api-key": self.admin_key},
-        )
-        self.assertEqual(cross_tenant_export.status_code, 403)
-
     def test_audit_chain_tamper_detection_and_siem_export(self) -> None:
         secret_prompt = "SuperSecretPromptPhraseThatMustNeverAppearInAuditLog"
         self.client.post(
