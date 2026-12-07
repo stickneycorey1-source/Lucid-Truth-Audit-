@@ -2,7 +2,7 @@
 
 ## One-sentence description
 
-Lucid-Truth-Audit (LTA) is an application-layer AI security and governance service that combines configurable LLM request controls, operational metrics, and cryptographically verifiable audit metadata.
+Lucid-Truth-Audit (LTA) is an application-layer AI security service that combines configurable LLM request controls, operational metrics, and cryptographically verifiable audit metadata.
 
 ## The problem it addresses
 
@@ -41,7 +41,7 @@ The repository provides a Python/FastAPI application and Docker/Render deploymen
 
 ## Regulatory scope
 
-LTA can support technical evidence collection and governance workflows that an organization may map to selected EU AI Act and other framework topics. It does not decide whether the Act applies, classify a system, certify conformity, or guarantee compliance. No regulatory mapping should be relied upon until the relevant requirement source and version have been reviewed by competent personnel.
+LTA's technical controls and audit metadata may contribute to an organization's broader AI governance evidence. The current application does not provide a full AI-system inventory, authoritative requirements catalogue, or applicability-assessment workflow. It does not decide whether the Act applies, classify a system, certify conformity, or guarantee compliance. Regulatory mappings require authoritative source review and accountable human assessment.
 
 ## Current release and links
 
