@@ -42,10 +42,13 @@ class SimulationRuntime:
         self._closed = False
         try:
             source_dir = Path(__file__).resolve().parents[1] / "policy_packs"
-            for filename in self.POLICY_FILES.values():
+            self._policy_pack_digests: dict[str, str] = {}
+            for policy_name, filename in self.POLICY_FILES.items():
                 source = source_dir / filename
                 if not source.is_file():
                     raise RuntimeError(f"Required simulation policy pack is missing: {filename}")
+                raw_pack = source.read_bytes()
+                self._policy_pack_digests[policy_name] = hashlib.sha256(raw_pack).hexdigest()
                 shutil.copyfile(source, Path(self._policy_dir.name) / filename)
 
             self._policy = PolicyEngine(policy_dir=Path(self._policy_dir.name))
@@ -78,6 +81,7 @@ class SimulationRuntime:
         decision: Any,
     ) -> dict[str, Any]:
         pack = self._policy.get_pack(policy_name)
+        policy_pack_sha256 = self._policy_pack_digests[policy_name]
         content_sha256 = hashlib.sha256(text.encode("utf-8")).hexdigest()
         record = self._ledger.record(
             tenant_id=self.SYNTHETIC_TENANT,
@@ -95,6 +99,7 @@ class SimulationRuntime:
                 "vector": decision.vector,
                 "redactions": list(decision.redactions),
                 "policy_name": policy_name,
+                "policy_pack_sha256": policy_pack_sha256,
             },
         )
         chain_valid, verified_count, verify_error = self._ledger.verify_chain()
@@ -105,6 +110,7 @@ class SimulationRuntime:
             "control_id": control_id,
             "policy_name": policy_name,
             "policy_version": str(pack.get("version", "unknown")),
+            "policy_pack_sha256": policy_pack_sha256,
             "allowed": bool(decision.allowed),
             "action": str(decision.action),
             "http_status": int(decision.http_status),
