@@ -5,6 +5,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from starlette.concurrency import run_in_threadpool
+from lta.rate_limiter import RateLimiterUnavailable
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 _EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,255}\.[^@\s]{2,63}$")
 RETENTION_DAYS = 90
@@ -92,7 +94,11 @@ def build_intake_router(db_path: str, admin_dependency: Any, rate_limiter: Any) 
     @router.post("/v1/inquiries", status_code=status.HTTP_202_ACCEPTED)
     async def submit_inquiry(body: InquirySubmission, request: Request) -> dict[str, Any]:
         client_ip = request.client.host if request.client and request.client.host else "unknown"
-        allowed, remaining = rate_limiter.check(f"public-intake:{client_ip}", 5)
+        try:
+            decision = await run_in_threadpool(rate_limiter.check, f"public-intake:{client_ip}", 5)
+        except RateLimiterUnavailable:
+            raise HTTPException(status_code=503, detail="Rate limiting is temporarily unavailable.")
+        allowed, remaining = decision
         if not allowed:
             raise HTTPException(status_code=429, detail="Too many submissions. Please try again later.",
                                 headers={"Retry-After": "60", "X-RateLimit-Remaining": str(max(0, remaining))})
