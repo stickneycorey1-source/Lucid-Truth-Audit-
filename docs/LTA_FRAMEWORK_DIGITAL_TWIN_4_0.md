@@ -1,6 +1,6 @@
 # LTA Framework Digital Twin 4.0 — Architecture and Delivery Plan
 
-**Status:** Proposed  
+**Status:** In active implementation  
 **Target branch:** `feature/lta-framework-digital-twin-4.0`  
 **Scope:** Expand the existing Business Simulation Lab into a synthetic, isolated model of the LTA control plane and evidence lifecycle.
 
@@ -74,90 +74,64 @@ The capability map is a target inventory, not a claim that all modules are alrea
 
 ### Preferred execution model
 
-Build a dedicated **simulation runtime** that reuses the production LTA policy and validation components where practical, but constructs its own in-memory or temporary stores and mock-only dependencies for each run. The runtime must not call the production application lifespan or inherit production settings.
+Build a dedicated **simulation runtime** that reuses the production LTA policy and validation components where practical, but constructs its own in-memory or temporary stores and mock-only dependencies for each run. The runtime must not call the production application lifespan or instantiate the production gateway runtime.
 
-The browser UI is a presentation and scenario-authoring layer. The Python simulation runtime is the source of truth for components that need implementation fidelity. Existing browser-only financial calculations can remain client-side.
+### Current implementation slice
 
-Before implementing this runtime, verify that each reused component can be instantiated with explicit dependencies and that no module-level initialization opens production files, reads secrets, or makes network calls. If a component cannot be safely reused, isolate a small adapter and mark its fidelity as simulated rather than duplicating its behavior silently.
+The Python runtime in `lta/simulator_runtime.py` copies only four explicitly allowlisted policy-pack files from the repository into a fresh temporary directory: `general_enterprise`, `finance_pci`, `healthcare_hipaa`, and `logistics_fmcsa`. It then instantiates the production `PolicyEngine` against that temporary directory. Missing policy files or failed policy loads stop runtime initialization; the simulator does not silently substitute an empty pack for a requested production policy.
 
-### Logical flow
+Each runtime instance creates its own in-memory SQLite `AuditLedger`. It does not load production `Settings`, environment secrets, provider adapters, production database paths, or the FastAPI lifespan. It makes no upstream provider calls.
 
-```mermaid
-flowchart TD
-  UI[Lab UI and scenario builder] --> VAL[Scenario schema and resource limits]
-  VAL --> ORCH[Isolated simulation orchestrator]
-  ORCH --> ID[Auth and RBAC fixtures]
-  ORCH --> PIPE[Request validation and policy engine]
-  PIPE --> RED[Normalization and redaction]
-  RED --> MOCK[Mock provider and fault injector]
-  MOCK --> OUT[Output policy checks]
-  ORCH --> RATE[Ephemeral rate limiter]
-  ORCH --> AUD[Temporary SHA-256 ledger]
-  ORCH --> HMAC[Ephemeral HMAC checkpoints]
-  ORCH --> GOV[Temporary governance register]
-  ORCH --> MET[Simulation metrics]
-  ID --> REPORT[Scenario timeline and findings]
-  PIPE --> REPORT
-  RED --> REPORT
-  MOCK --> REPORT
-  OUT --> REPORT
-  RATE --> REPORT
-  AUD --> REPORT
-  HMAC --> REPORT
-  GOV --> REPORT
-  MET --> REPORT
-  REPORT --> UI
-```
+The first two source-reused control paths are:
 
-The orchestrator must use a fixed allowlist of simulation operations. It must not expose arbitrary Python execution, arbitrary URL fetches, arbitrary filesystem paths, arbitrary policy loading, or user-supplied code.
+- **Input guard:** evaluates synthetic input with the selected production policy pack, including prompt-injection detection and sensitive-data redaction.
+- **Output guard:** evaluates synthetic model output with the production output-policy path. API-secret leakage is blocked, and policy-configured or caller-tightened PII types can be blocked. A caller cannot weaken restrictions already present in a policy pack.
 
-## 5. Scenario and evidence model
+For both paths, the temporary ledger stores a SHA-256 digest of the tested text plus synthetic decision metadata—not the raw input or output. Blocked text is never returned as sanitized content. Each result includes the policy version, source-reuse fidelity, audit-chain verification, and `production_evidence: false`.
 
-Every scenario should have:
-- `scenario_id`, schema version, title, description, and deterministic seed.
-- LTA source version / commit and capability version under test.
-- Synthetic tenant and principal fixtures with declared roles.
-- Synthetic request and response fixtures.
-- Explicit expected decision and expected evidence behavior.
-- Fault-injection settings selected from a fixed enum.
-- Execution limits (maximum events, requests, payload bytes, iterations, and duration).
-- A list of control IDs exercised and controls not exercised.
-- A reproducible run manifest and event timeline.
+This is still a narrow execution slice. It is not an end-to-end simulation of authentication, the FastAPI request lifecycle, provider routing, rate limiting, shadow ingestion, HMAC, or governance. The runtime tests must pass in CI before this slice is promoted from source-reviewed to tested in the capability inventory.
 
-Every result should report:
-- Expected vs observed outcome.
-- Pass/fail/inconclusive/not-tested status per control.
-- Evidence artifacts and integrity checks.
-- Latency and resource counters where measured.
-- Failure stage and safe error code.
-- Fidelity label: `source_reused`, `contract_simulated`, or `illustrative_only`.
-- Limitations and excluded paths.
+## 5. Evidence model
 
-Avoid a single opaque "LTA score". Use a control coverage matrix and explain the denominator. A control that was not exercised is not a pass.
+Each run should produce a manifest with:
 
-## 6. EU AI Act and governance workbench
+- Run ID, timestamp from a deterministic test clock, scenario ID, and seed.
+- LTA source commit, policy-pack digest/version, simulator version, and test-suite version.
+- Control IDs exercised and expected outcomes.
+- Observed decisions, redaction categories, status codes, and latency measurements.
+- Audit-chain verification result and provenance digest.
+- Isolation assertions (no network, no production DB, no secrets, no persistent writes).
+- Explicit `synthetic: true`, `production_evidence: false`, and `unsigned: true` labels.
 
-Add a governance module that models the LTA system inventory, version history, requirement catalogue, applicability assessments, evidence references, review ownership, and supersession lifecycle.
+A report must separate **control behavior** from **evidence quality**. For example, a prompt-injection block may pass its behavior test while the run remains non-production evidence.
 
-Regulatory mappings must be versioned and traceable to an authoritative source, with jurisdiction, instrument, article/paragraph, source URI, publication/effective dates, retrieval date, and reviewer. Applicability must be represented as `not_assessed`, `potentially_applicable`, `applicable`, `not_applicable_with_rationale`, or `requires_legal_review`. The Lab must not auto-declare compliance.
+## 6. Threat model and abuse cases
 
-For EU AI Act work, separate technical control evidence from organizational obligations and legal determinations. Human oversight, risk classification, provider/deployer role, intended purpose, prohibited practices, high-risk qualification, fundamental-rights impact assessment, conformity assessment, registration, transparency, and post-market/incident obligations require their own evidence and accountable review. The catalogue must not be treated as legally complete until each mapping is sourced and reviewed against the applicable consolidated law and amendments.
+- Prompt injection in user text, retrieved content, provider output, policy descriptions, and scenario metadata.
+- Cross-tenant access attempts and identifier substitution.
+- Secret leakage through errors, logs, metrics labels, traces, exports, and browser state.
+- Tampering with audit records, provenance JSON, checkpoints, and exported reports.
+- Resource exhaustion through oversized prompts, huge scenario batches, pathological regex input, and concurrency.
+- SSRF or accidental provider calls through test fixtures and user-controlled URLs.
+- Confused-deputy paths where the Lab inherits production credentials or permissions.
+- Misleading governance evidence where a simulated pass is represented as production assurance.
 
-## 7. UX structure
+The Lab must treat all prompts, fixture text, imported artifacts, and provider outputs as untrusted data. Scenario definitions are validated against a strict schema; natural-language instructions inside a fixture never alter the simulator's control flow.
 
-Keep the existing business economics module, but organize the Lab as a workspace with these modules:
+## 7. UI modules
 
-1. **Overview** — run summary, capability coverage, latest scenario, unresolved findings.
-2. **Identity & Access** — tenant/principal fixtures, role matrix, auth abuse.
-3. **Request Pipeline** — validation, normalization, policy decisions, redaction.
-4. **Threat Lab** — prompt injection, encoded/evasive inputs, false-positive tests.
-5. **Provider & Gateway** — adapter behavior, output inspection, timeout/failure modes.
-6. **Resilience** — rate limiting, burst load, dependency failures, readiness degradation.
-7. **Evidence Integrity** — hash chain, provenance binding, HMAC events/checkpoints, tamper tests.
-8. **Governance** — system inventory, versions, catalogue, applicability, evidence mapping.
-9. **Observability** — metrics, event timeline, latency and decision breakdown.
-10. **Business Simulation** — existing six-model financial engine.
-11. **Reports & Exports** — reproducible manifest, control matrix, synthetic JSON/HTML report.
+1. **Framework inventory** — implementation state, source files, tests, route mapping, and drift warnings.
+2. **Identity & Access** — synthetic principals, tenant boundaries, roles, auth outcomes.
+3. **Threat Lab** — normalization, injection variants, redaction and false-positive cases.
+4. **Policy Workbench** — pack selection, version pinning, rule-by-rule decisions.
+5. **Gateway Pipeline** — request stages, mock provider, output checks, fault injection.
+6. **Resilience** — rate-limit windows, bursts, timeouts, degraded dependencies.
+7. **Shadow Mode** — digest-only ingestion and persistence boundaries.
+8. **Evidence Integrity** — hash chain, provenance binding, HMAC events/checkpoints, tamper tests.
+9. **Governance** — system inventory, versions, catalogue, applicability, evidence mapping.
+10. **Observability** — metrics, event timeline, latency and decision breakdown.
+11. **Business Simulation** — existing six-model financial engine.
+12. **Reports & Exports** — reproducible manifest, control matrix, synthetic JSON/HTML report.
 
 The interface should show a persistent isolation banner and a clear source-fidelity label for each module.
 
@@ -230,25 +204,24 @@ The Lab is not "full LTA coverage" until:
 
 ## 11. Implementation progress
 
-### Phase B — first isolated runtime slice
+### Phase B — input and output policy runtime
 
-The branch now contains an initial Python simulation runtime in `lta/simulator_runtime.py`. It reuses the production `PolicyEngine` for guard decisions and the production `AuditLedger` with a per-run in-memory SQLite database. The policy engine receives a fresh empty temporary directory, so repository policy files and operator-supplied policy paths are not loaded.
+The current runtime provides two source-reused policy paths backed by the actual repository policy packs and the production `PolicyEngine`:
 
-The first scenario is intentionally narrow:
-- Synthetic-only, bounded guard requests with a fixed policy allowlist.
-- Direct reuse of LTA input policy evaluation, including injection blocking and redaction behavior.
-- Mock provider identity only; no provider adapter is invoked.
-- Only prompt SHA-256, decision metadata, and synthetic markers are written to the ephemeral ledger; raw prompt content is not persisted.
-- Audit-chain verification is returned with each run.
-- Explicit `source_reused` fidelity and `production_evidence: false` labels.
+- Input scenarios cover allow, direct prompt-injection block, and redaction using the selected policy pack.
+- Output scenarios cover benign output, API-secret leakage blocking, and policy-configured or caller-tightened PII blocking.
+- Only the four named policy packs are copied into a per-run temporary directory. An unknown or missing pack fails closed.
+- A per-run in-memory SQLite ledger stores content digests and synthetic decision metadata; raw test text is not persisted.
+- Every result is explicitly marked synthetic and not production evidence, and includes an audit-chain verification result.
+- Tests assert that blocked content is not returned, raw test text is absent from audit export, invalid policy/PII inputs fail, and the runtime makes no network connections.
 
-This is a first vertical slice, not full framework coverage. Authentication/RBAC, tenant isolation, the complete FastAPI request path, output inspection, rate limiting, shadow mode, HMAC, provider fault simulation, governance lifecycle, and metrics scenarios remain future work. The runtime does not load production settings or credentials and must not be interpreted as a production integration test.
+This remains a narrow runtime slice. Authentication/RBAC, tenant isolation, full FastAPI request validation, rate limiting, provider fault simulation, shadow mode, HMAC/checkpoints, governance lifecycle, and metrics scenarios remain future work. No production settings, credentials, customer data, or provider calls are used.
 
 ### Next implementation sequence
 
-1. Run the new Python isolation and behavior tests in CI; promote the capability status only after they pass.
-2. Add the full request-contract, authentication/RBAC, tenant-isolation and rate-limit scenarios.
-3. Add provider contract mocks, output checks, shadow-mode behavior, and fault injection.
-4. Add audit tamper, provenance, HMAC and checkpoint scenarios using only per-run ephemeral keys and stores.
+1. Verify the runtime tests and all required CI workflows on the current branch head.
+2. Add isolated request-contract, authentication/RBAC, tenant-isolation, and rate-limit scenarios.
+3. Add provider contract mocks, full gateway sequencing, shadow-mode behavior, and fault injection.
+4. Add audit tamper, provenance, HMAC, and checkpoint scenarios using only per-run ephemeral keys and stores.
 5. Add deterministic manifests, control-level reports, and governance lifecycle simulation.
 6. Add drift checks so new production routes and controls cannot silently remain unmapped.
