@@ -119,6 +119,33 @@ function makeReport(result,comparisons,values) {
  lastReport={title:"Business Simulation Lab — Analytical Report",generated_at:new Date().toISOString(),model:d.title,scenario:scenarioNames[result.scenario],engine_version:Engine.ENGINE_VERSION,executive_assessment:executive,unit_economics:$("reportUnit").textContent,liquidity:$("reportCash").textContent,sensitivity:$("reportSensitivity").textContent,risks,decision_points:actions,limitations:$("reportLimitations").textContent,metrics:{monthly_revenue:result.revenue,monthly_costs:result.costs,monthly_operating_profit:result.profit,operating_margin_pct:result.margin,break_even_volume:result.break_even_volume,runway_months:result.runway_months,twelve_month_revenue:result.twelve_month_revenue,twelve_month_operating_profit:result.twelve_month_operating_profit,ending_cash:result.cash_end_12m,minimum_cash:result.minimum_cash_12m},production_evidence:false,cryptographically_signed:false};
  $("reportState").textContent="Rule-based analytical report generated locally; not independently verified.";
 }
+
+function renderMonteCarlo(result) {
+ const m=result.metrics;
+ reportText("mcP10",money(m.operating_profit_usd.p10));
+ reportText("mcP50",money(m.operating_profit_usd.p50));
+ reportText("mcP90",money(m.operating_profit_usd.p90));
+ reportText("mcLoss",pct(m.probability_of_operating_loss_pct));
+ reportText("mcCashBreach",pct(m.probability_of_cash_breach_pct));
+ reportText("mcMeta",result.iterations+" trials · seed "+result.seed+" · independent uniform bounded inputs");
+ reportText("mcCaveat",result.independence_assumption+" Percentiles describe the specified synthetic input ranges, not real-world confidence intervals or calibrated probabilities.");
+}
+function renderSensitivityTable(result) {
+ const body=$("sensitivityRows");body.replaceChildren();
+ result.drivers.forEach(row=>{
+  const tr=document.createElement("tr");
+  const label=document.createElement("td");label.textContent=row.driver.replace(/[A-Z]/g,m=>" "+m.toLowerCase()).replace(/^./,m=>m.toUpperCase());
+  const low=document.createElement("td");low.textContent=money(row.low_delta);
+  const high=document.createElement("td");high.textContent=money(row.high_delta);
+  const impact=document.createElement("td");impact.textContent=money(row.impact);
+  tr.append(label,low,high,impact);body.append(tr);
+ });
+}
+function renderAssumptionQuality(result) {
+ reportText("assumptionQualitySummary",result.documented_count+" of "+result.field_count+" assumptions have source, date, and owner metadata recorded ("+pct(result.documentation_coverage_pct)+"). "+result.defaulted_count+" fields are absent from the input object.");
+ reportText("assumptionQualityCaveat",result.interpretation+" Inputs without complete metadata remain unverified; this interface does not validate the source record.");
+}
+
 function run() {
  const values=readInputs(),scenario=$("scenario").value,result=Engine.calculate(selected,values,scenario);
  $("revenue").textContent=money(result.revenue);$("costs").textContent=money(result.costs);
@@ -135,6 +162,10 @@ function run() {
  const max=Math.max(1,result.revenue,result.variable_cost,result.fixed,Math.abs(result.profit));
  composition.append(barRow("Revenue",result.revenue,max,""),barRow("Variable costs",result.variable_cost,max,"cost"),barRow("Fixed costs",result.fixed,max,"cost"),barRow("Operating profit",result.profit,max,result.profit<0?"loss":""));
  const comparisons=Object.keys(Engine.scenarios).map(s=>Engine.calculate(selected,values,s));
+ const mc=Engine.monteCarlo(selected,values,scenario,{iterations:Number($("mcIterations").value),seed:Number($("mcSeed").value)});
+ const sensitivityAnalysis=Engine.sensitivity(selected,values,scenario);
+ const quality=Engine.assumptionQuality(selected,values,{});
+ renderMonteCarlo(mc);renderSensitivityTable(sensitivityAnalysis);renderAssumptionQuality(quality);
  const sensitivity=$("sensitivity");sensitivity.replaceChildren();
  const maxProfit=Math.max(1,...comparisons.map(x=>Math.abs(x.profit)));
  for(const x of comparisons) sensitivity.append(barRow(scenarioNames[x.scenario],x.profit,maxProfit,x.profit<0?"loss":""));
@@ -157,7 +188,7 @@ function run() {
   receipt_type:"LTA_SYNTHETIC_BUSINESS_SIMULATION",receipt_version:2,engine_version:Engine.ENGINE_VERSION,
   generated_at:new Date().toISOString(),production_evidence:false,cryptographically_signed:false,
   model:result.model,model_name:Engine.definitions[selected].title,scenario,
-  assumptions:values,scenario_result:result,scenario_comparison:comparisons,analytical_report:lastReport,
+  assumptions:values,scenario_result:result,scenario_comparison:comparisons,monte_carlo:mc,sensitivity_analysis:sensitivityAnalysis,assumption_quality:quality,analytical_report:lastReport,
   methodology:{projection_months:12,revenue_growth_applies_to_volume:true,fixed_cost_inflation_applies_monthly:true,cash_runway_method:"Monthly operating profit is used as a simplified cash-flow proxy; first projected zero-cash crossing is linearly interpolated.",excluded_items:["taxes","capital expenditure","working capital","financing","debt service","payment timing","seasonality","bad debt","regulatory capital where applicable"]},
   limitations:["Synthetic data only; not real transactions or business records.","Not a forecast, valuation, credit decision, investment recommendation, or legal conclusion.","Not written to the LTA audit ledger and not cryptographically signed.","Model outputs depend entirely on user-supplied assumptions and simplified formulas."]
  };
