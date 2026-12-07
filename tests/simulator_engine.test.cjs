@@ -61,3 +61,49 @@ test("cash depletion is estimated from the monthly cash-flow proxy",()=>{
  assert.equal(r.runway_months,1);
  assert.equal(r.projection.length,12);
 });
+
+
+test("Monte Carlo output is reproducible for a fixed seed and reports explicit distribution assumptions",()=>{
+ const values=Object.fromEntries(Engine.definitions.saas.fields.map(([key,,value])=>[key,value]));
+ const a=Engine.monteCarlo("saas",values,"base",{iterations:500,seed:42});
+ const b=Engine.monteCarlo("saas",values,"base",{iterations:500,seed:42});
+ assert.deepEqual(a,b);
+ assert.equal(a.iterations,500);
+ assert.equal(a.seed,42);
+ assert.equal(a.distribution,"independent_uniform_bounded");
+ assert.match(a.independence_assumption,/independently/);
+ assert.ok(a.metrics.probability_of_operating_loss_pct>=0&&a.metrics.probability_of_operating_loss_pct<=100);
+ assert.ok(a.metrics.operating_profit_usd.p10<=a.metrics.operating_profit_usd.p50);
+ assert.ok(a.metrics.operating_profit_usd.p50<=a.metrics.operating_profit_usd.p90);
+});
+
+test("Monte Carlo rejects unknown model or scenario and clamps iteration and volatility bounds",()=>{
+ assert.throws(()=>Engine.monteCarlo("unknown",{}),RangeError);
+ assert.throws(()=>Engine.monteCarlo("saas",{},"unknown"),RangeError);
+ const values=Object.fromEntries(Engine.definitions.saas.fields.map(([key,,value])=>[key,value]));
+ const r=Engine.monteCarlo("saas",values,"base",{iterations:1,seed:-1,volatility:{volume:9,price:9}});
+ assert.equal(r.iterations,100);
+ assert.equal(r.seed,4294967295);
+ assert.equal(r.volatility.volume,.5);
+ assert.equal(r.volatility.price,.3);
+});
+
+test("one-factor sensitivity is ordered by impact and baseline matches the core engine",()=>{
+ const values=Object.fromEntries(Engine.definitions.fintech.fields.map(([key,,value])=>[key,value]));
+ const r=Engine.sensitivity("fintech",values,"base");
+ assert.equal(r.baseline_profit,Engine.calculate("fintech",values,"base").twelve_month_operating_profit);
+ assert.ok(r.drivers.length>0);
+ assert.ok(r.drivers.every(x=>Number.isFinite(x.impact)));
+ for(let i=1;i<r.drivers.length;i++) assert.ok(r.drivers[i-1].impact>=r.drivers[i].impact);
+});
+
+test("assumption quality distinguishes defaults, user inputs, and documented metadata without claiming truth",()=>{
+ const values=Object.fromEntries(Engine.definitions.saas.fields.map(([key,,value])=>[key,value]));
+ delete values.enterprise;
+ const quality=Engine.assumptionQuality("saas",values,{volume:{source:"ERP export",as_of:"2026-12-01",owner:"Finance"}});
+ assert.equal(quality.field_count,8);
+ assert.equal(quality.fields.find(x=>x.key==="volume").status,"documented");
+ assert.equal(quality.fields.find(x=>x.key==="price").status,"user_supplied_unverified");
+ assert.equal(quality.fields.find(x=>x.key==="enterprise").status,"defaulted");
+ assert.match(quality.interpretation,/not an accuracy/);
+});
