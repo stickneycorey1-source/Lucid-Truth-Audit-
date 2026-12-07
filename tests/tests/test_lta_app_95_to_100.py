@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 
 import lta.app as lta_app_mod
 from lta.config import Settings, TenantConfig, hash_api_key
+from lta.rate_limiter import RateLimiterUnavailable
 
 
 def _make_settings(db_file: Path, tenants: List[Dict[str, Any]]) -> Settings:
@@ -79,6 +80,42 @@ def test_readyz_503_when_ledger_unhealthy(
         assert r.status_code == 503
         assert r.json()["ready"] is False
         assert r.json()["ledger_ok"] is False
+
+
+def test_readyz_503_when_shared_rate_limiter_unavailable(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    cfg = _make_settings(
+        tmp_path / "readyz_redis_503.db",
+        [{"tenant_id": "admin_1", "api_key": "admin-key-1", "role": "admin"}],
+    )
+    app = lta_app_mod.create_app(cfg)
+
+    def unavailable() -> bool:
+        raise RateLimiterUnavailable("test backend unavailable")
+
+    monkeypatch.setattr(app.state.rate_limiter, "ping", unavailable)
+
+    with TestClient(app) as client:
+        r = client.get("/readyz")
+        assert r.status_code == 503
+        assert r.json()["ready"] is False
+        assert r.json()["rate_limiter_ok"] is False
+        assert r.json()["rate_limiter_shared"] is False
+
+
+def test_readyz_reports_local_rate_limiter_mode(tmp_path: Path) -> None:
+    cfg = _make_settings(
+        tmp_path / "readyz_local_limiter.db",
+        [{"tenant_id": "admin_1", "api_key": "admin-key-1", "role": "admin"}],
+    )
+    app = lta_app_mod.create_app(cfg)
+
+    with TestClient(app) as client:
+        r = client.get("/readyz")
+        assert r.status_code == 200
+        assert r.json()["rate_limiter_ok"] is True
+        assert r.json()["rate_limiter_shared"] is False
 
 
 def test_shadow_missing_auth_finite_metadata_and_eval_record_fallbacks(
