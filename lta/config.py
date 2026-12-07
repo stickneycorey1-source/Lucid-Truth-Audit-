@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-import hashlib
+import hmac
 import json
 import logging
 import math
@@ -9,14 +9,12 @@ import os
 import re
 from typing import Any, Dict, Optional
 
+from lta.credential_hashing import HASH_VERSION, hash_api_key, load_api_key_pepper
+
 logger = logging.getLogger("lta.config")
 
 _HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 _MIN_RECOMMENDED_KEY_LEN = 24
-
-
-def hash_api_key(api_key: str) -> str:
-    return hashlib.sha256(api_key.strip().encode("utf-8")).hexdigest()
 
 
 def _validate_positive_int(value: Any, field_name: str) -> int:
@@ -42,6 +40,7 @@ class TenantConfig:
     tenant_id: str = "default-tenant"
     key_hash: str = field(default="", repr=False)
     api_key: Optional[str] = field(default=None, repr=False)
+    key_hash_version: str = field(default=HASH_VERSION, repr=False)
     role: str = "client"
     policy_pack: str = "general_enterprise"
     provider: str = "mock"
@@ -59,11 +58,13 @@ class TenantConfig:
         if (not self.key_hash) and isinstance(self.api_key, str) and self.api_key.strip():
             self.key_hash = hash_api_key(self.api_key)
 
+        if self.key_hash_version != HASH_VERSION:
+            raise ValueError(f"key_hash_version must be {HASH_VERSION}")
         if not isinstance(self.key_hash, str):
-            raise ValueError("key_hash must be a 64-character lowercase hex SHA-256 digest")
+            raise ValueError("key_hash must be a 64-character lowercase hex HMAC-SHA-256 digest")
         normalized_hash = self.key_hash.strip().lower()
         if not _HEX64_RE.match(normalized_hash):
-            raise ValueError("key_hash must be a 64-character hex SHA-256 digest")
+            raise ValueError("key_hash must be a 64-character hex HMAC-SHA-256 digest")
         self.key_hash = normalized_hash
 
         if self.rate_limit_per_minute is not None and self.rate_limit_rpm == 60:
@@ -72,6 +73,7 @@ class TenantConfig:
             self.upstream_model = os.environ.get("LTA_GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
         self.rate_limit_rpm = _validate_positive_int(self.rate_limit_rpm, "rate_limit_rpm")
         self.rate_limit_per_minute = self.rate_limit_rpm
+
 
 
 @dataclass
@@ -86,30 +88,41 @@ class Settings:
     hmac_audit_db_path: str = ""
     audit_hmac_key: Optional[bytes] = None
     audit_verify_ttl_sec: float = 30.0
+    api_key_pepper: Optional[bytes] = field(default=None, repr=False)
     commit: str = "unknown"
 
     def __post_init__(self) -> None:
         self.upstream_timeout_s = _validate_finite_positive_float(
             self.upstream_timeout_s, "upstream_timeout_s"
         )
-        # Tenants are always indexed by SHA-256 key hash. A dict key that is not a
-        # 64-char hex digest is treated as a raw API key and hashed here, so callers
-        # (and tests) may still pass raw keys, but authenticate() only ever looks up
-        # by digest. Presenting a stored hash as an API key therefore does NOT work.
+        if self.api_key_pepper is None:
+            try:
+                self.api_key_pepper = load_api_key_pepper()
+            except ValueError:
+                self.api_key_pepper = None
+        else:
+            self.api_key_pepper = load_api_key_pepper(self.api_key_pepper)
+        if self.tenants and self.api_key_pepper is None:
+            raise ValueError("LTA_API_KEY_PEPPER is required when tenant authentication is configured")
         normalized_tenants: Dict[str, TenantConfig] = {}
         for k, tenant in (self.tenants or {}).items():
             if isinstance(k, str):
                 k_norm = k.strip().lower()
-                norm_k = k_norm if _HEX64_RE.match(k_norm) else hash_api_key(k)
+                norm_k = k_norm if _HEX64_RE.match(k_norm) else hash_api_key(k, self.api_key_pepper)
             else:
                 norm_k = k
             normalized_tenants[norm_k] = tenant
         self.tenants = normalized_tenants
 
     def authenticate(self, raw_api_key: Optional[str]) -> Optional[TenantConfig]:
-        if not isinstance(raw_api_key, str) or not raw_api_key.strip() or not self.tenants:
+        if not isinstance(raw_api_key, str) or not raw_api_key.strip() or not self.tenants or self.api_key_pepper is None:
             return None
-        return self.tenants.get(hash_api_key(raw_api_key))
+        presented = hash_api_key(raw_api_key, self.api_key_pepper)
+        matched = None
+        for stored_digest, tenant in self.tenants.items():
+            if hmac.compare_digest(presented, stored_digest):
+                matched = tenant
+        return matched
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -128,6 +141,8 @@ class Settings:
         tenant_source = "none"
         tenants_json = os.environ.get("LTA_TENANTS_JSON", "").strip()
         single_key = (os.environ.get("LTA_API_KEY") or os.environ.get("LTA_DEFAULT_API_KEY") or "").strip()
+        api_keys_csv = os.environ.get("API_KEYS", "").strip()
+        api_key_pepper = load_api_key_pepper() if (tenants_json or single_key or api_keys_csv) else None
 
         if tenants_json:
             tenant_source = "LTA_TENANTS_JSON"
@@ -154,11 +169,14 @@ class Settings:
                     raise ValueError(
                         "Each tenant in LTA_TENANTS_JSON must provide a non-empty 'key_hash' or 'api_key'"
                     )
-                kh = raw_kh.strip().lower() if has_kh else hash_api_key(raw_ak)
+                if has_kh and item.get("key_hash_version") != HASH_VERSION:
+                    raise ValueError(f"Precomputed tenant key_hash requires key_hash_version={HASH_VERSION}")
+                kh = raw_kh.strip().lower() if has_kh else hash_api_key(raw_ak, api_key_pepper)
                 rpm = _validate_positive_int(item.get("rate_limit_rpm", 60), "rate_limit_rpm")
                 tenant = TenantConfig(
                     tenant_id=item.get("tenant_id", ""),
                     key_hash=kh,
+                    key_hash_version=HASH_VERSION,
                     role=item.get("role", "client"),
                     policy_pack=item.get("policy_pack", "general_enterprise"),
                     provider=item.get("provider", default_provider),
@@ -196,7 +214,7 @@ class Settings:
                 rpm = _validate_positive_int(rpm_val, "rate_limit_rpm")
             except ValueError as exc:
                 raise ValueError(f"Invalid LTA_RATE_LIMIT_RPM: {exc}") from exc
-            kh = hash_api_key(single_key)
+            kh = hash_api_key(single_key, api_key_pepper)
             tenant = TenantConfig(
                 tenant_id=os.environ.get("LTA_DEFAULT_TENANT", "default-tenant"),
                 key_hash=kh,
@@ -208,7 +226,6 @@ class Settings:
             )
             tenants[kh] = tenant
 
-        api_keys_csv = os.environ.get("API_KEYS", "").strip()
         if not tenants and api_keys_csv:
             tenant_source = "API_KEYS"
             rpm = _validate_positive_int(int(os.environ.get("RATE_LIMIT_MAX", os.environ.get("LTA_RATE_LIMIT_RPM", "60"))), "rate_limit_rpm")
@@ -222,7 +239,7 @@ class Settings:
                 t_id, _, secret = entry.partition(":")
                 t_id, secret = t_id.strip(), secret.strip()
                 if t_id and len(secret) >= 24:
-                    kh = hash_api_key(secret)
+                    kh = hash_api_key(secret, api_key_pepper)
                     tenants[kh] = TenantConfig(
                         tenant_id=t_id,
                         key_hash=kh,
@@ -242,11 +259,9 @@ class Settings:
             )
         else:
             for t in tenants.values():
-                # key_fp is the first 8 hex chars of SHA-256(key): compare it against
-                # `printf %s "$KEY" | sha256sum | cut -c1-8` to confirm which key is loaded.
                 logger.info(
-                    "Tenant loaded: id=%s role=%s source=%s key_fp=%s",
-                    t.tenant_id, t.role, tenant_source, t.key_hash[:8],
+                    "Tenant loaded: id=%s role=%s source=%s",
+                    t.tenant_id, t.role, tenant_source,
                 )
 
         raw_hmac = (os.environ.get("AUDIT_HMAC_KEY") or os.environ.get("LTA_AUDIT_HMAC_KEY") or "").strip()
@@ -277,5 +292,6 @@ class Settings:
             hmac_audit_db_path=hmac_db_path,
             audit_hmac_key=hmac_bytes,
             audit_verify_ttl_sec=verify_ttl,
+            api_key_pepper=api_key_pepper,
             commit=os.environ.get("RENDER_GIT_COMMIT", "unknown"),
         )
