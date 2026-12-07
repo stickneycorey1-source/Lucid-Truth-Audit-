@@ -1,4 +1,4 @@
-"""Tamper-evident, append-only HMAC audit log (SQLite, WAL) with signed tenant checkpoints."""
+"""Tamper-evident HMAC audit log with SQLite WAL or remote Turso storage."""
 import hashlib
 import hmac
 import json
