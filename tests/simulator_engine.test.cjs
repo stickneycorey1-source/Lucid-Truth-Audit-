@@ -107,3 +107,12 @@ test("assumption quality distinguishes defaults, user inputs, and documented met
  assert.equal(quality.fields.find(x=>x.key==="enterprise").status,"defaulted");
  assert.match(quality.interpretation,/not an accuracy/);
 });
+
+
+test("assumption metadata requires a valid ISO calendar date",()=>{
+ const values=Object.fromEntries(Engine.definitions.saas.fields.map(([key,,value])=>[key,value]));
+ const invalid=Engine.assumptionQuality("saas",values,{volume:{source:"Ledger",as_of:"2026-99-99",owner:"Finance"}});
+ assert.equal(invalid.fields.find(x=>x.key==="volume").status,"unverified_input");
+ const valid=Engine.assumptionQuality("saas",values,{volume:{source:"Ledger",as_of:"2026-12-01",owner:"Finance"}});
+ assert.equal(valid.fields.find(x=>x.key==="volume").status,"documented");
+});
