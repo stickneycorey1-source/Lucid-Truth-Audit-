@@ -8,6 +8,7 @@ It never loads deployment settings or secrets and never calls a provider.
 from __future__ import annotations
 
 import hashlib
+import math
 from pathlib import Path
 import shutil
 import tempfile
@@ -16,6 +17,7 @@ from typing import Any, Sequence
 from lta.audit_ledger import AuditLedger
 from lta.config import Settings, TenantConfig, hash_api_key, role_allows
 from lta.policy_engine import PolicyEngine
+from lta.rate_limiter import SlidingWindowRateLimiter
 
 
 class SimulationInputError(ValueError):
@@ -142,6 +144,111 @@ class SimulationRuntime:
                 else None
             ),
             "content_sha256": content_sha256,
+            "audit": {
+                "audit_id": record.audit_id,
+                "seq_id": record.seq_id,
+                "entry_hash": record.entry_hash,
+                "provenance_json_sha256": record.provenance_json_sha256,
+                "chain_valid": chain_valid,
+                "verified_count": verified_count,
+                "verification_error": verify_error,
+                "storage": "per-run in-memory SQLite",
+            },
+        }
+
+    def run_rate_limit(
+        self,
+        request_count: int,
+        *,
+        limit: int = 3,
+        window_seconds: float = 60.0,
+        interval_seconds: float = 0.0,
+        principal: str = "client",
+    ) -> dict[str, Any]:
+        """Run a deterministic sliding-window scenario with the production limiter."""
+        if self._closed:
+            raise RuntimeError("SimulationRuntime is closed")
+        if isinstance(request_count, bool) or not isinstance(request_count, int) or not 1 <= request_count <= 500:
+            raise SimulationInputError("request_count must be an integer between 1 and 500")
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+            raise SimulationInputError("limit must be an integer between 1 and 100")
+        if isinstance(window_seconds, bool) or not isinstance(window_seconds, (int, float)):
+            raise SimulationInputError("window_seconds must be a finite positive number")
+        if not math.isfinite(float(window_seconds)) or not 0 < float(window_seconds) <= 3600:
+            raise SimulationInputError("window_seconds must be greater than 0 and at most 3600")
+        if isinstance(interval_seconds, bool) or not isinstance(interval_seconds, (int, float)):
+            raise SimulationInputError("interval_seconds must be a finite non-negative number")
+        if not math.isfinite(float(interval_seconds)) or not 0 <= float(interval_seconds) <= 3600:
+            raise SimulationInputError("interval_seconds must be between 0 and 3600")
+        if principal not in self.SIMULATED_CREDENTIALS:
+            raise SimulationInputError("principal must be client or admin")
+
+        tenant = self._identity_settings.authenticate(self.SIMULATED_CREDENTIALS[principal])
+        if tenant is None:
+            raise RuntimeError("Synthetic rate-limit principal could not be resolved")
+
+        clock_state = [0.0]
+        limiter = SlidingWindowRateLimiter(
+            max_requests=limit,
+            window_seconds=float(window_seconds),
+            max_keys=4,
+            prune_interval_seconds=float(window_seconds),
+            redis_url=None,
+            clock=lambda: clock_state[0],
+        )
+        scope_key = "tenant:" + tenant.tenant_id + ":endpoint:/api/v1/guard"
+        outcomes = []
+        for _ in range(request_count):
+            decision = limiter.check(key=scope_key, limit=limit)
+            outcomes.append({
+                "allowed": decision.allowed,
+                "remaining": decision.remaining,
+                "retry_after_seconds": decision.retry_after_seconds,
+            })
+            clock_state[0] += float(interval_seconds)
+
+        allowed_count = sum(1 for item in outcomes if item["allowed"])
+        blocked_count = request_count - allowed_count
+        final = outcomes[-1]
+        scope_sha256 = hashlib.sha256(scope_key.encode("utf-8")).hexdigest()
+        record = self._ledger.record(
+            tenant_id=self.SYNTHETIC_TENANT,
+            endpoint="/digital-twin/rate-limit",
+            event_type="digital_twin.rate_limit",
+            action="RATE_LIMIT" if blocked_count else "ALLOW",
+            provider="mock",
+            policy_version="sliding-window-v1",
+            payload={
+                "synthetic": True,
+                "production_evidence": False,
+                "scope_sha256": scope_sha256,
+                "principal": principal,
+                "request_count": request_count,
+                "limit": limit,
+                "window_seconds": float(window_seconds),
+                "interval_seconds": float(interval_seconds),
+                "allowed_count": allowed_count,
+                "blocked_count": blocked_count,
+            },
+        )
+        chain_valid, verified_count, verify_error = self._ledger.verify_chain()
+        return {
+            "synthetic": True,
+            "production_evidence": False,
+            "fidelity": "source_reused",
+            "control_id": "resilience.rate_limit",
+            "principal": principal,
+            "request_count": request_count,
+            "limit": limit,
+            "window_seconds": float(window_seconds),
+            "interval_seconds": float(interval_seconds),
+            "allowed_count": allowed_count,
+            "blocked_count": blocked_count,
+            "http_status": 429 if blocked_count else 200,
+            "remaining": final["remaining"],
+            "retry_after_seconds": final["retry_after_seconds"],
+            "outcomes": outcomes,
+            "scope_sha256": scope_sha256,
             "audit": {
                 "audit_id": record.audit_id,
                 "seq_id": record.seq_id,
