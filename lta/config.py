@@ -102,7 +102,7 @@ class Settings:
                 self.api_key_pepper = None
         else:
             self.api_key_pepper = load_api_key_pepper(self.api_key_pepper)
-        if self.tenants and self.api_key_pepper is None:
+        if (self.tenants or os.environ.get("LTA_SHADOW_KEY", "").strip()) and self.api_key_pepper is None:
             raise ValueError("LTA_API_KEY_PEPPER is required when tenant authentication is configured")
         normalized_tenants: Dict[str, TenantConfig] = {}
         for k, tenant in (self.tenants or {}).items():
