@@ -80,14 +80,14 @@ Build a dedicated **simulation runtime** that reuses the production LTA policy a
 
 The Python runtime in `lta/simulator_runtime.py` copies only four explicitly allowlisted policy-pack files from the repository into a fresh temporary directory: `general_enterprise`, `finance_pci`, `healthcare_hipaa`, and `logistics_fmcsa`. It then instantiates the production `PolicyEngine` against that temporary directory. Missing policy files or failed policy loads stop runtime initialization; the simulator does not silently substitute an empty pack for a requested production policy.
 
-Each runtime instance creates its own in-memory SQLite `AuditLedger`. It does not load production `Settings`, environment secrets, provider adapters, production database paths, or the FastAPI lifespan. It makes no upstream provider calls.
+Each runtime instance creates its own in-memory SQLite `AuditLedger`. The exact source bytes of each copied policy pack are SHA-256 fingerprinted, and the digest is included in the result and ephemeral audit metadata for replay/drift comparison. It does not load production `Settings`, environment secrets, provider adapters, production database paths, or the FastAPI lifespan. It makes no upstream provider calls.
 
 The first two source-reused control paths are:
 
 - **Input guard:** evaluates synthetic input with the selected production policy pack, including prompt-injection detection and sensitive-data redaction.
 - **Output guard:** evaluates synthetic model output with the production output-policy path. API-secret leakage is blocked, and policy-configured or caller-tightened PII types can be blocked. A caller cannot weaken restrictions already present in a policy pack.
 
-For both paths, the temporary ledger stores a SHA-256 digest of the tested text plus synthetic decision metadata—not the raw input or output. Blocked text is never returned as sanitized content. Each result includes the policy version, source-reuse fidelity, audit-chain verification, and `production_evidence: false`.
+For both paths, the temporary ledger stores a SHA-256 digest of the tested text plus synthetic decision metadata—not the raw input or output. Blocked text is never returned as sanitized content. Each result includes the policy version and source-file digest, source-reuse fidelity, audit-chain verification, and `production_evidence: false`.
 
 This is still a narrow execution slice. It is not an end-to-end simulation of authentication, the FastAPI request lifecycle, provider routing, rate limiting, shadow ingestion, HMAC, or governance. The runtime tests must pass in CI before this slice is promoted from source-reviewed to tested in the capability inventory.
 
