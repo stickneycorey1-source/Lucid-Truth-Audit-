@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Literal, Optional, Tuple
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response, status
 from fastapi.responses import JSONResponse, PlainTextResponse
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from lta.audit_ledger import (
@@ -30,7 +31,7 @@ from lta.credential_hashing import hash_api_key
 from lta.metrics import MetricsRegistry
 from lta.policy_engine import PolicyEngine
 from lta.providers import UpstreamProviderError, call_upstream
-from lta.rate_limiter import SlidingWindowRateLimiter
+from lta.rate_limiter import RateLimiterUnavailable, SlidingWindowRateLimiter
 
 logger = logging.getLogger("lta.app")
 
@@ -465,9 +466,18 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 detail=_blocked_detail("auth.unconfigured", "No tenant credentials configured on gateway"),
             )
 
-        def _reject_auth(vector: str, message: str) -> None:
+        async def _reject_auth(vector: str, message: str) -> None:
             ip = _client_ip(request)
-            allowed_auth, rem_auth = auth_fail_limiter.check(f"auth_fail:{ip}", auth_fail_limit_rpm)
+            try:
+                decision = await run_in_threadpool(
+                    auth_fail_limiter.check, f"auth_fail:{ip}", auth_fail_limit_rpm
+                )
+            except RateLimiterUnavailable:
+                raise HTTPException(
+                    status_code=503,
+                    detail=_blocked_detail("resilience.rate_limiter_unavailable", "Rate limiting is temporarily unavailable"),
+                )
+            allowed_auth, rem_auth = decision
             if not allowed_auth:
                 raise HTTPException(
                     status_code=429,
@@ -484,12 +494,19 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 
         token = _extract_api_key(x_api_key, authorization)
         if not token:
-            _reject_auth("auth.missing_credentials", "Missing API credentials")
+            await _reject_auth("auth.missing_credentials", "Missing API credentials")
         tenant = cfg.authenticate(token)
         if tenant is None:
-            _reject_auth("auth.invalid_credentials", "Invalid API credentials")
+            await _reject_auth("auth.invalid_credentials", "Invalid API credentials")
 
-        allowed, remaining = rate_limiter.check(tenant.tenant_id, tenant.rate_limit_rpm)
+        try:
+            decision = await run_in_threadpool(rate_limiter.check, tenant.tenant_id, tenant.rate_limit_rpm)
+        except RateLimiterUnavailable:
+            raise HTTPException(
+                status_code=503,
+                detail=_blocked_detail("resilience.rate_limiter_unavailable", "Rate limiting is temporarily unavailable"),
+            )
+        allowed, remaining = decision
         request.state.rate_limit_remaining = remaining
         if not allowed:
             raise HTTPException(
