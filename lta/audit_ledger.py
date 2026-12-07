@@ -10,6 +10,8 @@ import threading
 from typing import Any, Optional
 import uuid
 
+from lta.database import connect_database, is_remote_database_url
+
 
 def _clamp_latency(value: Any) -> float:
     try:
@@ -137,8 +139,9 @@ class AuditLedger:
 
     GENESIS_HASH = "0" * 64
 
-    def __init__(self, db_url: str = "sqlite:///:memory:", *, pool: Any = None) -> None:
+    def __init__(self, db_url: str = "sqlite:///:memory:", *, pool: Any = None, auth_token: Optional[str] = None) -> None:
         self.db_url = (db_url or "sqlite:///:memory:").strip()
+        self.auth_token = auth_token
         if self.db_url.lower().startswith(("postgres://", "postgresql://")):
             raise ValueError(
                 "PostgreSQL URLs are not supported by this SQLite-only AuditLedger. "
@@ -149,7 +152,7 @@ class AuditLedger:
         self._lock = threading.Lock()
         self._schema_initialized = False
         self._closed = False
-        self._connection: Optional[sqlite3.Connection] = None
+        self._connection: Optional[Any] = None
 
         self.reopen()
 
@@ -162,14 +165,18 @@ class AuditLedger:
                     self._connection.close()
                 except sqlite3.Error:
                     pass
-            sqlite_path = self._resolve_sqlite_path(self.db_url)
-            self._connection = sqlite3.connect(sqlite_path, check_same_thread=False)
-            self._connection.row_factory = sqlite3.Row
-            if sqlite_path != ":memory:":
-                try:
-                    self._connection.execute("PRAGMA journal_mode=WAL;")
-                except sqlite3.Error:
-                    pass
+            if is_remote_database_url(self.db_url):
+                self._connection = connect_database(
+                    self.db_url, auth_token=self.auth_token, isolation_level=None
+                )
+            else:
+                sqlite_path = self._resolve_sqlite_path(self.db_url)
+                self._connection = connect_database(sqlite_path)
+                if sqlite_path != ":memory:":
+                    try:
+                        self._connection.execute("PRAGMA journal_mode=WAL;")
+                    except sqlite3.Error:
+                        pass
             self._closed = False
             self._ensure_schema()
 
@@ -200,15 +207,14 @@ class AuditLedger:
             "prev_hash", "entry_hash", "provenance_hash",
             "provenance_json", "provenance_json_sha256",
         }
-
-        # Only these two columns are recognized additive migrations.
         additive_columns = {
             "provenance_json": "TEXT NOT NULL DEFAULT '{}'",
             "provenance_json_sha256": "TEXT NOT NULL DEFAULT ''",
         }
-
-        with self._connection:
-            self._connection.execute(
+        conn = self._connection
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS audit_events (
                     seq_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -230,46 +236,41 @@ class AuditLedger:
                 )
                 """
             )
-
             cols = {
                 row[1]
-                for row in self._connection.execute(
-                    "PRAGMA table_info(audit_events)"
-                ).fetchall()
+                for row in conn.execute("PRAGMA table_info(audit_events)").fetchall()
             }
-
             missing = required_cols - cols
             unsupported_missing = missing - additive_columns.keys()
             if unsupported_missing:
                 raise RuntimeError(
-                    "Audit ledger schema is missing unsupported "
-                    "required columns; refusing to alter or replace "
-                    "the existing ledger: "
+                    "Audit ledger schema is missing unsupported required columns; "
+                    "refusing to alter or replace the existing ledger: "
                     + ", ".join(sorted(unsupported_missing))
                 )
-
             for column in sorted(missing):
-                definition = additive_columns[column]
-                self._connection.execute(
-                    f"ALTER TABLE audit_events ADD COLUMN "
-                    f"{column} {definition}"
+                conn.execute(
+                    f"ALTER TABLE audit_events ADD COLUMN {column} {additive_columns[column]}"
                 )
-
             final_cols = {
                 row[1]
-                for row in self._connection.execute(
-                    "PRAGMA table_info(audit_events)"
-                ).fetchall()
+                for row in conn.execute("PRAGMA table_info(audit_events)").fetchall()
             }
             if not required_cols.issubset(final_cols):
                 raise RuntimeError(
-                    "Audit ledger schema migration did not produce "
-                    "the required schema; refusing to continue."
+                    "Audit ledger schema migration did not produce the required schema; "
+                    "refusing to continue."
                 )
-
+            conn.commit()
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            raise
         self._schema_initialized = True
 
-    def _check_open(self) -> sqlite3.Connection:
+    def _check_open(self) -> Any:
         if self._closed or self._connection is None:
             self.reopen()
         if self._connection is None:
@@ -330,6 +331,9 @@ class AuditLedger:
             conn = self._check_open()
             self._ensure_schema()
             try:
+                # The latest-row read and append must share one write transaction.
+                # The process lock alone cannot serialize separate Render instances.
+                conn.execute("BEGIN IMMEDIATE")
                 row = conn.execute(
                     "SELECT seq_id, entry_hash FROM audit_events ORDER BY seq_id DESC LIMIT 1"
                 ).fetchone()
