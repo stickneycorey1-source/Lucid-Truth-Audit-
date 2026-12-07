@@ -74,6 +74,13 @@ class TenantConfig:
         self.rate_limit_per_minute = self.rate_limit_rpm
 
 
+def role_allows(tenant: TenantConfig, required_role: str) -> bool:
+    """Return whether a configured tenant has the requested role."""
+    if not isinstance(required_role, str) or not required_role.strip():
+        return False
+    return tenant.role.lower() == required_role.strip().lower()
+
+
 @dataclass
 class Settings:
     policy_dir: str = "./policy_packs"
