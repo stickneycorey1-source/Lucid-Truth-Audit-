@@ -59,7 +59,11 @@ An optional HMAC audit log supports tenant-scoped events and checkpoints when co
 
 Cryptographic integrity is narrower than truth or legal sufficiency. It cannot independently establish that a source is authoritative, the evidence is complete, the event occurred as described, or the legal interpretation is correct. A privileged attacker who can alter the database and the verification environment may exceed the protection offered by a local hash chain.
 
-## Governance implementation boundary\n\nThe current application source does not contain the AI-system register, requirements catalogue, or applicability-assessment route family described in some earlier project prose. Those are planned capabilities, not part of the verified runtime. The dashboard is an operations console for health/readiness, policy listing, shadow evaluation, and audit operations; it is not a governance register. A future governance module must be implemented and tested before documentation describes it as live.\n\n## Deployment posture
+## Governance implementation boundary
+
+The current application source does not contain the AI-system register, requirements catalogue, or applicability-assessment route family described in some earlier project prose. Those are planned capabilities, not part of the verified runtime. The dashboard is an operations console for health/readiness, policy listing, shadow evaluation, and audit operations; it is not a governance register. A future governance module must be implemented and tested before documentation describes it as live.
+
+## Deployment posture
 
 The repository's Render blueprint configures a Docker web service, persistent disk at `/var/data`, health check at `/healthz`, SQLite audit and inquiry paths, a mock provider default, and secret environment variables. Review [render.yaml](../render.yaml) and [SECURITY.md](../SECURITY.md) before deploying elsewhere.
 
