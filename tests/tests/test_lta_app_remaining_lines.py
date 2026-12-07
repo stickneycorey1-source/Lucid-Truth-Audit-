@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 
 import lta.app as lta_app_mod
 from lta.audit_ledger import AuditRecord
-from lta.config import Settings, TenantConfig
+from lta.config import Settings, TenantConfig, hash_api_key
 from lta.providers import ProviderResponse, UpstreamProviderError
 
 
@@ -31,7 +31,7 @@ def _make_settings(
     )
     loaded: Dict[str, TenantConfig] = {}
     for entry in tenants or []:
-        key_hash = hashlib.sha256(entry["api_key"].encode("utf-8")).hexdigest()
+        key_hash = hash_api_key(entry["api_key"])
         loaded[key_hash] = TenantConfig(
             tenant_id=entry["tenant_id"],
             key_hash=key_hash,
