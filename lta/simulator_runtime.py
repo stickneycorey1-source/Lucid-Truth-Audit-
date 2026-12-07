@@ -34,7 +34,7 @@ class SimulationRuntime:
     }
     ALLOWED_POLICIES = frozenset(POLICY_FILES)
     ALLOWED_PII_TYPES = frozenset(
-        {"SSN", "PAN", "API_SECRET", "EMAIL", "PHONE", "MRN", "CDL", "BANK_ACCOUNT"}
+        {"SSN", "API_SECRET", "MRN", "BANK_ACCOUNT", "ROUTING"}
     )
     MAX_PROMPT_CHARS = 8192
     SIMULATED_CREDENTIALS = {
@@ -136,7 +136,11 @@ class SimulationRuntime:
             "reason": str(decision.reason),
             "vector": decision.vector,
             "redactions": list(decision.redactions),
-            "sanitized_text": decision.text if decision.allowed else None,
+            "sanitized_text": (
+                getattr(decision, "sanitized_text", None)
+                if decision.allowed
+                else None
+            ),
             "content_sha256": content_sha256,
             "audit": {
                 "audit_id": record.audit_id,
@@ -259,7 +263,8 @@ class SimulationRuntime:
         cannot remove restrictions declared by the selected pack.
         """
         self._validate_request(output_text, policy_name)
-        metadata: dict[str, Any] | None = None
+        pack = self._policy.get_pack(policy_name)
+        original_blocked = list(pack.get("block_on_pii_output", []))
         if blocked_pii_types is not None:
             if isinstance(blocked_pii_types, (str, bytes)):
                 raise SimulationInputError("blocked_pii_types must be a sequence of type names")
@@ -269,13 +274,14 @@ class SimulationRuntime:
                 raise SimulationInputError(
                     "unsupported PII types: " + ", ".join(sorted(unknown))
                 )
-            metadata = {"block_on_pii_output": sorted(set(requested))}
+            # Tighten the isolated in-memory pack for this call only. The
+            # production evaluator accepts a policy name, not request metadata.
+            pack["block_on_pii_output"] = sorted(set(original_blocked).union(requested))
 
-        decision = self._policy.evaluate_output(
-            output_text,
-            policy_name=policy_name,
-            metadata=metadata,
-        )
+        try:
+            decision = self._policy.evaluate_output(output_text, policy_name)
+        finally:
+            pack["block_on_pii_output"] = original_blocked
         return self._record_decision(
             text=output_text,
             policy_name=policy_name,
