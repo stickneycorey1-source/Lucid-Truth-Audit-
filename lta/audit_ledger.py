@@ -221,6 +221,9 @@ class AuditLedger:
         }
 
         with self._connection:
+            # Serialize first-run schema creation and additive migrations across
+            # independent application instances sharing the remote database.
+            self._connection.execute("BEGIN IMMEDIATE")
             self._connection.execute(
                 """
                 CREATE TABLE IF NOT EXISTS audit_events (
