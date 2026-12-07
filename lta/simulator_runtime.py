@@ -201,7 +201,8 @@ class SimulationRuntime:
             redis_url=None,
             clock=lambda: clock_state[0],
         )
-        scope_key = "tenant:" + tenant.tenant_id + ":endpoint:/api/v1/guard"
+        # Match the production dependency's bucket key exactly: tenant_id.
+        scope_key = tenant.tenant_id
         outcomes = []
         for _ in range(request_count):
             decision = limiter.check(key=scope_key, limit=limit)
