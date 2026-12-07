@@ -121,6 +121,16 @@ class SlidingWindowRateLimiter:
     def uses_shared_backend(self) -> bool:
         return self._redis is not None
 
+    def ping(self) -> bool:
+        """Check the configured backend without consuming a rate-limit slot."""
+        if self._redis is None:
+            return True
+        try:
+            return bool(self._redis.ping())
+        except Exception as exc:
+            logger.error("Shared rate limiter health check failed (%s)", type(exc).__name__)
+            raise RateLimiterUnavailable("Shared rate limiter unavailable") from exc
+
     def _redis_check(self, key: str, limit: int) -> RateLimitDecision:
         if limit <= 0:
             return RateLimitDecision(False, 0, limit, self.window_seconds, math.ceil(self.window_seconds))
