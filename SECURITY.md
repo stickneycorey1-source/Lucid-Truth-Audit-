@@ -22,7 +22,7 @@ Do not include live API keys, HMAC keys, provider credentials, personal data, or
 The project implements controls including:
 
 - API-key tenant authentication and administrator authorization.
-- Versioned HMAC-SHA-256 API-key verification with a dedicated deployment pepper, fail-closed pepper validation, and constant-time digest comparison.
+- Versioned HMAC-SHA-256 verification for tenant and shadow-ingest API keys, using a dedicated deployment pepper, fail-closed pepper validation, and constant-time digest comparison.
 - Request-model validation, request-size limits, and rate limiting.
 - Unicode normalization and policy checks for configured prompt-injection/evasion patterns.
 - Configurable sensitive-data redaction and output checks.
