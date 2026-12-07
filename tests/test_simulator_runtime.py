@@ -271,3 +271,59 @@ def test_raw_input_and_output_are_not_persisted_in_simulation_audit():
         assert chain_valid is True
         assert verified_count == 2
         assert error is None
+
+
+@pytest.mark.parametrize(
+    "schema,payload",
+    [
+        ("guard", {"model_input": "synthetic request"}),
+        ("chat", {"messages": [{"role": "user", "content": "synthetic"}]}),
+        ("shadow", {"prompt": "synthetic shadow request"}),
+    ],
+)
+def test_request_validation_uses_production_schemas(schema, payload):
+    with SimulationRuntime() as runtime:
+        result = runtime.run_request_validation(schema, payload)
+        assert result["valid"] is True
+        assert result["http_status"] == 200
+        assert result["fidelity"] == "production_schema_reused"
+        assert result["synthetic"] is True
+        assert result["production_evidence"] is False
+        assert result["audit"]["chain_valid"] is True
+
+
+@pytest.mark.parametrize(
+    "schema,payload",
+    [
+        ("guard", {"model_input": "x", "unexpected": "DO_NOT_STORE"}),
+        ("chat", {"messages": [{"role": "root", "content": "x"}]}),
+        ("shadow", {"prompt": ""}),
+        ("guard", {"model_input": "x", "metadata": {"score": float("nan")}}),
+    ],
+)
+def test_request_validation_rejects_invalid_production_schema_payloads(schema, payload):
+    with SimulationRuntime() as runtime:
+        result = runtime.run_request_validation(schema, payload)
+        assert result["valid"] is False
+        assert result["http_status"] == 422
+        assert result["errors"]
+        assert result["audit"]["chain_valid"] is True
+
+
+def test_request_validation_never_persists_raw_payload_values():
+    marker = "SYNTHETIC-PRIVATE-MARKER-DO-NOT-PERSIST"
+    with SimulationRuntime() as runtime:
+        result = runtime.run_request_validation("guard", {"model_input": marker})
+        exported = runtime._ledger.export_jsonl()
+        assert result["valid"] is True
+        assert marker not in exported
+        assert result["payload_sha256"] in exported
+        assert '"production_evidence":false' in exported
+
+
+def test_request_validation_rejects_oversized_or_unknown_schemas():
+    with SimulationRuntime() as runtime:
+        with pytest.raises(SimulationInputError, match="64 KiB"):
+            runtime.run_request_validation("guard", {"model_input": "x" * (64 * 1024)})
+        with pytest.raises(SimulationInputError, match="allowlist"):
+            runtime.run_request_validation("not-a-schema", {})
