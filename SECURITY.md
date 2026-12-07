@@ -22,6 +22,7 @@ Do not include live API keys, HMAC keys, provider credentials, personal data, or
 The project implements controls including:
 
 - API-key tenant authentication and administrator authorization.
+- Versioned HMAC-SHA-256 verification for tenant and shadow-ingest API keys, using a dedicated persistent pepper, fail-closed pepper validation, and constant-time digest comparison.
 - Request-model validation, request-size limits, and rate limiting.
 - Unicode normalization and policy checks for configured prompt-injection/evasion patterns.
 - Configurable sensitive-data redaction and output checks.
@@ -44,7 +45,7 @@ Before production use:
 
 1. Define data classification, purpose, lawful basis, and retention periods.
 2. Configure provider, proxy, application, tracing, and hosting log retention.
-3. Store API keys and HMAC secrets in a managed secret store; rotate them.
+3. Store API keys, `LTA_API_KEY_PEPPER` (minimum 32 UTF-8 bytes), and audit-HMAC secrets separately in a managed secret store. Keep the pepper stable across instances; rotating or losing it requires tenant-key re-provisioning.
 4. Use TLS and restrict network access to administrative endpoints.
 5. Protect SQLite files and backups with appropriate filesystem and platform controls.
 6. Test backup restoration, schema migrations, incident response, and key rotation.

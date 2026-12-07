@@ -31,6 +31,7 @@ from lta.audit_ledger import (
     compute_policy_digest,
 )
 from lta.config import Settings, TenantConfig
+from lta.credential_hashing import hash_api_key
 from lta.hmac_audit import HmacAuditLog
 from lta.metrics import MetricsRegistry
 from lta.policy_engine import PolicyEngine
@@ -827,8 +828,20 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             )
         shadow_key = os.getenv("LTA_SHADOW_KEY", "").strip()
         if shadow_key:
-            # Compare as bytes: hmac.compare_digest raises TypeError on non-ASCII str.
-            if hmac.compare_digest(token.encode("utf-8"), shadow_key.encode("utf-8")):
+            if cfg.api_key_pepper is None:
+                raise HTTPException(
+                    status_code=503,
+                    detail=_blocked_detail("auth.unconfigured", "Shadow authentication is not configured"),
+                )
+            try:
+                expected_digest = hash_api_key(shadow_key, cfg.api_key_pepper)
+                presented_digest = hash_api_key(token, cfg.api_key_pepper)
+            except ValueError:
+                raise HTTPException(
+                    status_code=503,
+                    detail=_blocked_detail("auth.unconfigured", "Shadow authentication is not configured"),
+                ) from None
+            if hmac.compare_digest(presented_digest, expected_digest):
                 return "shadow_ingest"
             raise HTTPException(
                 status_code=403,

@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.core.sanitizer import HomoglyphFinding, InputSanitizer
+from lta.credential_hashing import hash_api_key, load_api_key_pepper
 
 logger = logging.getLogger("lucid_truth_audit.shadow")
 
@@ -26,8 +27,8 @@ MAX_METADATA_KEY_LEN: Final[int] = 64
 MAX_METADATA_VAL_LEN: Final[int] = 256
 
 
-def _hash_api_key(raw_key: str) -> str:
-    return hashlib.sha256(raw_key.encode("utf-8")).hexdigest()
+def _hash_api_key(raw_key: str, pepper: bytes | None = None) -> str:
+    return hash_api_key(raw_key, pepper)
 
 
 def _load_tenant_key_map() -> dict[str, str]:
@@ -44,6 +45,12 @@ def _load_tenant_key_map() -> dict[str, str]:
         logger.error("shadow.configuration_error lta_tenant_keys_not_object")
         return {}
 
+    try:
+        pepper = load_api_key_pepper()
+    except ValueError:
+        logger.error("shadow.configuration_error missing_or_invalid_api_key_pepper")
+        return {}
+
     key_map: dict[str, str] = {}
     for tenant_id, api_key in parsed.items():
         if (
@@ -52,7 +59,7 @@ def _load_tenant_key_map() -> dict[str, str]:
             and tenant_id.strip()
             and api_key.strip()
         ):
-            key_map[_hash_api_key(api_key.strip())] = tenant_id.strip()
+            key_map[_hash_api_key(api_key.strip(), pepper)] = tenant_id.strip()
     return key_map
 
 
@@ -84,7 +91,13 @@ def verify_tenant_api_key(
             detail="Missing or malformed Bearer token.",
         )
 
-    presented_hash = _hash_api_key(raw_token)
+    try:
+        presented_hash = _hash_api_key(raw_token, load_api_key_pepper())
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Shadow authentication is not configured.",
+        ) from None
     matched_tenant: str | None = None
     for stored_hash, tenant_id in tenant_map.items():
         if hmac.compare_digest(presented_hash, stored_hash):

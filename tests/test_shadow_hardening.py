@@ -75,3 +75,9 @@ def test_shadow_ingest_enforces_metadata_bounds(
         headers={"Authorization": "Bearer secret-token-123"},
     )
     assert resp.status_code in (400, 422)
+
+def test_shadow_auth_fails_closed_without_api_key_pepper(monkeypatch: pytest.MonkeyPatch, shadow_client: TestClient) -> None:
+    monkeypatch.setenv("LTA_TENANT_KEYS", json.dumps({"pilot_acme": "secret-token-123"}))
+    monkeypatch.delenv("LTA_API_KEY_PEPPER", raising=False)
+    response = shadow_client.post("/v1/shadow/ingest", json={"prompt": "hello"}, headers={"Authorization": "Bearer secret-token-123"})
+    assert response.status_code == 503

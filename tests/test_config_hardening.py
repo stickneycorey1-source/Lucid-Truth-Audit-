@@ -7,6 +7,7 @@ import json
 import pytest
 
 from lta.config import Settings, TenantConfig, hash_api_key
+from lta.credential_hashing import _DOMAIN
 
 
 @pytest.fixture(autouse=True)
@@ -69,6 +70,7 @@ def test_from_env_uppercase_key_hash_authenticates(
         {
             "tenant_id": "tenant-1",
             "key_hash": hash_api_key(raw_key).upper(),
+            "key_hash_version": "hmac-sha256-v1",
             "policy_pack": "fmcsa",
             "rate_limit_rpm": 120,
             "role": "ADMIN",
@@ -162,3 +164,37 @@ def test_from_env_unconfigured_fails_closed() -> None:
     settings = Settings.from_env()
     assert settings.tenants == {}
     assert settings.authenticate("any-key") is None
+
+
+def test_api_key_hmac_is_pepper_bound_and_stable() -> None:
+    from lta.credential_hashing import hash_api_key as hmac_hash
+
+    pepper = b"p" * 32
+    digest = hmac_hash("same-api-key", pepper)
+    assert digest == hmac_hash("same-api-key", pepper)
+    assert digest != hmac_hash("same-api-key", b"q" * 32)
+    assert digest != hmac_hash("different-api-key", pepper)
+
+
+def test_api_key_hmac_domain_separator_has_nul_terminator() -> None:
+    assert _DOMAIN == b"lucid-truth-audit:api-key:v1\x00"
+
+
+def test_from_env_requires_dedicated_pepper_for_configured_keys(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LTA_API_KEY", "a-production-style-test-key-that-is-long-enough")
+    monkeypatch.delenv("LTA_API_KEY_PEPPER", raising=False)
+    with pytest.raises(ValueError, match="LTA_API_KEY_PEPPER"):
+        Settings.from_env()
+
+
+def test_from_env_rejects_unversioned_legacy_key_hash(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LTA_TENANTS_JSON", json.dumps([{"tenant_id": "legacy", "key_hash": "a" * 64}]))
+    with pytest.raises(ValueError, match="key_hash_version"):
+        Settings.from_env()
+
+
+def test_from_env_rejects_invalid_pepper_length(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LTA_API_KEY", "a-production-style-test-key-that-is-long-enough")
+    monkeypatch.setenv("LTA_API_KEY_PEPPER", "too-short")
+    with pytest.raises(ValueError, match="32 UTF-8 bytes"):
+        Settings.from_env()

@@ -130,7 +130,7 @@ uvicorn lta.app:app --host 127.0.0.1 --port 8000
 
 Then check `http://127.0.0.1:8000/healthz` and, in a local development configuration where FastAPI docs are enabled, `http://127.0.0.1:8000/docs`.
 
-Configure tenant/admin keys and any provider/HMAC secrets through environment variables or a secret manager. Never commit credentials. The main API uses `X-API-Key`; shadow ingestion uses its separately configured shadow credential. See [SECURITY.md](SECURITY.md) and [ARCHITECTURE.md](docs/ARCHITECTURE.md) before exposing an instance to a network.
+Configure tenant/admin keys and any provider/HMAC secrets through environment variables or a secret manager. Never commit credentials. Tenant and shadow API-key digests use versioned HMAC-SHA-256 with the dedicated `LTA_API_KEY_PEPPER` secret (minimum 32 UTF-8 bytes); configure the same persistent pepper on every instance, separately from API keys and audit-HMAC secrets. `LTA_TENANTS_JSON` precomputed digests must declare `key_hash_version: "hmac-sha256-v1"`; legacy unversioned SHA-256 hashes are rejected and must be re-provisioned. The main API uses `X-API-Key`; shadow ingestion uses its separately configured shadow credential. See [SECURITY.md](SECURITY.md) and [ARCHITECTURE.md](docs/ARCHITECTURE.md) before exposing an instance to a network.
 
 ## Storage and retention boundaries
 

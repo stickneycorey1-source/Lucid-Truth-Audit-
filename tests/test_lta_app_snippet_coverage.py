@@ -11,7 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import lta.app as lta_app_mod
-from lta.config import Settings, TenantConfig
+from lta.config import Settings, TenantConfig, hash_api_key
 
 
 def _build_test_settings(
@@ -31,7 +31,7 @@ def _build_test_settings(
 
     loaded: Dict[str, TenantConfig] = {}
     for t in tenants:
-        key_hash = hashlib.sha256(t["api_key"].encode("utf-8")).hexdigest()
+        key_hash = hash_api_key(t["api_key"])
         loaded[key_hash] = TenantConfig(
             tenant_id=t["tenant_id"],
             key_hash=key_hash,
