@@ -120,10 +120,10 @@ function calculate(model, input, scenario) {
     const monthProfit=monthRevenue-monthCosts;
     const cashBefore=cashBalance;
     cashBalance+=monthProfit;
-    if(runwayMonths===null && cashBefore>=0 && cashBalance<0 && monthProfit<0) {
+    if(runwayMonths===null && cashBefore>0 && cashBalance<=0 && monthProfit<0) {
       runwayMonths=(month-1)+(cashBefore/Math.abs(monthProfit));
-    } else if(runwayMonths===null && month===1 && cashBefore===0 && monthProfit<0) {
-      runwayMonths=0;
+    } else if(runwayMonths===null && cashBefore===0 && monthProfit<0) {
+      runwayMonths=month-1;
     }
     minimumCash=Math.min(minimumCash,cashBalance);
     twelveMonthRevenue+=monthRevenue;
