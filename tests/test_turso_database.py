@@ -230,3 +230,23 @@ def test_two_hmac_instances_serialize_concurrent_appends(tmp_path):
         "broken_at": None,
         "reason": None,
     }
+
+
+
+def test_from_env_accepts_turso_alias_environment_names(monkeypatch):
+    monkeypatch.setenv("TURSO_DATABASE_URL", "libsql://primary-alias.example.turso.io")
+    monkeypatch.setenv("TURSO_AUTH_TOKEN", "primary-alias-token")
+    monkeypatch.setenv("TURSO_HMAC_DATABASE_URL", "libsql://hmac-alias.example.turso.io")
+    monkeypatch.setenv("TURSO_HMAC_AUTH_TOKEN", "hmac-alias-token")
+    monkeypatch.setenv("AUDIT_HMAC_KEY", "h" * 40)
+    monkeypatch.delenv("LTA_AUDIT_DB_URL", raising=False)
+    monkeypatch.delenv("LTA_AUDIT_DB_AUTH_TOKEN", raising=False)
+    monkeypatch.delenv("LTA_HMAC_AUDIT_DB_URL", raising=False)
+    monkeypatch.delenv("LTA_HMAC_AUDIT_DB_AUTH_TOKEN", raising=False)
+
+    cfg = Settings.from_env()
+
+    assert cfg.audit_db_url == "libsql://primary-alias.example.turso.io"
+    assert cfg.audit_db_auth_token == "primary-alias-token"
+    assert cfg.hmac_audit_db_path == "libsql://hmac-alias.example.turso.io"
+    assert cfg.hmac_audit_db_auth_token == "hmac-alias-token"
