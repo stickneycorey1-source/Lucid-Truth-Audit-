@@ -11,7 +11,7 @@ test("simulation UI script parses as valid JavaScript",()=>{
 
 test("simulation page exposes chart, report, and export regions",()=>{
  const html=fs.readFileSync("public/simulator.html","utf8");
- for(const id of ["performanceChart","cashChart","scenarioChart","mcP10","mcP50","mcP90","mcLoss","mcCashBreach","sensitivityRows","assumptionQualitySummary","reportMetrics","reportExecutive","reportUnit","reportCash","reportSensitivity","reportRisks","reportActions","exportReport"])
+ for(const id of ["performanceChart","cashChart","scenarioChart","mcP10","mcP50","mcP90","mcLoss","mcCashBreach","sensitivityRows","assumptionQualitySummary","assumptionMetadata","assumptionMetadataState","reportMetrics","reportExecutive","reportUnit","reportCash","reportSensitivity","reportRisks","reportActions","exportReport"])
   assert.match(html,new RegExp('id="'+id+'"'),"missing UI region: "+id);
  assert.match(html,/role="img"/);
  assert.match(html,/expert-style analytical report/i);
@@ -35,6 +35,6 @@ test("simulation UI exposes Monte Carlo, sensitivity, and assumption quality out
  assert.match(html,/One-factor sensitivity analysis/);
  assert.match(source,/Engine\.monteCarlo/);
  assert.match(source,/Engine\.sensitivity/);
- assert.match(source,/Engine\.assumptionQuality/);
+ assert.match(source,/Engine\.assumptionQuality/);\n assert.match(source,/readAssumptionMetadata/);\n assert.match(source,/assumption_metadata:assumptionMetadata/);
  assert.match(source,/independent uniform bounded/);
 });
