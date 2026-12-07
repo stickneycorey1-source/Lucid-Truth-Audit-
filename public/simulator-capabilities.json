@@ -437,7 +437,7 @@
     {
       "id": "lab.runtime_request_validation",
       "name": "Isolated production-schema request validation simulation",
-      "status": "implemented_and_tested",
+      "status": "implemented_source_reviewed",
       "source": [
         "lta/simulator_runtime.py",
         "lta/schemas.py",
@@ -446,12 +446,12 @@
       "routes": [],
       "lab_module": "request_pipeline",
       "fidelity": "production_schema_reused",
-      "notes": "Simulator reuses the exact Pydantic request models used by FastAPI. Synthetic payloads are bounded; audit records contain only payload digests and safe validation metadata, never raw request values. CI verified on commit 5552de57d9fa472c64684a5b2a13da4969af6be9."
+      "notes": "Simulator reuses the exact Pydantic request models used by FastAPI. Synthetic payloads are bounded; audit records contain only payload digests and safe validation metadata, never raw request values. Awaiting CI on the latest branch head."
     },
     {
       "id": "lab.runtime_body_limit",
       "name": "Isolated production ASGI streaming body-limit simulation",
-      "status": "implemented_and_tested",
+      "status": "implemented_source_reviewed",
       "source": [
         "lta/simulator_runtime.py",
         "lta/body_limit.py",
@@ -460,7 +460,7 @@
       "routes": [],
       "lab_module": "request_pipeline",
       "fidelity": "production_asgi_middleware_reused",
-      "notes": "Simulator exercises the exact ASGI middleware used by FastAPI for Content-Length fast rejection and chunked-stream byte counting. Synthetic body content is not persisted. CI verified on commit 5552de57d9fa472c64684a5b2a13da4969af6be9."
+      "notes": "Simulator exercises the exact ASGI middleware used by FastAPI for Content-Length fast rejection and chunked-stream byte counting. Synthetic body content is not persisted. Awaiting CI on the latest branch head."
     }
   ],
   "production_source_commit": "e783c442fa550bbf60890c73e067bf5ce2a3d7a8"
