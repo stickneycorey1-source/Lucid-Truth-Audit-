@@ -307,7 +307,7 @@ class Settings:
             or default_hmac_db
         ).strip()
         hmac_audit_auth_token = os.environ.get("TURSO_HMAC_AUTH_TOKEN")
-        if os.environ.get("AUDIT_DB_PATH"):
+        if os.environ.get("AUDIT_DB_PATH") and not os.environ.get("TURSO_HMAC_DATABASE_URL"):
             logger.warning(
                 "AUDIT_DB_PATH is set and is used as the HMAC audit DB path (%s). "
                 "This was the SQLite ledger path in older versions; remove it if it is stale.",
