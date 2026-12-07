@@ -29,6 +29,9 @@ def test_rate_limit_runtime_blocks_requests_after_the_sliding_window_limit():
             interval_seconds=0,
         )
         assert result["control_id"] == "resilience.rate_limit"
+        assert result["scope_sha256"] == hashlib.sha256(
+            b"lta-simulated-client"
+        ).hexdigest()
         assert result["allowed_count"] == 3
         assert result["blocked_count"] == 2
         assert result["http_status"] == 429
