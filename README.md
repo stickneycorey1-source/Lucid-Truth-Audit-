@@ -16,6 +16,7 @@ Lucid-Truth-Audit (LTA) is a Python/FastAPI service that places configurable req
 |---|---|---|
 | Public website | [lucid-truth-audit.onrender.com](https://lucid-truth-audit.onrender.com/) | Product overview |
 | Governance console | [Open dashboard](https://lucid-truth-audit.onrender.com/dashboard) | Read-only browser console; authorized API key required to load tenant data |
+| Business Simulation Lab | Available in the pending deployment: `/simulator` | Synthetic-only business model scenarios; separate from production evidence |
 | Liveness | [`/healthz`](https://lucid-truth-audit.onrender.com/healthz) | Public process/service health |
 | Readiness | [`/readyz`](https://lucid-truth-audit.onrender.com/readyz) | Database and policy readiness |
 | Latest release | [v2.4.0](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/releases/tag/v2.4.0) | Published release |
@@ -29,6 +30,12 @@ Lucid-Truth-Audit (LTA) is a Python/FastAPI service that places configurable req
 | License | [Apache License 2.0](LICENSE) | Software license |
 
 Production interactive API documentation at `/docs` is disabled by default. Use the versioned API reference in this repository; do not treat a production `/docs` URL as a supported link.
+
+## Business Simulation Lab
+
+The optional browser-based simulator at `/simulator` provides six synthetic business models: enterprise SaaS, AI API provider, marketplace, fintech, healthcare operations, and logistics. It supports editable operating assumptions, base/upside/downside/stress scenarios, monthly operating metrics, growth-adjusted 12-month revenue projections, and local JSON receipt export.
+
+The simulator runs calculations in the browser. It does not connect to customer systems, access production records, call model providers, write to the LTA audit ledger, or create cryptographically signed evidence. Its outputs are illustrative planning scenarios—not forecasts, valuations, credit decisions, legal conclusions, or proof of real business activity. Do not enter personal, confidential, patient, payment-card, or production data.
 
 ## What LTA does
 

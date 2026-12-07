@@ -47,6 +47,8 @@ def test_api_routes_are_registered(real_lta_client: TestClient) -> None:
         "/",
         "/dashboard",
         "/dashboard.js",
+        "/simulator",
+        "/simulator.js",
         "/healthz",
         "/readyz",
         "/v1/policies",
@@ -120,3 +122,17 @@ def test_public_homepage_and_dashboard_assets_are_served(real_lta_client: TestCl
     assert "/v1/audit/verify" in script.text
     assert "/v1/audit/events?limit=100" in script.text
     assert "/v1/audit/export" in script.text
+
+
+def test_business_simulation_lab_is_served_without_api_credentials(real_lta_client: TestClient) -> None:
+    page = real_lta_client.get("/simulator")
+    assert page.status_code == 200
+    assert "Business Simulation Lab" in page.text
+    assert "synthetic" in page.text.lower()
+    assert 'src="/simulator.js"' in page.text
+
+    script = real_lta_client.get("/simulator.js")
+    assert script.status_code == 200
+    for model in ("saas", "api", "marketplace", "fintech", "healthcare", "logistics"):
+        assert model in script.text
+    assert "LTA_SYNTHETIC_BUSINESS_SIMULATION" in script.text
