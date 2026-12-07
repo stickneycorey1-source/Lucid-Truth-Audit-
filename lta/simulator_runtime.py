@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 from pathlib import Path
+import tempfile
 from typing import Any
 
 from lta.audit_ledger import AuditLedger
@@ -27,11 +28,10 @@ class SimulationRuntime:
     MAX_PROMPT_CHARS = 8192
 
     def __init__(self) -> None:
-        # A deliberately nonexistent fixed path prevents loading repository or
+        # An empty per-instance directory prevents loading repository or
         # operator-supplied policy files. PolicyEngine supplies its safe default.
-        self._policy = PolicyEngine(
-            policy_dir=Path("/__lta_digital_twin_no_external_policy_files__")
-        )
+        self._policy_dir = tempfile.TemporaryDirectory(prefix="lta-twin-policy-")
+        self._policy = PolicyEngine(policy_dir=Path(self._policy_dir.name))
         self._ledger = AuditLedger("sqlite:///:memory:")
         self._closed = False
 
@@ -98,8 +98,11 @@ class SimulationRuntime:
 
     def close(self) -> None:
         if not self._closed:
-            self._ledger.close()
-            self._closed = True
+            try:
+                self._ledger.close()
+            finally:
+                self._policy_dir.cleanup()
+                self._closed = True
 
     def __enter__(self) -> "SimulationRuntime":
         if self._closed:
