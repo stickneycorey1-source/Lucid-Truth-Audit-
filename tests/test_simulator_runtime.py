@@ -1,4 +1,6 @@
 """Isolation and behavior tests for the synthetic Digital Twin runtime."""
+import hashlib
+from pathlib import Path
 import socket
 
 import pytest
@@ -24,6 +26,9 @@ def test_guard_runtime_reuses_policy_engine_and_emits_synthetic_chain():
         assert result["fidelity"] == "source_reused"
         assert result["control_id"] == "gateway.input_guard"
         assert result["policy_name"] == "general_enterprise"
+        assert result["policy_pack_sha256"] == hashlib.sha256(
+            Path("policy_packs/general_enterprise.yaml").read_bytes()
+        ).hexdigest()
         assert result["allowed"] is True
         assert "[REDACTED_EMAIL]" in result["sanitized_text"]
         assert result["audit"]["chain_valid"] is True
