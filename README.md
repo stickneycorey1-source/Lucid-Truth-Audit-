@@ -31,6 +31,12 @@ Lucid-Truth-Audit (LTA) is a Python/FastAPI service that places configurable req
 
 Production interactive API documentation at `/docs` is disabled by default. Use the versioned API reference in this repository; do not treat a production `/docs` URL as a supported link.
 
+## LTA Framework Digital Twin
+
+The Lab is being expanded beyond financial planning into an isolated framework-validation workspace. The first foundation release adds a source-reviewed capability inventory that distinguishes implemented controls from planned or absent capabilities. It does not yet execute every LTA control as a simulation; the next phases add an isolated runtime that reuses production components with synthetic fixtures, temporary stores, and mock-only providers.
+
+See the [Digital Twin 4.0 architecture and delivery plan](docs/LTA_FRAMEWORK_DIGITAL_TWIN_4_0.md) and the [machine-readable capability inventory](public/simulator-capabilities.json). The workspace is synthetic-only and must never be used with production credentials, customer records, provider secrets, or live audit data.
+
 ## Business Simulation Lab
 
 Version 3.0 adds seeded Monte Carlo stress analysis, percentile outputs (P10/P50/P90), simulated operating-loss and cash-breach frequencies, one-factor-at-a-time sensitivity ranking, and explicit assumption-documentation coverage. Monte Carlo outputs use independent bounded uniform input shocks and are conditional on the selected ranges; they are not calibrated real-world probabilities or confidence intervals. The metadata indicator measures source/date/owner completeness only and does not verify truth or accuracy.
