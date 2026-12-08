@@ -199,3 +199,22 @@ def test_public_agent_discovery_documents(real_lta_client: TestClient) -> None:
     assert "<urlset" in sitemap.text
     assert agents.status_code == 200
     assert "Repository instructions for coding agents" in agents.text
+    assert "## Installation" in agents.text
+    assert "## Configuration" in agents.text
+
+def test_homepage_markdown_negotiation_and_glossary(real_lta_client: TestClient) -> None:
+    markdown = real_lta_client.get("/", headers={"Accept": "text/markdown"})
+    html = real_lta_client.get("/")
+    glossary = real_lta_client.get("/glossary")
+    glossary_markdown = real_lta_client.get("/glossary.md")
+
+    assert markdown.status_code == 200
+    assert markdown.headers["content-type"].startswith("text/markdown")
+    assert "# Lucid-Truth-Audit" in markdown.text
+    assert html.status_code == 200
+    assert html.headers["content-type"].startswith("text/html")
+    assert 'rel="alternate"' in html.headers.get("link", "")
+    assert glossary.status_code == 200
+    assert "Terminology glossary" in glossary.text
+    assert glossary_markdown.status_code == 200
+    assert "# Lucid-Truth-Audit glossary" in glossary_markdown.text
