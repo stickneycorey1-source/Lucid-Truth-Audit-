@@ -3,6 +3,7 @@ title: Lucid-Truth-Audit | Evidence before assurance
 description: Evidence-oriented AI security and governance gateway for LLM applications.
 dateModified: 2026-12-08
 last_updated: 2026-12-08
+last_updated: 2026-12-08
 ---
 
 # Lucid-Truth-Audit
