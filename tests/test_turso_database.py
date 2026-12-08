@@ -491,3 +491,60 @@ def test_ledger_read_fails_closed_when_turso_reconnection_fails(monkeypatch):
     assert stale.closed is True
     assert ledger._connection is None
     assert ledger._closed is True
+
+def test_ledger_schema_initialization_uses_expired_stream_safe_begin(monkeypatch):
+    import threading
+    import lta.audit_ledger as ledger_module
+
+    required = {
+        "seq_id", "audit_id", "timestamp", "tenant_id", "endpoint",
+        "event_type", "action", "provider", "latency_ms",
+        "policy_version", "payload_json", "prev_hash", "entry_hash",
+        "provenance_hash", "provenance_json", "provenance_json_sha256",
+    }
+
+    class _Cursor:
+        def fetchall(self):
+            return [(index, name) for index, name in enumerate(sorted(required))]
+
+    class _Connection:
+        def __init__(self):
+            self.statements = []
+            self.committed = False
+            self.rolled_back = False
+
+        def execute(self, sql, *args):
+            self.statements.append(" ".join(sql.split()))
+            if "PRAGMA table_info" in sql:
+                return _Cursor()
+            return _Cursor()
+
+        def commit(self):
+            self.committed = True
+
+        def rollback(self):
+            self.rolled_back = True
+
+    conn = _Connection()
+    ledger = ledger_module.AuditLedger.__new__(ledger_module.AuditLedger)
+    ledger._connection = conn
+    ledger._schema_initialized = False
+    ledger._remote = True
+    ledger._closed = False
+    ledger._lock = threading.Lock()
+
+    begin_calls = []
+
+    def safe_begin(active):
+        begin_calls.append(active)
+        active.execute("BEGIN IMMEDIATE")
+        return active
+
+    monkeypatch.setattr(ledger, "_begin_write_transaction", safe_begin)
+    ledger._ensure_schema()
+
+    assert begin_calls == [conn]
+    assert conn.statements[0] == "BEGIN IMMEDIATE"
+    assert conn.committed is True
+    assert conn.rolled_back is False
+    assert ledger._schema_initialized is True
