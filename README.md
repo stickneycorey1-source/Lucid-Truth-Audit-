@@ -183,20 +183,27 @@ Report suspected vulnerabilities through [GitHub Security Advisories](https://gi
 
 ## Latest verification snapshot — 2026-12-08
 
-The latest `main` commit (`5444842`) is reported by Render as deployed with status `live`. All six GitHub Actions workflows completed successfully for that commit:
+The latest `main` commit (`2bde7a219698b2ad6b4f16b9712d0605e78274f1`) is deployed to Render; deployment `dep-dcc7uds0916s73cfk4d0` reports `live`. All six GitHub Actions workflows completed successfully for this exact commit:
 
-- [GitHub Pages #75](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48142251805)
-- [Security & Audit Test Suite #273](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48142251792)
-- [pytest #324](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48142251971)
-- [CI — Pytest & Branch Coverage #359](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48142251831)
-- [Lucid-Truth-Audit CI #993](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48142251861)
-- [CodeQL Advanced #259](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48142251994)
+| Workflow | Run | Result |
+|---|---:|---|
+| Lucid-Truth-Audit CI | [#1016](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48172547989) | Success |
+| pytest | [#347](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48172545750) | Success |
+| Security & Audit Test Suite | [#296](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48172545836) | Success |
+| CI — Pytest & Branch Coverage | [#382](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48172545576) | Success |
+| CodeQL Advanced | [#282](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48172545725) | Success |
+| GitHub Pages | [#76](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48172545597) | Success |
 
-The latest external fetch probe returned HTTP 503 for the production homepage, `/healthz`, and `/readyz`. Render's deployment control plane still reports the commit as live; the queried Render request and application error logs contained no matching entries. **Production endpoint health is therefore unconfirmed by this probe and must be rechecked directly.** A live deployment status is not the same as a successful health check.
+Production endpoint checks:
+- Homepage and `/glossary`: fetched successfully.
+- `/healthz`: `status: ok`, version `2.4.0`, four policy packs loaded.
+- `/readyz`: `ready: true`; database, ledger, HMAC audit, and shared rate-limiter checks all returned true.
+- `/openapi.json`: HTTP 404 as intentionally required by the existing security boundary; use the maintained Markdown API reference.
 
-Turso staging evidence is separate from production: both preview stores connected, the primary chain verified 9 entries, the HMAC chain verified 2 entries, checkpoint creation/verification succeeded, and five concurrent benign guard requests returned HTTP 200 against one preview instance. That is not a multi-instance concurrency result. Production Turso activation remains unverified; SQLite remains the production assumption until effective configuration and authenticated diagnostics prove otherwise.
+These are point-in-time endpoint checks. They do not prove multi-instance storage safety, backup recovery, or production Turso activation. Turso staging evidence remains separate: the preview primary chain verified 9 entries, the HMAC chain verified 2 entries, checkpoint creation/verification succeeded, and five concurrent benign guard requests returned HTTP 200 on one preview instance. That is not a multi-instance concurrency result. SQLite remains the production storage assumption until effective configuration and authenticated diagnostics establish otherwise.
 
 No CodSpeed repository or performance run is connected to this project. No latency, throughput, or memory-performance baseline is published. Existing CI and staging request checks are functional/integration evidence, not performance benchmarks. See [Validation and benchmarks](docs/VALIDATION_AND_BENCHMARKS.md) and [open release gates](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/issues/50).
+
 ## EU AI Act and governance scope
 
 LTA can help organize technical controls, system records, requirement references, applicability assessments, and audit evidence relevant to an organization's AI governance work. It does not determine legal applicability, classify an AI system, provide legal advice, perform a conformity assessment, or certify compliance with Regulation (EU) 2024/1689 or any other framework.
@@ -221,4 +228,4 @@ The latest published release is [v2.4.0](https://github.com/stickneycorey1-sourc
 
 ### Remote Turso audit storage (integration candidate)
 
-LTA includes an opt-in remote Turso backend for separate primary-ledger and HMAC databases. Preview integration checks verified both stores and their recorded chains, but true two-instance concurrency, controlled outage/recovery, and formal restart/redeploy acceptance remain open. Production endpoint health also requires a fresh direct probe, and production Turso activation is not verified. Keep SQLite as the production assumption until the release gates in [issue #50](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/issues/50) are closed. See the [Turso guide](docs/TURSO_REMOTE_STORAGE.md), [validation record](docs/TURSO_REMOTE_STORAGE_VALIDATION.md), and [validation/benchmark record](docs/VALIDATION_AND_BENCHMARKS.md).
+LTA includes an opt-in remote Turso backend for separate primary-ledger and HMAC databases. Preview integration checks verified both stores and their recorded chains, but true two-instance concurrency, controlled outage/recovery, and formal restart/redeploy acceptance remain open. Production liveness and readiness endpoints were directly checked on 2026-12-08; production Turso activation remains unverified. Keep SQLite as the production assumption until the release gates in [issue #50](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/issues/50) are closed. See the [Turso guide](docs/TURSO_REMOTE_STORAGE.md), [validation record](docs/TURSO_REMOTE_STORAGE_VALIDATION.md), and [validation/benchmark record](docs/VALIDATION_AND_BENCHMARKS.md).

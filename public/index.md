@@ -20,9 +20,11 @@ last_updated: 2026-12-08
 
 ## Current validation snapshot — 2026-12-08
 
-Six GitHub Actions workflows passed on main commit 5444842. Render reports the commit deployed/live. Turso preview checks verified 9 primary-ledger entries and 2 HMAC entries, including checkpoint creation and verification. Five concurrent benign guard requests returned HTTP 200 on one preview instance. This does not establish multi-instance concurrency.
+Main commit `2bde7a219698b2ad6b4f16b9712d0605e78274f1` is deployed and Render reports deployment `dep-dcc7uds0916s73cfk4d0` as `live`. All six GitHub Actions workflows passed on this exact commit.
 
-Production Turso activation is not verified; SQLite remains the production assumption. The latest external production fetch probe returned HTTP 503 for the homepage and health/readiness endpoints, so production endpoint health needs a fresh direct recheck. No CodSpeed performance run is connected and no latency/throughput baseline is published.
+Production checks: homepage and glossary fetched successfully; `/healthz` returned `status: ok`; `/readyz` returned `ready: true` with database, ledger, HMAC audit, and shared rate-limiter checks true. The public `/openapi.json` endpoint returns 404 by design. These checks do not prove multi-instance storage safety, backup recovery, or production Turso activation.
+
+Turso preview checks remain separate: 9 primary-ledger entries and 2 HMAC entries verified, including checkpoint creation and verification. Five concurrent benign guard requests returned HTTP 200 on one preview instance only. No CodSpeed performance run is connected and no latency/throughput baseline is published.
 
 ## Important limits
 

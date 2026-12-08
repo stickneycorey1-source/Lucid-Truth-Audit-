@@ -2,7 +2,7 @@
 
 **Evidence date:** 2026-12-08  
 **Repository:** `stickneycorey1-source/Lucid-Truth-Audit-`  
-**Latest main commit observed:** `5444842925b2133bea6d82c61f6329edd8b458ae`
+**Latest main commit observed:** `2bde7a219698b2ad6b4f16b9712d0605e78274f1`
 
 ## Executive summary
 
@@ -12,16 +12,16 @@ The latest recorded main commit has six successful GitHub Actions workflows and 
 
 ## CI evidence
 
-All six workflows completed successfully for commit `5444842`:
+All six workflows completed successfully for commit `2bde7a2`:
 
 | Workflow | Run | Result |
 |---|---:|---|
-| GitHub Pages | [#75](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48142251805) | Success |
-| Security & Audit Test Suite | [#273](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48142251792) | Success |
-| pytest | [#324](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48142251971) | Success |
-| CI — Pytest & Branch Coverage | [#359](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48142251831) | Success |
-| Lucid-Truth-Audit CI | [#993](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48142251861) | Success |
-| CodeQL Advanced | [#259](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48142251994) | Success |
+| Lucid-Truth-Audit CI | [#1016](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48172547989) | Success |
+| pytest | [#347](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48172545750) | Success |
+| Security & Audit Test Suite | [#296](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48172545836) | Success |
+| CI — Pytest & Branch Coverage | [#382](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48172545576) | Success |
+| CodeQL Advanced | [#282](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48172545725) | Success |
+| GitHub Pages | [#76](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48172545597) | Success |
 
 These results establish that the configured workflows passed for the identified commit. They do not establish that every test file, every live integration, every adversarial condition, or production configuration has been exercised.
 
@@ -44,17 +44,16 @@ The detailed run notes and production boundary are in [TURSO_REMOTE_STORAGE_VALI
 
 ## Production deployment and health probe
 
-Render's control plane reported the latest production deployment as `live` on commit `5444842`.
+Render reports deployment `dep-dcc7uds0916s73cfk4d0` as `live` on main commit `2bde7a219698b2ad6b4f16b9712d0605e78274f1`.
 
-A fresh external fetch probe on 2026-12-08 returned HTTP 503 for:
+Direct production fetches on 2026-12-08 returned:
+- Homepage: fetched successfully; title `Lucid-Truth-Audit | Evidence before assurance`.
+- `/healthz`: `{"status":"ok","service":"lucid-truth-audit","version":"2.4.0","policies_loaded":4}`.
+- `/readyz`: `{"ready":true,"database_ok":true,"ledger_ok":true,"hmac_audit_ok":true,"rate_limiter_ok":true,"rate_limiter_shared":true,"policies_loaded":4,"version":"2.4.0"}`.
+- `/glossary`: fetched successfully and returned the published terminology glossary.
+- `/openapi.json`: HTTP 404, expected because the public OpenAPI schema is intentionally disabled and an existing security test requires that boundary.
 
-- `https://lucid-truth-audit.onrender.com/`
-- `https://lucid-truth-audit.onrender.com/healthz`
-- `https://lucid-truth-audit.onrender.com/readyz`
-
-A repeated probe returned the same HTTP 503 for `/healthz` and `/readyz`. The Render request-log query filtered for HTTP 503 and the application-error-log query returned no matching entries in the inspected time window. This does not identify the cause. It means production endpoint health is **unconfirmed by the available probe** and must be checked with a direct client before the site or README claims the service is healthy.
-
-Render's deployment status is not a substitute for a successful HTTP health/readiness response. No production storage mode or secret was changed during these checks.
+These observations establish that the checked public homepage, liveness, readiness, and glossary routes responded during this probe. They do not establish multi-instance storage safety, backup recovery, or production Turso activation. No production storage mode or secret was changed during these checks.
 
 ## Performance benchmark status
 
