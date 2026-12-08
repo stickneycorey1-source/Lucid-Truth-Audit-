@@ -27,6 +27,7 @@ Important limit: a hash or signature can support integrity verification but cann
 
 ## Public machine-readable endpoints
 
+- [OpenAPI schema](https://lucid-truth-audit.onrender.com/openapi.json)
 - [Health check](https://lucid-truth-audit.onrender.com/healthz)
 - [Readiness check](https://lucid-truth-audit.onrender.com/readyz)
 - [Robots policy](https://lucid-truth-audit.onrender.com/robots.txt)
