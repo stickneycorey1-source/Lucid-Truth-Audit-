@@ -220,11 +220,11 @@ class AuditLedger:
             "provenance_json_sha256": "TEXT NOT NULL DEFAULT ''",
         }
 
-        with self._connection:
-            # Serialize first-run schema creation and additive migrations across
-            # independent application instances sharing the remote database.
-            self._connection.execute("BEGIN IMMEDIATE")
-            self._connection.execute(
+        # Use the same narrowly-scoped expired-stream recovery as appends.
+        # Replaying is safe because only BEGIN is retried; no DDL/DML has run yet.
+        conn = self._begin_write_transaction(self._connection)
+        try:
+            conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS audit_events (
                     seq_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -249,7 +249,7 @@ class AuditLedger:
 
             cols = {
                 row[1]
-                for row in self._connection.execute(
+                for row in conn.execute(
                     "PRAGMA table_info(audit_events)"
                 ).fetchall()
             }
@@ -266,14 +266,14 @@ class AuditLedger:
 
             for column in sorted(missing):
                 definition = additive_columns[column]
-                self._connection.execute(
+                conn.execute(
                     f"ALTER TABLE audit_events ADD COLUMN "
                     f"{column} {definition}"
                 )
 
             final_cols = {
                 row[1]
-                for row in self._connection.execute(
+                for row in conn.execute(
                     "PRAGMA table_info(audit_events)"
                 ).fetchall()
             }
@@ -282,6 +282,13 @@ class AuditLedger:
                     "Audit ledger schema migration did not produce "
                     "the required schema; refusing to continue."
                 )
+            conn.commit()
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            raise
 
         self._schema_initialized = True
 
