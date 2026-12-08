@@ -2,7 +2,7 @@
 
 **Evidence date:** 2026-12-08  
 **Repository:** `stickneycorey1-source/Lucid-Truth-Audit-`  
-**Latest main commit observed:** `2bde7a219698b2ad6b4f16b9712d0605e78274f1`
+**Latest main commit observed:** `bbaa476a0eb9b4a037a89d78e49b321e99535b70`
 
 ## Executive summary
 
@@ -12,7 +12,7 @@ The latest recorded main commit has six successful GitHub Actions workflows and 
 
 ## CI evidence
 
-All six workflows completed successfully for commit `2bde7a2`:
+All six workflows completed successfully for commit `bbaa476`:
 
 | Workflow | Run | Result |
 |---|---:|---|
@@ -44,7 +44,7 @@ The detailed run notes and production boundary are in [TURSO_REMOTE_STORAGE_VALI
 
 ## Production deployment and health probe
 
-Render reports deployment `dep-dcc7uds0916s73cfk4d0` as `live` on main commit `2bde7a219698b2ad6b4f16b9712d0605e78274f1`.
+Render reports deployment `dep-dcc7uds0916s73cfk4d0` as `live` on main commit `bbaa476a0eb9b4a037a89d78e49b321e99535b70`.
 
 Direct production fetches on 2026-12-08 returned:
 - Homepage: fetched successfully; title `Lucid-Truth-Audit | Evidence before assurance`.

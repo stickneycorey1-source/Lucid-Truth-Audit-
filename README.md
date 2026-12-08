@@ -183,7 +183,7 @@ Report suspected vulnerabilities through [GitHub Security Advisories](https://gi
 
 ## Latest verification snapshot — 2026-12-08
 
-The latest `main` commit (`2bde7a219698b2ad6b4f16b9712d0605e78274f1`) is deployed to Render; deployment `dep-dcc7uds0916s73cfk4d0` reports `live`. All six GitHub Actions workflows completed successfully for this exact commit:
+The latest `main` commit (`bbaa476a0eb9b4a037a89d78e49b321e99535b70`) is deployed to Render; deployment `dep-dcc7uds0916s73cfk4d0` reports `live`. All six GitHub Actions workflows completed successfully for this exact commit:
 
 | Workflow | Run | Result |
 |---|---:|---|

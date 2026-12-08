@@ -85,17 +85,16 @@ Automated tests for SQLite multi-instance writes and simulated expired-stream/re
 
 ## Follow-up production deployment and endpoint probe — 2026-12-08
 
-A follow-up check after the documentation deployment updated the production release record:
+The documentation and evidence refresh is deployed to production:
 
-- Render's deployment control plane reports the latest deployment as `live` on main commit `5444842925b2133bea6d82c61f6329edd8b458ae`.
-- All six GitHub Actions workflows completed successfully for that commit; run links are listed in [Validation and Benchmarks](VALIDATION_AND_BENCHMARKS.md).
-- A fresh external fetch returned HTTP 503 for the production homepage, `/healthz`, and `/readyz`. A repeated fetch returned HTTP 503 for `/healthz` and `/readyz` again.
-- The Render request-log query filtered for HTTP 503 and the application-error-log query returned no matching entries in the inspected time window.
+- Render deployment `dep-dcc82640916s73cfrd4g` reports `live` on main commit `bbaa476a0eb9b4a037a89d78e49b321e99535b70`.
+- All six GitHub Actions workflows completed successfully for this exact commit; run links are listed in [Validation and Benchmarks](VALIDATION_AND_BENCHMARKS.md).
+- The production homepage and glossary fetched successfully.
+- `/healthz` returned `status: ok`, version `2.4.0`, with four policy packs loaded.
+- `/readyz` returned `ready: true`; database, ledger, HMAC audit, and shared rate-limiter checks all returned true.
+- `/openapi.json` returned HTTP 404 as expected because the public OpenAPI schema is intentionally disabled.
 
-**Current interpretation:** the deployment control plane reports the release as live, but production endpoint health is unconfirmed by the available external probes. The absence of matching logs does not explain the 503 response. Recheck with a direct client and inspect the service's live request path before making a healthy/available claim. Do not infer that the production app is healthy solely from the Render deployment state.
+**Current interpretation:** production deployment, liveness, and readiness were confirmed by direct checks after the documentation update. These point-in-time checks do not establish multi-instance storage safety, backup recovery, or production Turso activation.
 
-No production storage mode, environment variable, or credential was changed during this follow-up. Production Turso activation remains unverified; keep SQLite as the production assumption until the effective environment configuration and authenticated diagnostics establish otherwise.
+No production storage mode, environment variable, or credential was changed. Production Turso activation remains unverified; keep SQLite as the production assumption until effective environment configuration and authenticated diagnostics establish otherwise.
 
-## Performance benchmark status
-
-CodSpeed currently reports no enabled repositories for this project, and no CodSpeed run data is available. No measured performance baseline is published. The five-request preview concurrency check is a functional integration check against one application instance, not a throughput or scalability benchmark. See [Validation and Benchmarks](VALIDATION_AND_BENCHMARKS.md) for the measurement plan and evidence boundaries.

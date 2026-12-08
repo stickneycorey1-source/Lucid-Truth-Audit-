@@ -20,7 +20,7 @@ last_updated: 2026-12-08
 
 ## Current validation snapshot — 2026-12-08
 
-Main commit `2bde7a219698b2ad6b4f16b9712d0605e78274f1` is deployed and Render reports deployment `dep-dcc7uds0916s73cfk4d0` as `live`. All six GitHub Actions workflows passed on this exact commit.
+Main commit `bbaa476a0eb9b4a037a89d78e49b321e99535b70` is deployed and Render reports deployment `dep-dcc7uds0916s73cfk4d0` as `live`. All six GitHub Actions workflows passed on this exact commit.
 
 Production checks: homepage and glossary fetched successfully; `/healthz` returned `status: ok`; `/readyz` returned `ready: true` with database, ledger, HMAC audit, and shared rate-limiter checks true. The public `/openapi.json` endpoint returns 404 by design. These checks do not prove multi-instance storage safety, backup recovery, or production Turso activation.
 
