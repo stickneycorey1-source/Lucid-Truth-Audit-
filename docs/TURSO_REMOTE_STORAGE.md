@@ -30,3 +30,10 @@ Both append paths use explicit write transactions. The primary ledger acquires t
 ## Activation gate
 
 Do not switch the production service to these URLs until both tokens have been added to the host's secret environment settings and the deployment candidate has passed live checks against both databases. Required checks include schema initialization, append/read round-trip, full SHA-256 chain verification, HMAC verification, checkpoint create/verify, concurrent multi-instance appends, restart persistence, and failure-mode behavior. A passing local SQLite test suite does not establish remote Turso or production durability.
+
+
+## Validation evidence
+
+The dated [Turso remote storage validation record](TURSO_REMOTE_STORAGE_VALIDATION.md) captures the PR #47 merge, post-merge CI results, authenticated preview diagnostics, checkpoint verification, and the production deployment snapshot. It explicitly distinguishes single-instance preview concurrency from the still-required two-instance test and records the controlled failure/recovery drill as outstanding.
+
+Do not treat preview success or a healthy production readiness endpoint as proof that production is using Turso. Confirm the deployed commit and effective environment configuration (including linked environment groups) before considering any production storage change.
