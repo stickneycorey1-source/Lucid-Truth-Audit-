@@ -331,14 +331,55 @@ class AuditLedger:
             raise RuntimeError("AuditLedger is closed")
         return self._connection
 
+    def _read_with_reconnect(self, operation: Any) -> Any:
+        """Run one read operation, replacing an expired remote Turso stream once.
+
+        The caller must hold the lock. Only the recognized expired-stream
+        error is retried, and the callback must be read-only so replay is safe.
+        """
+        conn = self._check_open()
+        try:
+            return operation(conn)
+        except Exception as exc:
+            if not self._remote or "stream not found" not in str(exc).lower():
+                raise
+
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+            replacement = connect_database(
+                self.db_url,
+                auth_token=self.auth_token,
+                isolation_level="DEFERRED",
+            )
+            self._connection = replacement
+            self._closed = False
+            try:
+                return operation(replacement)
+            except Exception:
+                try:
+                    replacement.close()
+                except Exception:
+                    pass
+                self._connection = None
+                self._closed = True
+                raise
+
     def ping(self) -> bool:
         if self._closed or self._connection is None:
             return False
         try:
             with self._lock:
                 self._ensure_schema()
-                cur = self._connection.execute("SELECT COUNT(*) FROM audit_events")
-                cur.fetchone()
+
+                def _ping(conn: Any) -> Any:
+                    return conn.execute(
+                        "SELECT COUNT(*) FROM audit_events"
+                    ).fetchone()
+
+                self._read_with_reconnect(_ping)
             return True
         except Exception:
             return False
@@ -487,15 +528,20 @@ class AuditLedger:
         legacy entry-hash calculation for backwards compatibility.
         """
         with self._lock:
-            conn = self._check_open()
+            self._check_open()
             self._ensure_schema()
-            if tenant_id:
-                rows = conn.execute(
-                    "SELECT * FROM audit_events WHERE tenant_id = ? ORDER BY seq_id ASC",
-                    (tenant_id,),
+
+            def _load_rows(conn: Any) -> Any:
+                if tenant_id:
+                    return conn.execute(
+                        "SELECT * FROM audit_events WHERE tenant_id = ? ORDER BY seq_id ASC",
+                        (tenant_id,),
+                    ).fetchall()
+                return conn.execute(
+                    "SELECT * FROM audit_events ORDER BY seq_id ASC"
                 ).fetchall()
-            else:
-                rows = conn.execute("SELECT * FROM audit_events ORDER BY seq_id ASC").fetchall()
+
+            rows = self._read_with_reconnect(_load_rows)
 
         expected_prev = self.GENESIS_HASH
         for idx, row in enumerate(rows):
