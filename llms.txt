@@ -4,6 +4,8 @@
 
 Current evidence status (2026-12-08): the latest recorded main commit is 5444842 and Render reports it deployed/live; six GitHub Actions workflows passed on that commit. Turso preview checks verified 9 primary-ledger entries and 2 HMAC entries, including checkpoint creation and verification. Five concurrent benign guard requests returned HTTP 200 on one preview instance only. Two-instance concurrency, controlled failure/recovery, and formal restart/redeploy acceptance remain open. Production Turso activation is not verified; SQLite remains the production assumption. The latest external production fetch probe returned HTTP 503 for the homepage and health/readiness endpoints, so production endpoint health needs a fresh direct recheck.
 
+Agent Ready scanned the PR preview at 98/100 (excellent), with llms.txt and accessibility both 100/100. The sole failing page check was the Render preview's noindex response header; production scanning remains pending.
+
 Important limit: a hash or signature can support integrity verification but cannot independently prove factual truth, source authority, completeness, legal currency, or correct interpretation. LTA does not certify EU AI Act compliance or replace legal review.
 
 ## Project documentation
