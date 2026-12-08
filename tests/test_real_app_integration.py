@@ -49,6 +49,7 @@ def test_api_routes_are_registered(real_lta_client: TestClient) -> None:
         "/index.md",
         "/glossary",
         "/glossary.md",
+        "/openapi.json",
         "/dashboard",
         "/dashboard.js",
         "/simulator",
@@ -199,6 +200,8 @@ def test_public_agent_discovery_documents(real_lta_client: TestClient) -> None:
     assert "<urlset" in sitemap.text
     assert agents.status_code == 200
     assert "Repository instructions for coding agents" in agents.text
+    assert "## Installation" in agents.text
+    assert "## Configuration" in agents.text
     assert "## Installation" in agents.text
     assert "## Configuration" in agents.text
 
