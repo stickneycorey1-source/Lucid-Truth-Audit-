@@ -46,6 +46,9 @@ def test_api_routes_are_registered(real_lta_client: TestClient) -> None:
     paths = {getattr(route, "path", "") for route in real_lta_client.app.routes}
     assert {
         "/",
+        "/index.md",
+        "/glossary",
+        "/glossary.md",
         "/dashboard",
         "/dashboard.js",
         "/simulator",
