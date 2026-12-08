@@ -285,6 +285,45 @@ class AuditLedger:
 
         self._schema_initialized = True
 
+    def _begin_write_transaction(self, conn: Any) -> Any:
+        """Begin a write transaction, replacing an expired remote Turso stream once.
+
+        Hrana streams expire while idle. A stale baton surfaces as HTTP 404
+        "stream not found". Retrying is safe only here: BEGIN has not executed
+        any ledger mutation, so no append can be duplicated by this recovery.
+        """
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            return conn
+        except Exception as exc:
+            message = str(exc).lower()
+            if not self._remote or "stream not found" not in message:
+                raise
+
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+            replacement = connect_database(
+                self.db_url,
+                auth_token=self.auth_token,
+                isolation_level="DEFERRED",
+            )
+            self._connection = replacement
+            self._closed = False
+            try:
+                replacement.execute("BEGIN IMMEDIATE")
+            except Exception:
+                try:
+                    replacement.close()
+                except Exception:
+                    pass
+                self._connection = None
+                self._closed = True
+                raise
+            return replacement
+
     def _check_open(self) -> Any:
         if self._closed or self._connection is None:
             self.reopen()
@@ -348,7 +387,7 @@ class AuditLedger:
             try:
                 # Sequence allocation, previous-hash read, and insert must be
                 # serialized across processes/instances, not just this object's lock.
-                conn.execute("BEGIN IMMEDIATE")
+                conn = self._begin_write_transaction(conn)
                 row = conn.execute(
                     "SELECT seq_id, entry_hash FROM audit_events ORDER BY seq_id DESC LIMIT 1"
                 ).fetchone()
