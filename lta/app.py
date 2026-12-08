@@ -663,6 +663,30 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     @fastapi_app.get("/intake.js", include_in_schema=False)
     async def serve_intake_script() -> FileResponse:
         return FileResponse(public_dir / "intake.js", media_type="application/javascript")
+    # Public machine-readable project context for search engines and AI agents.
+    @fastapi_app.get("/llms.txt", include_in_schema=False)
+    async def serve_llms_txt() -> FileResponse:
+        return FileResponse(public_dir / "llms.txt", media_type="text/plain")
+
+    @fastapi_app.get("/llms-full.txt", include_in_schema=False)
+    async def serve_llms_full_txt() -> FileResponse:
+        return FileResponse(public_dir / "llms-full.txt", media_type="text/plain")
+
+    @fastapi_app.get("/robots.txt", include_in_schema=False)
+    async def serve_robots_txt() -> FileResponse:
+        return FileResponse(public_dir / "robots.txt", media_type="text/plain")
+
+    @fastapi_app.get("/sitemap.xml", include_in_schema=False)
+    async def serve_sitemap_xml() -> FileResponse:
+        return FileResponse(public_dir / "sitemap.xml", media_type="application/xml")
+
+    @fastapi_app.get("/sitemap.md", include_in_schema=False)
+    async def serve_sitemap_md() -> FileResponse:
+        return FileResponse(public_dir / "sitemap.md", media_type="text/markdown")
+
+    @fastapi_app.get("/AGENTS.md", include_in_schema=False)
+    async def serve_agents_md() -> FileResponse:
+        return FileResponse(public_dir / "AGENTS.md", media_type="text/markdown")
 
     fastapi_app.state.lta_runtime = runtime
     fastapi_app.state.audit_ledger = audit_ledger
