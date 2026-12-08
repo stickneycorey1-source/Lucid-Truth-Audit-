@@ -262,3 +262,74 @@ def test_from_env_accepts_turso_alias_environment_names(monkeypatch):
     assert cfg.audit_db_auth_token == "primary-alias-token"
     assert cfg.hmac_audit_db_path == "libsql://hmac-alias.example.turso.io"
     assert cfg.hmac_audit_db_auth_token == "hmac-alias-token"
+
+
+def test_ledger_reconnects_once_when_turso_stream_has_expired(monkeypatch):
+    import threading
+
+    import lta.audit_ledger as ledger_module
+
+    class StaleConnection:
+        closed = False
+
+        def execute(self, sql, *args):
+            if sql == "BEGIN IMMEDIATE":
+                raise RuntimeError("HTTP status 404: stream not found")
+
+        def close(self):
+            self.closed = True
+
+    class FreshConnection:
+        def __init__(self):
+            self.statements = []
+            self.closed = False
+
+        def execute(self, sql, *args):
+            self.statements.append(sql)
+
+        def close(self):
+            self.closed = True
+
+    stale = StaleConnection()
+    fresh = FreshConnection()
+    connect_calls = []
+
+    def reconnect(url, *, auth_token, isolation_level):
+        connect_calls.append((url, auth_token, isolation_level))
+        return fresh
+
+    monkeypatch.setattr(ledger_module, "connect_database", reconnect)
+
+    ledger = ledger_module.AuditLedger.__new__(ledger_module.AuditLedger)
+    ledger.db_url = "libsql://primary.example.turso.io"
+    ledger.auth_token = "test-token"
+    ledger._remote = True
+    ledger._connection = stale
+    ledger._closed = False
+    ledger._lock = threading.Lock()
+    ledger._schema_initialized = True
+
+    active = ledger._begin_write_transaction(stale)
+
+    assert active is fresh
+    assert stale.closed is True
+    assert fresh.statements == ["BEGIN IMMEDIATE"]
+    assert connect_calls == [
+        ("libsql://primary.example.turso.io", "test-token", "DEFERRED")
+    ]
+    assert ledger._connection is fresh
+    assert ledger._closed is False
+
+
+def test_ledger_does_not_reconnect_for_unrelated_turso_errors(monkeypatch):
+    import lta.audit_ledger as ledger_module
+
+    class BrokenConnection:
+        def execute(self, sql, *args):
+            raise RuntimeError("HTTP status 401: unauthorized")
+
+    ledger = ledger_module.AuditLedger.__new__(ledger_module.AuditLedger)
+    ledger._remote = True
+
+    with pytest.raises(RuntimeError, match="unauthorized"):
+        ledger._begin_write_transaction(BrokenConnection())
