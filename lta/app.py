@@ -640,12 +640,20 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     async def serve_homepage(request: Request) -> FileResponse:
         alternate = {"Link": '</index.md>; rel="alternate"; type="text/markdown"'}
         if "text/markdown" in request.headers.get("accept", "").lower():
-            return FileResponse(public_dir / "index.md", media_type="text/markdown", headers=alternate)
+            return FileResponse(
+                public_dir / "index.md",
+                media_type="text/markdown",
+                headers={"Link": '<https://lucid-truth-audit.onrender.com/>; rel="canonical"'},
+            )
         return FileResponse(public_dir / "index.html", media_type="text/html", headers=alternate)
 
     @fastapi_app.get("/index.md", include_in_schema=False)
     async def serve_homepage_markdown() -> FileResponse:
-        return FileResponse(public_dir / "index.md", media_type="text/markdown")
+        return FileResponse(
+            public_dir / "index.md",
+            media_type="text/markdown",
+            headers={"Link": '<https://lucid-truth-audit.onrender.com/>; rel="canonical"'},
+        )
 
     @fastapi_app.get("/glossary", include_in_schema=False)
     async def serve_glossary() -> FileResponse:
@@ -653,7 +661,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 
     @fastapi_app.get("/glossary.md", include_in_schema=False)
     async def serve_glossary_markdown() -> FileResponse:
-        return FileResponse(public_dir / "glossary.md", media_type="text/markdown")
+        return FileResponse(public_dir / "glossary.md", media_type="text/markdown", headers={"Link": '<https://lucid-truth-audit.onrender.com/glossary>; rel="canonical"'})
 
     @fastapi_app.get("/dashboard", include_in_schema=False)
     async def serve_dashboard() -> FileResponse:
@@ -702,6 +710,10 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     @fastapi_app.get("/AGENTS.md", include_in_schema=False)
     async def serve_agents_md() -> FileResponse:
         return FileResponse(public_dir / "AGENTS.md", media_type="text/markdown")
+
+    @fastapi_app.get("/openapi.json", include_in_schema=False)
+    async def serve_openapi_spec() -> Dict[str, Any]:
+        return fastapi_app.openapi()
 
     fastapi_app.state.lta_runtime = runtime
     fastapi_app.state.audit_ledger = audit_ledger
