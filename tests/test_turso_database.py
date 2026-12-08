@@ -333,3 +333,128 @@ def test_ledger_does_not_reconnect_for_unrelated_turso_errors(monkeypatch):
 
     with pytest.raises(RuntimeError, match="unauthorized"):
         ledger._begin_write_transaction(BrokenConnection())
+
+
+
+def test_ledger_ping_reconnects_once_for_expired_turso_read(monkeypatch):
+    import threading
+    import lta.audit_ledger as ledger_module
+
+    class StaleConnection:
+        closed = False
+
+        def execute(self, sql, *args):
+            raise RuntimeError("HTTP status 404: stream not found")
+
+        def close(self):
+            self.closed = True
+
+    class FreshCursor:
+        def fetchone(self):
+            return (0,)
+
+    class FreshConnection:
+        closed = False
+
+        def execute(self, sql, *args):
+            assert sql == "SELECT COUNT(*) FROM audit_events"
+            return FreshCursor()
+
+        def close(self):
+            self.closed = True
+
+    stale, fresh = StaleConnection(), FreshConnection()
+    calls = []
+
+    def reconnect(url, *, auth_token, isolation_level):
+        calls.append((url, auth_token, isolation_level))
+        return fresh
+
+    monkeypatch.setattr(ledger_module, "connect_database", reconnect)
+    ledger = ledger_module.AuditLedger.__new__(ledger_module.AuditLedger)
+    ledger.db_url = "libsql://primary.example.turso.io"
+    ledger.auth_token = "test-token"
+    ledger._remote = True
+    ledger._connection = stale
+    ledger._closed = False
+    ledger._lock = threading.Lock()
+    ledger._schema_initialized = True
+
+    assert ledger.ping() is True
+    assert stale.closed is True
+    assert ledger._connection is fresh
+    assert calls == [("libsql://primary.example.turso.io", "test-token", "DEFERRED")]
+
+
+def test_ledger_verify_chain_reconnects_once_for_expired_turso_read(monkeypatch):
+    import threading
+    import lta.audit_ledger as ledger_module
+
+    class StaleConnection:
+        closed = False
+
+        def execute(self, sql, *args):
+            raise RuntimeError("HTTP status 404: stream not found")
+
+        def close(self):
+            self.closed = True
+
+    class FreshCursor:
+        def fetchall(self):
+            return []
+
+    class FreshConnection:
+        closed = False
+
+        def execute(self, sql, *args):
+            assert sql == "SELECT * FROM audit_events ORDER BY seq_id ASC"
+            return FreshCursor()
+
+        def close(self):
+            self.closed = True
+
+    stale, fresh = StaleConnection(), FreshConnection()
+    calls = []
+
+    def reconnect(url, *, auth_token, isolation_level):
+        calls.append((url, auth_token, isolation_level))
+        return fresh
+
+    monkeypatch.setattr(ledger_module, "connect_database", reconnect)
+    ledger = ledger_module.AuditLedger.__new__(ledger_module.AuditLedger)
+    ledger.db_url = "libsql://primary.example.turso.io"
+    ledger.auth_token = "test-token"
+    ledger._remote = True
+    ledger._connection = stale
+    ledger._closed = False
+    ledger._lock = threading.Lock()
+    ledger._schema_initialized = True
+
+    assert ledger.verify_chain() == (True, 0, None)
+    assert stale.closed is True
+    assert ledger._connection is fresh
+    assert calls == [("libsql://primary.example.turso.io", "test-token", "DEFERRED")]
+
+
+def test_ledger_read_does_not_reconnect_for_unrelated_turso_error(monkeypatch):
+    import threading
+    import lta.audit_ledger as ledger_module
+
+    class BrokenConnection:
+        def execute(self, sql, *args):
+            raise RuntimeError("HTTP status 401: unauthorized")
+
+    ledger = ledger_module.AuditLedger.__new__(ledger_module.AuditLedger)
+    ledger.db_url = "libsql://primary.example.turso.io"
+    ledger.auth_token = "test-token"
+    ledger._remote = True
+    ledger._connection = BrokenConnection()
+    ledger._closed = False
+    ledger._lock = threading.Lock()
+    ledger._schema_initialized = True
+
+    def unexpected_reconnect(*args, **kwargs):
+        pytest.fail("unrelated read error must not trigger reconnection")
+
+    monkeypatch.setattr(ledger_module, "connect_database", unexpected_reconnect)
+    assert ledger.ping() is False
