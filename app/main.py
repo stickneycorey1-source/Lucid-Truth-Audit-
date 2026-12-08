@@ -410,6 +410,7 @@ class EvidenceRecordRequest(BaseModel):
     evaluation_input: Optional[dict[str, Any]] = None
     evaluation_output: Optional[dict[str, Any]] = None
     scoring_configuration: Optional[dict[str, Any]] = None
+    signed_execution_receipt: Optional[dict[str, Any]] = None
     test_results: List[EvidenceTestResult] = Field(default_factory=list)
     counterexamples: List[EvidenceCounterexample] = Field(default_factory=list)
     conclusion: Optional[EvidenceConclusion] = None
