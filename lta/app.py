@@ -711,25 +711,6 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     async def serve_agents_md() -> FileResponse:
         return FileResponse(public_dir / "AGENTS.md", media_type="text/markdown")
 
-    @fastapi_app.get("/openapi.json", include_in_schema=False)
-    async def serve_openapi_spec() -> Dict[str, Any]:
-        schema = fastapi_app.openapi()
-        schemes = schema.setdefault("components", {}).setdefault("securitySchemes", {})
-        schemes["ApiKeyAuth"] = {"type": "apiKey", "in": "header", "name": "X-API-Key"}
-        schemes["BearerAuth"] = {"type": "http", "scheme": "bearer", "bearerFormat": "API key"}
-        public_paths = {"/healthz", "/readyz", "/v1/inquiries"}
-        http_methods = {"get", "post", "put", "patch", "delete", "options", "head"}
-        for path, operations in schema.get("paths", {}).items():
-            for method, operation in operations.items():
-                if method.lower() not in http_methods or not isinstance(operation, dict):
-                    continue
-                if path in public_paths:
-                    operation["security"] = []
-                else:
-                    operation["security"] = [{"ApiKeyAuth": []}, {"BearerAuth": []}]
-                if path == "/v1/admin/inquiries":
-                    operation["x-lta-required-role"] = "admin"
-        return schema
 
     fastapi_app.state.lta_runtime = runtime
     fastapi_app.state.audit_ledger = audit_ledger
