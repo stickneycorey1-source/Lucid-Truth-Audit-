@@ -182,13 +182,11 @@ def test_remote_hmac_store_uses_separate_token_and_skips_filesystem(monkeypatch,
 
     class _RemoteConnection:
         def __init__(self):
-            self.schema = None
+            self.statements = []
             self.closed = False
 
-        def executescript(self, sql):
-            self.schema = sql
-
         def execute(self, sql, parameters=()):
+            self.statements.append(" ".join(sql.split()))
             return _Cursor()
 
         def close(self):
@@ -206,7 +204,8 @@ def test_remote_hmac_store_uses_separate_token_and_skips_filesystem(monkeypatch,
     log = hmac_module.HmacAuditLog(remote_url, b"h" * 32, auth_token="hmac-db-token")
 
     assert log._remote is True
-    assert remote_conn.schema and "CREATE TABLE IF NOT EXISTS audit_events" in remote_conn.schema
+    assert any(statement.startswith("CREATE TABLE IF NOT EXISTS audit_events") for statement in remote_conn.statements)
+    assert any(statement.startswith("CREATE INDEX IF NOT EXISTS idx_audit_tenant") for statement in remote_conn.statements)
     assert calls[0][0] == remote_url
     assert calls[0][1]["auth_token"] == "hmac-db-token"
     assert log.ping() is True
