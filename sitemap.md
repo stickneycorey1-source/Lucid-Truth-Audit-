@@ -7,6 +7,10 @@
 - [Liveness](https://stickneycorey1-source.github.io/Lucid-Truth-Audit-/healthz)
 - [Readiness](https://stickneycorey1-source.github.io/Lucid-Truth-Audit-/readyz)
 
+## Website terminology
+
+- [Glossary](https://stickneycorey1-source.github.io/Lucid-Truth-Audit-/glossary/)
+
 ## Source and technical documentation
 
 - [Repository](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-)
