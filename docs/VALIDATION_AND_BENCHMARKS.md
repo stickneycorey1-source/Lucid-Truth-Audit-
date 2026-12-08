@@ -93,3 +93,15 @@ Track and close the live integration gates in [issue #50](https://github.com/sti
 ## Interpretation
 
 A passing CI workflow proves only that the configured workflow completed successfully for its commit. A valid hash chain supports integrity verification under the verifier's threat model; it does not prove truth, completeness, source authority, legal currency, or compliance. A healthy process does not prove durable storage or backup recoverability. A performance claim requires a measured, reproducible workload and retained result artifacts.
+
+## Agent readability validation — PR preview
+
+The PR preview was scanned with Agent Ready at [scan sv1Nqj4kN6](https://agent-ready.dev/scan/sv1Nqj4kN6):
+
+- Overall score: **98/100 — excellent**, 99th percentile in the scan corpus.
+- `llms.txt`: **100/100**.
+- Accessibility: **100/100**.
+- Site checks: 15/15 passed; protocol: 1/1 passed; accessibility checks: 16/16 passed; page checks: 24/25 passed.
+- The sole failing page check was `x-robots-tag: noindex`, which is present on the Render pull-request preview. This is a preview-environment header; it is not evidence that the production site has the same directive. Re-scan the production hostname after merge before publishing a production score or badge.
+
+The scan was run against the PR preview, not the production hostname. Do not represent the preview score as a production score.
