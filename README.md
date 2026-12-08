@@ -29,7 +29,7 @@ The project is designed to support engineering controls and evidence collection.
 | [Source repository](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-) | Source, issues, and pull requests |
 | [Documentation index](docs/) | Technical documentation |
 | [API reference](docs/API_REFERENCE.md) | Routes and request/response behavior |
-| [Architecture](docs/ARCHITECTURE.md) | Components, trust boundaries, and storage |
+| [Architecture](docs/ARCHITECTURE.md) | Components, trust boundaries, and storage |\n| [Turso validation record](docs/TURSO_REMOTE_STORAGE_VALIDATION.md) | Dated evidence, production boundary, and remaining live release gates |
 | [Security policy](SECURITY.md) | Vulnerability reporting |
 | [Pricing and licensing](docs/PRICING.md) | License and service-pricing transparency |
 | [Releases](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/releases) | Versioned releases |
@@ -199,4 +199,4 @@ The latest published release is [v2.4.0](https://github.com/stickneycorey1-sourc
 
 ### Remote Turso audit storage (integration candidate)
 
-LTA includes an opt-in remote Turso backend for separate primary-ledger and HMAC databases. The remote Python DB-API driver is currently beta; do not switch production storage until the live concurrency, integrity, restart-persistence, and failure-mode checks in [the Turso storage guide](docs/TURSO_REMOTE_STORAGE.md) pass. Local SQLite remains the default.
+LTA includes an opt-in remote Turso backend for separate primary-ledger and HMAC databases. The remote Python DB-API driver is currently beta; do not switch production storage until the live concurrency, integrity, restart-persistence, and failure-mode checks in [the Turso storage guide](docs/TURSO_REMOTE_STORAGE.md) pass. The [validation record](docs/TURSO_REMOTE_STORAGE_VALIDATION.md) distinguishes completed preview evidence from remaining release gates. Local SQLite remains the default.
