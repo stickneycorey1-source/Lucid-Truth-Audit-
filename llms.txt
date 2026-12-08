@@ -2,33 +2,34 @@
 
 > Evidence-oriented AI security and governance gateway for applications using large language models. LTA provides authenticated request controls, policy evaluation, tenant-scoped governance records, and verifiable audit metadata.
 
-## Canonical project resources
+Current evidence status (2026-12-08): the latest recorded main commit is 5444842 and Render reports it deployed/live; six GitHub Actions workflows passed on that commit. Turso preview checks verified 9 primary-ledger entries and 2 HMAC entries, including checkpoint creation and verification. Five concurrent benign guard requests returned HTTP 200 on one preview instance only. Two-instance concurrency, controlled failure/recovery, and formal restart/redeploy acceptance remain open. Production Turso activation is not verified; SQLite remains the production assumption. The latest external production fetch probe returned HTTP 503 for the homepage and health/readiness endpoints, so production endpoint health needs a fresh direct recheck.
+
+Important limit: a hash or signature can support integrity verification but cannot independently prove factual truth, source authority, completeness, legal currency, or correct interpretation. LTA does not certify EU AI Act compliance or replace legal review.
+
+## Project documentation
 
 - [Project website](https://lucid-truth-audit.onrender.com/)
 - [Source repository](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-)
 - [README and quickstart](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/README.md)
 - [API reference](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/API_REFERENCE.md)
 - [Architecture and trust boundaries](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/ARCHITECTURE.md)
+- [Terminology glossary](https://lucid-truth-audit.onrender.com/glossary)
+- [Agent instructions](https://lucid-truth-audit.onrender.com/AGENTS.md)
+- [Expanded LLM context](https://lucid-truth-audit.onrender.com/llms-full.txt)
+
+## Validation and release evidence
+
 - [Validation and benchmark record](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/VALIDATION_AND_BENCHMARKS.md)
 - [Turso remote-storage guide](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/TURSO_REMOTE_STORAGE.md)
 - [Turso validation evidence](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/TURSO_REMOTE_STORAGE_VALIDATION.md)
-- [Security policy](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/SECURITY.md)
+- [GitHub Actions runs](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions)
 - [Open release gates](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/issues/50)
 
-## Current evidence boundary
+## Public machine-readable endpoints
 
-- The latest recorded main commit is `5444842`; Render's deployment control plane reports it as live.
-- Six GitHub Actions workflows passed on that commit.
-- Turso preview checks verified 9 primary-ledger entries and 2 HMAC entries, valid recorded chains, and HMAC checkpoint creation/verification.
-- Five concurrent benign guard requests returned HTTP 200 against one preview application instance; this is not a multi-instance test.
-- Production Turso activation is not verified. SQLite remains the production assumption pending effective configuration and authenticated diagnostics.
-- The most recent external production fetch probe returned HTTP 503 for the homepage, `/healthz`, and `/readyz`; production endpoint health needs a fresh direct recheck.
-- No CodSpeed repository or performance run is connected; no latency or throughput baseline is published.
-
-## Important limitations
-
-A hash or signature can support integrity verification but cannot independently prove factual truth, source authority, completeness, legal currency, or correct interpretation. LTA does not certify EU AI Act compliance, classify systems for legal purposes, or replace legal review. See the validation record for environment-specific evidence and open gates.
-
-## Optional expanded context
-
-See [llms-full.txt](https://lucid-truth-audit.onrender.com/llms-full.txt) for a longer project summary and evidence limitations.
+- [Health check](https://lucid-truth-audit.onrender.com/healthz)
+- [Readiness check](https://lucid-truth-audit.onrender.com/readyz)
+- [Robots policy](https://lucid-truth-audit.onrender.com/robots.txt)
+- [XML sitemap](https://lucid-truth-audit.onrender.com/sitemap.xml)
+- [Markdown sitemap](https://lucid-truth-audit.onrender.com/sitemap.md)
+- [Homepage Markdown mirror](https://lucid-truth-audit.onrender.com/index.md)
