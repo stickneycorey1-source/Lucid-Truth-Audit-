@@ -2,6 +2,7 @@
 title: Lucid-Truth-Audit | Evidence before assurance
 description: Evidence-oriented AI security and governance gateway for LLM applications.
 dateModified: 2026-12-08
+last_updated: 2026-12-08
 ---
 
 # Lucid-Truth-Audit
@@ -42,3 +43,8 @@ A hash or signature supports integrity verification under its threat model; it d
 - [Terminology glossary](https://lucid-truth-audit.onrender.com/glossary)
 - [LLM index](https://lucid-truth-audit.onrender.com/llms.txt)
 - [XML sitemap](https://lucid-truth-audit.onrender.com/sitemap.xml)
+
+
+## Sitemap
+
+See the full [sitemap](/sitemap.md) for all public pages and technical resources.
