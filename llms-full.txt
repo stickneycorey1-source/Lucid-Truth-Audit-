@@ -1,0 +1,55 @@
+# Lucid-Truth-Audit — Expanded project context
+
+## What the project is
+
+Lucid-Truth-Audit (LTA) is a Python/FastAPI application gateway and evidence service for software that uses large language models. It applies authentication, request validation, configurable policy checks, tenant-aware access, audit metadata, and governance record APIs around selected application traffic.
+
+## Runtime capabilities
+
+- API-key authentication and tenant/admin authorization.
+- Request validation, normalization, policy evaluation, and configured redaction.
+- Authenticated guard and chat-completions routes.
+- Optional shadow ingestion that stores a digest and metadata rather than the raw prompt.
+- Tenant-scoped rate limits, with optional shared Redis.
+- SHA-256 hash-linked audit records and chain verification.
+- Optional HMAC event records and checkpoints.
+- Governance inventory, version, requirement-catalogue, and applicability-assessment APIs.
+- Health, readiness, and Prometheus metrics endpoints.
+
+Capabilities depend on endpoint and deployment configuration. They do not guarantee that model outputs are true or safe.
+
+## Storage
+
+SQLite is the default and current production assumption. An opt-in Turso backend supports separate primary-ledger and HMAC databases. The preview integration has passed limited authenticated checks, but two-instance concurrency, controlled outage/recovery, and formal restart/redeploy acceptance remain open. Production Turso activation is not verified.
+
+## Latest evidence summary — 2026-12-08
+
+- Main commit `5444842` is reported live by Render.
+- Six GitHub Actions workflows passed on that commit: Pages, Security & Audit Test Suite, pytest, coverage CI, LTA CI, and CodeQL.
+- Preview primary ledger: 9 entries checked, chain valid.
+- Preview HMAC store: 2 entries checked, chain valid.
+- HMAC checkpoint creation and verification succeeded.
+- Five concurrent benign guard requests returned HTTP 200 on one preview application instance.
+- A preview redeploy preserved the recorded ledger state in the observed check; formal post-restart append/read and both-chain verification remain a release gate.
+- An external production fetch probe returned HTTP 503 for the homepage and health/readiness routes. Render's queried request and application error logs had no matching entries. Production endpoint health is unconfirmed by that probe and must be rechecked.
+- CodSpeed has no connected repository or run for this project. No performance baseline is published.
+
+## What the evidence does not establish
+
+- One-instance concurrency does not establish multi-instance write safety.
+- CI success does not establish live Turso behavior or production durability.
+- Render deploy status does not prove endpoint health or effective storage configuration.
+- Hash-chain validity does not prove the truth, completeness, source authority, or legality of the recorded data.
+- No performance claims should be inferred from functional test results.
+
+## Primary links
+
+- Website: https://lucid-truth-audit.onrender.com/
+- Repository: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-
+- README: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/README.md
+- API reference: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/API_REFERENCE.md
+- Architecture: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/ARCHITECTURE.md
+- Validation and benchmarks: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/VALIDATION_AND_BENCHMARKS.md
+- Turso guide: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/TURSO_REMOTE_STORAGE.md
+- Turso validation: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/TURSO_REMOTE_STORAGE_VALIDATION.md
+- Release gates: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/issues/50
