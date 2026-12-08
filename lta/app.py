@@ -1475,6 +1475,66 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             "latency_ms": latency_ms,
         }
 
+    @fastapi_app.get("/v1/audit/storage/diagnostics")
+    async def audit_storage_diagnostics(
+        response: Response,
+        _admin: TenantConfig = Depends(_require_admin),
+    ) -> Dict[str, Any]:
+        """Admin-only, secret-free check of configured audit backends and integrity."""
+        ledger_backend = "turso" if is_turso_url(cfg.audit_db_url) else (
+            "sqlite" if str(cfg.audit_db_url or "").lower().startswith("sqlite:") else "unknown"
+        )
+        ledger_connected = await run_in_threadpool(audit_ledger.ping)
+        ledger_valid = False
+        ledger_entries = 0
+        try:
+            raw_ledger_result = await run_in_threadpool(audit_ledger.verify_chain)
+            ledger_valid, ledger_entries, _ = _unpack_verify_result(raw_ledger_result)
+        except Exception as exc:
+            logger.warning("Audit storage diagnostic ledger verification failed: %s", type(exc).__name__)
+
+        hmac_configured = hmac_audit is not None
+        hmac_backend = (
+            "turso" if is_turso_url(cfg.hmac_audit_db_path) else
+            ("sqlite" if cfg.hmac_audit_db_path else "unconfigured")
+        )
+        hmac_connected = None
+        hmac_valid = None
+        hmac_entries = None
+        if hmac_audit is not None:
+            try:
+                hmac_connected = await run_in_threadpool(hmac_audit.ping)
+                hmac_result = await run_in_threadpool(hmac_audit.verify)
+                hmac_valid = bool(hmac_result.get("ok"))
+                hmac_entries = int(hmac_result.get("checked", 0))
+            except Exception as exc:
+                logger.warning("Audit storage diagnostic HMAC verification failed: %s", type(exc).__name__)
+                hmac_connected = False
+                hmac_valid = False
+                hmac_entries = 0
+
+        ok = bool(ledger_connected and ledger_valid and (
+            not hmac_configured or (hmac_connected and hmac_valid)
+        ))
+        if not ok:
+            response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        return {
+            "ok": ok,
+            "ledger": {
+                "backend": ledger_backend,
+                "connected": bool(ledger_connected),
+                "chain_valid": bool(ledger_valid),
+                "entries_checked": int(ledger_entries),
+            },
+            "hmac": {
+                "configured": hmac_configured,
+                "backend": hmac_backend,
+                "connected": hmac_connected,
+                "chain_valid": hmac_valid,
+                "entries_checked": hmac_entries,
+            },
+        }
+
     @fastapi_app.get("/v1/audit/verify")
     async def verify_audit(
         _admin: TenantConfig = Depends(_require_admin),

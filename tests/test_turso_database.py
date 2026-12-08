@@ -182,13 +182,11 @@ def test_remote_hmac_store_uses_separate_token_and_skips_filesystem(monkeypatch,
 
     class _RemoteConnection:
         def __init__(self):
-            self.schema = None
+            self.statements = []
             self.closed = False
 
-        def executescript(self, sql):
-            self.schema = sql
-
         def execute(self, sql, parameters=()):
+            self.statements.append(" ".join(sql.split()))
             return _Cursor()
 
         def close(self):
@@ -206,7 +204,8 @@ def test_remote_hmac_store_uses_separate_token_and_skips_filesystem(monkeypatch,
     log = hmac_module.HmacAuditLog(remote_url, b"h" * 32, auth_token="hmac-db-token")
 
     assert log._remote is True
-    assert remote_conn.schema and "CREATE TABLE IF NOT EXISTS audit_events" in remote_conn.schema
+    assert any(statement.startswith("CREATE TABLE IF NOT EXISTS audit_events") for statement in remote_conn.statements)
+    assert any(statement.startswith("CREATE INDEX IF NOT EXISTS idx_audit_tenant") for statement in remote_conn.statements)
     assert calls[0][0] == remote_url
     assert calls[0][1]["auth_token"] == "hmac-db-token"
     assert log.ping() is True
@@ -489,6 +488,95 @@ def test_ledger_read_fails_closed_when_turso_reconnection_fails(monkeypatch):
 
     monkeypatch.setattr(ledger_module, "connect_database", failed_reconnect)
     assert ledger.ping() is False
+    assert stale.closed is True
+    assert ledger._connection is None
+    assert ledger._closed is True
+
+def test_ledger_schema_initialization_uses_expired_stream_safe_begin(monkeypatch):
+    import threading
+    import lta.audit_ledger as ledger_module
+
+    required = {
+        "seq_id", "audit_id", "timestamp", "tenant_id", "endpoint",
+        "event_type", "action", "provider", "latency_ms",
+        "policy_version", "payload_json", "prev_hash", "entry_hash",
+        "provenance_hash", "provenance_json", "provenance_json_sha256",
+    }
+
+    class _Cursor:
+        def fetchall(self):
+            return [(index, name) for index, name in enumerate(sorted(required))]
+
+    class _Connection:
+        def __init__(self):
+            self.statements = []
+            self.committed = False
+            self.rolled_back = False
+
+        def execute(self, sql, *args):
+            self.statements.append(" ".join(sql.split()))
+            if "PRAGMA table_info" in sql:
+                return _Cursor()
+            return _Cursor()
+
+        def commit(self):
+            self.committed = True
+
+        def rollback(self):
+            self.rolled_back = True
+
+    conn = _Connection()
+    ledger = ledger_module.AuditLedger.__new__(ledger_module.AuditLedger)
+    ledger._connection = conn
+    ledger._schema_initialized = False
+    ledger._remote = True
+    ledger._closed = False
+    ledger._lock = threading.Lock()
+
+    begin_calls = []
+
+    def safe_begin(active):
+        begin_calls.append(active)
+        active.execute("BEGIN IMMEDIATE")
+        return active
+
+    monkeypatch.setattr(ledger, "_begin_write_transaction", safe_begin)
+    ledger._ensure_schema()
+
+    assert begin_calls == [conn]
+    assert conn.statements[0] == "BEGIN IMMEDIATE"
+    assert conn.committed is True
+    assert conn.rolled_back is False
+    assert ledger._schema_initialized is True
+
+def test_ledger_write_reconnect_failure_marks_ledger_unavailable(monkeypatch):
+    import lta.audit_ledger as ledger_module
+
+    class _StaleConnection:
+        closed = False
+
+        def execute(self, sql, *args):
+            raise RuntimeError("HTTP status 404: stream not found")
+
+        def close(self):
+            self.closed = True
+
+    stale = _StaleConnection()
+    ledger = ledger_module.AuditLedger.__new__(ledger_module.AuditLedger)
+    ledger.db_url = "libsql://primary.example.turso.io"
+    ledger.auth_token = "test-token"
+    ledger._remote = True
+    ledger._connection = stale
+    ledger._closed = False
+
+    def failed_reconnect(*args, **kwargs):
+        raise RuntimeError("temporary Turso connection failure")
+
+    monkeypatch.setattr(ledger_module, "connect_database", failed_reconnect)
+
+    with pytest.raises(RuntimeError, match="temporary Turso connection failure"):
+        ledger._begin_write_transaction(stale)
+
     assert stale.closed is True
     assert ledger._connection is None
     assert ledger._closed is True
