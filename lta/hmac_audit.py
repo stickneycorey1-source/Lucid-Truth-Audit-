@@ -125,8 +125,14 @@ class HmacAuditLog:
                 )
                 conn.execute("COMMIT")
             except Exception:
-                if conn.in_transaction:
+                # The Turso serverless connection does not expose every
+                # sqlite3 connection attribute (notably in_transaction).
+                # Issue a best-effort SQL rollback without masking the
+                # original write failure.
+                try:
                     conn.execute("ROLLBACK")
+                except Exception:
+                    pass
                 raise
         return {"id": new_id, "ts": ts, "tenant_id": tenant_id, "event": event, "ref": ref, "detail": detail, "mac": mac}
 
