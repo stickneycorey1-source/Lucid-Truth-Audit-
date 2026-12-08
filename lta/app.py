@@ -637,8 +637,23 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     public_dir = Path(__file__).resolve().parent.parent / "public"
 
     @fastapi_app.get("/", include_in_schema=False)
-    async def serve_homepage() -> FileResponse:
-        return FileResponse(public_dir / "index.html", media_type="text/html")
+    async def serve_homepage(request: Request) -> FileResponse:
+        alternate = {"Link": '</index.md>; rel="alternate"; type="text/markdown"'}
+        if "text/markdown" in request.headers.get("accept", "").lower():
+            return FileResponse(public_dir / "index.md", media_type="text/markdown", headers=alternate)
+        return FileResponse(public_dir / "index.html", media_type="text/html", headers=alternate)
+
+    @fastapi_app.get("/index.md", include_in_schema=False)
+    async def serve_homepage_markdown() -> FileResponse:
+        return FileResponse(public_dir / "index.md", media_type="text/markdown")
+
+    @fastapi_app.get("/glossary", include_in_schema=False)
+    async def serve_glossary() -> FileResponse:
+        return FileResponse(public_dir / "glossary.html", media_type="text/html", headers={"Link": '</glossary.md>; rel="alternate"; type="text/markdown"'})
+
+    @fastapi_app.get("/glossary.md", include_in_schema=False)
+    async def serve_glossary_markdown() -> FileResponse:
+        return FileResponse(public_dir / "glossary.md", media_type="text/markdown")
 
     @fastapi_app.get("/dashboard", include_in_schema=False)
     async def serve_dashboard() -> FileResponse:
