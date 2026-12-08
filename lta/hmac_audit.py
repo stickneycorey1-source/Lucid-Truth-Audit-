@@ -50,8 +50,27 @@ class HmacAuditLog:
         if not self._remote:
             parent = os.path.dirname(os.path.abspath(db_path))
             os.makedirs(parent, exist_ok=True)
+        # Execute schema statements individually. The Turso serverless
+        # connection implements execute(), but not sqlite3.executescript().
         with closing(self._connect()) as conn:
-            conn.executescript(_SCHEMA)
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS audit_events (
+                    id        INTEGER PRIMARY KEY,
+                    ts        TEXT NOT NULL,
+                    tenant_id TEXT NOT NULL,
+                    event     TEXT NOT NULL,
+                    ref       TEXT NOT NULL,
+                    detail    TEXT NOT NULL,
+                    prev_mac  TEXT NOT NULL,
+                    mac       TEXT NOT NULL
+                )
+                """
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_audit_tenant "
+                "ON audit_events (tenant_id, id)"
+            )
         if not self._remote:
             try:
                 os.chmod(db_path, 0o600)
