@@ -1479,8 +1479,9 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     async def verify_audit(
         _admin: TenantConfig = Depends(_require_admin),
     ) -> Dict[str, Any]:
-        ledger_valid, total_entries, broken_seq = _unpack_verify_result(audit_ledger.verify_chain())
-        tampered, sqlite_broken_seq = _inspect_sqlite_chain(cfg.audit_db_url)
+        raw_ledger_result = await run_in_threadpool(audit_ledger.verify_chain)
+        ledger_valid, total_entries, broken_seq = _unpack_verify_result(raw_ledger_result)
+        tampered, sqlite_broken_seq = await run_in_threadpool(_inspect_sqlite_chain, cfg.audit_db_url)
         valid = bool(ledger_valid and not tampered)
         first_broken_seq_id: Optional[int] = None
         if not valid:
