@@ -51,6 +51,12 @@ def test_api_routes_are_registered(real_lta_client: TestClient) -> None:
         "/simulator",
         "/simulator.js",
         "/simulator-engine.js",
+        "/llms.txt",
+        "/llms-full.txt",
+        "/robots.txt",
+        "/sitemap.xml",
+        "/sitemap.md",
+        "/AGENTS.md",
         "/healthz",
         "/readyz",
         "/v1/policies",
@@ -174,3 +180,19 @@ def test_shadow_key_configuration_fails_closed_without_pepper(
     with pytest.raises(ValueError, match="LTA_API_KEY_PEPPER"):
         create_app(Settings())
 
+
+
+def test_public_agent_discovery_documents(real_lta_client: TestClient) -> None:
+    llms = real_lta_client.get("/llms.txt")
+    robots = real_lta_client.get("/robots.txt")
+    sitemap = real_lta_client.get("/sitemap.xml")
+    agents = real_lta_client.get("/AGENTS.md")
+
+    assert llms.status_code == 200
+    assert "# Lucid-Truth-Audit" in llms.text
+    assert robots.status_code == 200
+    assert "Sitemap:" in robots.text
+    assert sitemap.status_code == 200
+    assert "<urlset" in sitemap.text
+    assert agents.status_code == 200
+    assert "Repository instructions for coding agents" in agents.text
