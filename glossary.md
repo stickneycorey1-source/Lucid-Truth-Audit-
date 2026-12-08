@@ -3,6 +3,7 @@ title: Lucid-Truth-Audit terminology glossary
 description: Definitions for LTA architecture, security, and audit evidence terms.
 permalink: /glossary/
 dateModified: 2026-12-08
+last_updated: 2026-12-08
 ---
 
 # Lucid-Truth-Audit glossary
@@ -42,3 +43,8 @@ A reproducible measurement of latency, throughput, resource use, or scaling unde
 - [Architecture](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/ARCHITECTURE.md)
 - [Validation and benchmarks](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/VALIDATION_AND_BENCHMARKS.md)
 - [Turso validation record](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/TURSO_REMOTE_STORAGE_VALIDATION.md)
+
+
+## Sitemap
+
+See the full [sitemap](/sitemap.md) for all public pages and technical resources.
