@@ -35,6 +35,7 @@ The project is designed to support engineering controls and evidence collection.
 | [Architecture](docs/ARCHITECTURE.md) | Components, trust boundaries, and storage |
 | [Turso validation record](docs/TURSO_REMOTE_STORAGE_VALIDATION.md) | Dated evidence, production boundary, and remaining live release gates |
 | [Validation and benchmarks](docs/VALIDATION_AND_BENCHMARKS.md) | CI evidence, remote-storage checks, benchmark status, and reproducible measurement plan |
+| [Terminology glossary](https://lucid-truth-audit.onrender.com/glossary) | Definitions for audit, provenance, tenant, and benchmark terms |
 | [Security policy](SECURITY.md) | Vulnerability reporting |
 | [Pricing and licensing](docs/PRICING.md) | License and service-pricing transparency |
 | [Releases](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/releases) | Versioned releases |
