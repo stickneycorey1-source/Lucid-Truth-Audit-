@@ -548,3 +548,35 @@ def test_ledger_schema_initialization_uses_expired_stream_safe_begin(monkeypatch
     assert conn.committed is True
     assert conn.rolled_back is False
     assert ledger._schema_initialized is True
+
+def test_ledger_write_reconnect_failure_marks_ledger_unavailable(monkeypatch):
+    import lta.audit_ledger as ledger_module
+
+    class _StaleConnection:
+        closed = False
+
+        def execute(self, sql, *args):
+            raise RuntimeError("HTTP status 404: stream not found")
+
+        def close(self):
+            self.closed = True
+
+    stale = _StaleConnection()
+    ledger = ledger_module.AuditLedger.__new__(ledger_module.AuditLedger)
+    ledger.db_url = "libsql://primary.example.turso.io"
+    ledger.auth_token = "test-token"
+    ledger._remote = True
+    ledger._connection = stale
+    ledger._closed = False
+
+    def failed_reconnect(*args, **kwargs):
+        raise RuntimeError("temporary Turso connection failure")
+
+    monkeypatch.setattr(ledger_module, "connect_database", failed_reconnect)
+
+    with pytest.raises(RuntimeError, match="temporary Turso connection failure"):
+        ledger._begin_write_transaction(stale)
+
+    assert stale.closed is True
+    assert ledger._connection is None
+    assert ledger._closed is True
