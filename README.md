@@ -11,7 +11,6 @@
 [![Turso staging evidence](https://img.shields.io/badge/Turso-preview%20validated-blue)](docs/TURSO_REMOTE_STORAGE_VALIDATION.md)
 [![Live release gates](https://img.shields.io/github/issues/detail/state/stickneycorey1-source/Lucid-Truth-Audit-/50?label=live%20release%20gates)](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/issues/50)
 [![Performance baseline](https://img.shields.io/badge/performance-baseline%20pending-lightgrey)](docs/VALIDATION_AND_BENCHMARKS.md)
-[![Agent Ready preview](https://img.shields.io/badge/Agent%20Ready-98%2F100%20preview-blue)](https://agent-ready.dev/scan/sv1Nqj4kN6)
 [![Latest release](https://img.shields.io/github/v/release/stickneycorey1-source/Lucid-Truth-Audit-?label=release)](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/releases)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 
