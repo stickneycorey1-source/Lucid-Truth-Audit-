@@ -6,6 +6,8 @@ Current evidence status (2026-12-08): the latest recorded main commit is 5444842
 
 Agent Ready scanned the PR preview at 98/100 (excellent), with llms.txt and accessibility both 100/100. The sole failing page check was the Render preview's noindex response header; production scanning remains pending.
 
+The interactive OpenAPI schema endpoint remains disabled by design; use the published [API reference](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/API_REFERENCE.md) instead.
+
 Important limit: a hash or signature can support integrity verification but cannot independently prove factual truth, source authority, completeness, legal currency, or correct interpretation. LTA does not certify EU AI Act compliance or replace legal review.
 
 ## Project documentation
@@ -29,7 +31,6 @@ Important limit: a hash or signature can support integrity verification but cann
 
 ## Public machine-readable endpoints
 
-- [OpenAPI schema](https://lucid-truth-audit.onrender.com/openapi.json)
 - [Health check](https://lucid-truth-audit.onrender.com/healthz)
 - [Readiness check](https://lucid-truth-audit.onrender.com/readyz)
 - [Robots policy](https://lucid-truth-audit.onrender.com/robots.txt)
