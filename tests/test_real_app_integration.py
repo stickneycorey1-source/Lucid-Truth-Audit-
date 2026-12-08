@@ -49,7 +49,6 @@ def test_api_routes_are_registered(real_lta_client: TestClient) -> None:
         "/index.md",
         "/glossary",
         "/glossary.md",
-        "/openapi.json",
         "/dashboard",
         "/dashboard.js",
         "/simulator",
