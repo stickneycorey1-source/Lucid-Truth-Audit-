@@ -312,11 +312,16 @@ class AuditLedger:
             except Exception:
                 pass
 
-            replacement = connect_database(
-                self.db_url,
-                auth_token=self.auth_token,
-                isolation_level="DEFERRED",
-            )
+            try:
+                replacement = connect_database(
+                    self.db_url,
+                    auth_token=self.auth_token,
+                    isolation_level="DEFERRED",
+                )
+            except Exception:
+                self._connection = None
+                self._closed = True
+                raise
             self._connection = replacement
             self._closed = False
             try:
