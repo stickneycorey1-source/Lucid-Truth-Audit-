@@ -1,4 +1,4 @@
-"""Tamper-evident, append-only HMAC audit log (SQLite, WAL) with signed tenant checkpoints."""
+"""Tamper-evident, append-only HMAC audit log (SQLite or remote Turso) with signed tenant checkpoints."""
 import hashlib
 import hmac
 import json
@@ -9,6 +9,8 @@ import threading
 from contextlib import closing
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
+
+from lta.database import connect_database, is_turso_url
 
 GENESIS = "GENESIS"
 MIN_KEY_BYTES = 32
@@ -35,30 +37,67 @@ def _clean(text: str, limit: int) -> str:
 
 
 class HmacAuditLog:
-    def __init__(self, db_path: str, key: bytes):
+    def __init__(self, db_path: str, key: bytes, *, auth_token: Optional[str] = None):
         if len(key) < MIN_KEY_BYTES:
             raise ValueError(f"audit key must be at least {MIN_KEY_BYTES} bytes")
         if db_path == ":memory:":
             raise ValueError("audit log needs a file path (connections are per call)")
         self.db_path = db_path
+        self.auth_token = auth_token
+        self._remote = is_turso_url(db_path)
         self._key = key
         self._lock = threading.Lock()
-        parent = os.path.dirname(os.path.abspath(db_path))
-        os.makedirs(parent, exist_ok=True)
+        if not self._remote:
+            parent = os.path.dirname(os.path.abspath(db_path))
+            os.makedirs(parent, exist_ok=True)
+        # Execute schema statements individually. The Turso serverless
+        # connection implements execute(), but not sqlite3.executescript().
         with closing(self._connect()) as conn:
-            conn.executescript(_SCHEMA)
-        try:
-            os.chmod(db_path, 0o600)
-        except OSError:
-            pass
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS audit_events (
+                    id        INTEGER PRIMARY KEY,
+                    ts        TEXT NOT NULL,
+                    tenant_id TEXT NOT NULL,
+                    event     TEXT NOT NULL,
+                    ref       TEXT NOT NULL,
+                    detail    TEXT NOT NULL,
+                    prev_mac  TEXT NOT NULL,
+                    mac       TEXT NOT NULL
+                )
+                """
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_audit_tenant "
+                "ON audit_events (tenant_id, id)"
+            )
+        if not self._remote:
+            try:
+                os.chmod(db_path, 0o600)
+            except OSError:
+                pass
 
-    def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.db_path, timeout=5.0, isolation_level=None, check_same_thread=False)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA busy_timeout=5000")
-        conn.execute("PRAGMA journal_mode=WAL")
-        conn.execute("PRAGMA synchronous=FULL")
+    def _connect(self) -> Any:
+        conn = connect_database(
+            self.db_path,
+            auth_token=self.auth_token,
+            timeout=5.0,
+            isolation_level=None,
+            check_same_thread=False,
+        )
+        if not self._remote:
+            conn.execute("PRAGMA busy_timeout=5000")
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA synchronous=FULL")
         return conn
+
+    def ping(self) -> bool:
+        try:
+            with closing(self._connect()) as conn:
+                conn.execute("SELECT 1 FROM audit_events LIMIT 1").fetchone()
+            return True
+        except Exception:
+            return False
 
     def _mac(self, row_id: int, prev: str, ts: str, tenant: str, event: str, ref: str, detail: str) -> str:
         body = json.dumps([row_id, prev, ts, tenant, event, ref, detail], separators=(",", ":"), ensure_ascii=True)
@@ -86,8 +125,14 @@ class HmacAuditLog:
                 )
                 conn.execute("COMMIT")
             except Exception:
-                if conn.in_transaction:
+                # The Turso serverless connection does not expose every
+                # sqlite3 connection attribute (notably in_transaction).
+                # Issue a best-effort SQL rollback without masking the
+                # original write failure.
+                try:
                     conn.execute("ROLLBACK")
+                except Exception:
+                    pass
                 raise
         return {"id": new_id, "ts": ts, "tenant_id": tenant_id, "event": event, "ref": ref, "detail": detail, "mac": mac}
 
@@ -103,22 +148,33 @@ class HmacAuditLog:
     def verify(self, upto_id: Optional[int] = None, batch: int = 1000) -> Dict[str, Any]:
         checked, last_id, prev = 0, 0, GENESIS
         with closing(self._connect()) as conn:
-            while True:
-                sql = "SELECT * FROM audit_events WHERE id>?"
-                args: list = [last_id]
-                if upto_id is not None:
-                    sql += " AND id<=?"
-                    args.append(upto_id)
-                rows = conn.execute(sql + " ORDER BY id LIMIT ?", (*args, batch)).fetchall()
-                if not rows:
-                    break
-                for r in rows:
-                    if r["id"] != last_id + 1 or r["prev_mac"] != prev:
-                        return {"ok": False, "checked": checked, "broken_at": r["id"], "reason": "sequence_or_link"}
-                    expected = self._mac(r["id"], r["prev_mac"], r["ts"], r["tenant_id"], r["event"], r["ref"], r["detail"])
-                    if not hmac.compare_digest(expected, r["mac"]):
-                        return {"ok": False, "checked": checked, "broken_at": r["id"], "reason": "mac_mismatch"}
-                    last_id, prev, checked = r["id"], r["mac"], checked + 1
+            conn.execute("BEGIN")
+            try:
+                while True:
+                    sql = "SELECT * FROM audit_events WHERE id>?"
+                    args: list = [last_id]
+                    if upto_id is not None:
+                        sql += " AND id<=?"
+                        args.append(upto_id)
+                    rows = conn.execute(sql + " ORDER BY id LIMIT ?", (*args, batch)).fetchall()
+                    if not rows:
+                        break
+                    for r in rows:
+                        if r["id"] != last_id + 1 or r["prev_mac"] != prev:
+                            conn.rollback()
+                            return {"ok": False, "checked": checked, "broken_at": r["id"], "reason": "sequence_or_link"}
+                        expected = self._mac(r["id"], r["prev_mac"], r["ts"], r["tenant_id"], r["event"], r["ref"], r["detail"])
+                        if not hmac.compare_digest(expected, r["mac"]):
+                            conn.rollback()
+                            return {"ok": False, "checked": checked, "broken_at": r["id"], "reason": "mac_mismatch"}
+                        last_id, prev, checked = r["id"], r["mac"], checked + 1
+                conn.commit()
+            except Exception:
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
+                raise
         return {"ok": True, "checked": checked, "broken_at": None, "reason": None}
 
     def verify_cached(self, ttl_sec: float = 30.0) -> Dict[str, Any]:

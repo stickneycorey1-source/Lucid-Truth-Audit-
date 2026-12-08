@@ -196,3 +196,7 @@ The source code is offered under the [Apache License 2.0](LICENSE), which permit
 ## Project status
 
 The latest published release is [v2.4.0](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/releases/tag/v2.4.0). Treat this as actively developed software. Validate the exact release, deployment configuration, threat model, legal content, and operational controls before production use.
+
+### Remote Turso audit storage (integration candidate)
+
+LTA includes an opt-in remote Turso backend for separate primary-ledger and HMAC databases. The remote Python DB-API driver is currently beta; do not switch production storage until the live concurrency, integrity, restart-persistence, and failure-mode checks in [the Turso storage guide](docs/TURSO_REMOTE_STORAGE.md) pass. Local SQLite remains the default.
