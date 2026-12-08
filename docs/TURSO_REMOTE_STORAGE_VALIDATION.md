@@ -82,3 +82,20 @@ Automated tests for SQLite multi-instance writes and simulated expired-stream/re
 - [System architecture](ARCHITECTURE.md)
 - [API reference](API_REFERENCE.md)
 - [PR #47 implementation and review history](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/pull/47)
+
+## Follow-up production deployment and endpoint probe — 2026-12-08
+
+A follow-up check after the documentation deployment updated the production release record:
+
+- Render's deployment control plane reports the latest deployment as `live` on main commit `5444842925b2133bea6d82c61f6329edd8b458ae`.
+- All six GitHub Actions workflows completed successfully for that commit; run links are listed in [Validation and Benchmarks](VALIDATION_AND_BENCHMARKS.md).
+- A fresh external fetch returned HTTP 503 for the production homepage, `/healthz`, and `/readyz`. A repeated fetch returned HTTP 503 for `/healthz` and `/readyz` again.
+- The Render request-log query filtered for HTTP 503 and the application-error-log query returned no matching entries in the inspected time window.
+
+**Current interpretation:** the deployment control plane reports the release as live, but production endpoint health is unconfirmed by the available external probes. The absence of matching logs does not explain the 503 response. Recheck with a direct client and inspect the service's live request path before making a healthy/available claim. Do not infer that the production app is healthy solely from the Render deployment state.
+
+No production storage mode, environment variable, or credential was changed during this follow-up. Production Turso activation remains unverified; keep SQLite as the production assumption until the effective environment configuration and authenticated diagnostics establish otherwise.
+
+## Performance benchmark status
+
+CodSpeed currently reports no enabled repositories for this project, and no CodSpeed run data is available. No measured performance baseline is published. The five-request preview concurrency check is a functional integration check against one application instance, not a throughput or scalability benchmark. See [Validation and Benchmarks](VALIDATION_AND_BENCHMARKS.md) for the measurement plan and evidence boundaries.

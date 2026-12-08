@@ -46,11 +46,20 @@ def test_api_routes_are_registered(real_lta_client: TestClient) -> None:
     paths = {getattr(route, "path", "") for route in real_lta_client.app.routes}
     assert {
         "/",
+        "/index.md",
+        "/glossary",
+        "/glossary.md",
         "/dashboard",
         "/dashboard.js",
         "/simulator",
         "/simulator.js",
         "/simulator-engine.js",
+        "/llms.txt",
+        "/llms-full.txt",
+        "/robots.txt",
+        "/sitemap.xml",
+        "/sitemap.md",
+        "/AGENTS.md",
         "/healthz",
         "/readyz",
         "/v1/policies",
@@ -174,3 +183,40 @@ def test_shadow_key_configuration_fails_closed_without_pepper(
     with pytest.raises(ValueError, match="LTA_API_KEY_PEPPER"):
         create_app(Settings())
 
+
+
+def test_public_agent_discovery_documents(real_lta_client: TestClient) -> None:
+    llms = real_lta_client.get("/llms.txt")
+    robots = real_lta_client.get("/robots.txt")
+    sitemap = real_lta_client.get("/sitemap.xml")
+    agents = real_lta_client.get("/AGENTS.md")
+
+    assert llms.status_code == 200
+    assert "# Lucid-Truth-Audit" in llms.text
+    assert robots.status_code == 200
+    assert "Sitemap:" in robots.text
+    assert sitemap.status_code == 200
+    assert "<urlset" in sitemap.text
+    assert agents.status_code == 200
+    assert "Repository instructions for coding agents" in agents.text
+    assert "## Installation" in agents.text
+    assert "## Configuration" in agents.text
+    assert "## Installation" in agents.text
+    assert "## Configuration" in agents.text
+
+def test_homepage_markdown_negotiation_and_glossary(real_lta_client: TestClient) -> None:
+    markdown = real_lta_client.get("/", headers={"Accept": "text/markdown"})
+    html = real_lta_client.get("/")
+    glossary = real_lta_client.get("/glossary")
+    glossary_markdown = real_lta_client.get("/glossary.md")
+
+    assert markdown.status_code == 200
+    assert markdown.headers["content-type"].startswith("text/markdown")
+    assert "# Lucid-Truth-Audit" in markdown.text
+    assert html.status_code == 200
+    assert html.headers["content-type"].startswith("text/html")
+    assert 'rel="alternate"' in html.headers.get("link", "")
+    assert glossary.status_code == 200
+    assert "Terminology glossary" in glossary.text
+    assert glossary_markdown.status_code == 200
+    assert "# Lucid-Truth-Audit glossary" in glossary_markdown.text

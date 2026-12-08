@@ -637,8 +637,31 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     public_dir = Path(__file__).resolve().parent.parent / "public"
 
     @fastapi_app.get("/", include_in_schema=False)
-    async def serve_homepage() -> FileResponse:
-        return FileResponse(public_dir / "index.html", media_type="text/html")
+    async def serve_homepage(request: Request) -> FileResponse:
+        alternate = {"Link": '</index.md>; rel="alternate"; type="text/markdown"'}
+        if "text/markdown" in request.headers.get("accept", "").lower():
+            return FileResponse(
+                public_dir / "index.md",
+                media_type="text/markdown",
+                headers={"Link": '<https://lucid-truth-audit.onrender.com/>; rel="canonical"'},
+            )
+        return FileResponse(public_dir / "index.html", media_type="text/html", headers=alternate)
+
+    @fastapi_app.get("/index.md", include_in_schema=False)
+    async def serve_homepage_markdown() -> FileResponse:
+        return FileResponse(
+            public_dir / "index.md",
+            media_type="text/markdown",
+            headers={"Link": '<https://lucid-truth-audit.onrender.com/>; rel="canonical"'},
+        )
+
+    @fastapi_app.get("/glossary", include_in_schema=False)
+    async def serve_glossary() -> FileResponse:
+        return FileResponse(public_dir / "glossary.html", media_type="text/html", headers={"Link": '</glossary.md>; rel="alternate"; type="text/markdown"'})
+
+    @fastapi_app.get("/glossary.md", include_in_schema=False)
+    async def serve_glossary_markdown() -> FileResponse:
+        return FileResponse(public_dir / "glossary.md", media_type="text/markdown", headers={"Link": '<https://lucid-truth-audit.onrender.com/glossary>; rel="canonical"'})
 
     @fastapi_app.get("/dashboard", include_in_schema=False)
     async def serve_dashboard() -> FileResponse:
@@ -663,6 +686,31 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     @fastapi_app.get("/intake.js", include_in_schema=False)
     async def serve_intake_script() -> FileResponse:
         return FileResponse(public_dir / "intake.js", media_type="application/javascript")
+    # Public machine-readable project context for search engines and AI agents.
+    @fastapi_app.get("/llms.txt", include_in_schema=False)
+    async def serve_llms_txt() -> FileResponse:
+        return FileResponse(public_dir / "llms.txt", media_type="text/plain")
+
+    @fastapi_app.get("/llms-full.txt", include_in_schema=False)
+    async def serve_llms_full_txt() -> FileResponse:
+        return FileResponse(public_dir / "llms-full.txt", media_type="text/plain")
+
+    @fastapi_app.get("/robots.txt", include_in_schema=False)
+    async def serve_robots_txt() -> FileResponse:
+        return FileResponse(public_dir / "robots.txt", media_type="text/plain")
+
+    @fastapi_app.get("/sitemap.xml", include_in_schema=False)
+    async def serve_sitemap_xml() -> FileResponse:
+        return FileResponse(public_dir / "sitemap.xml", media_type="application/xml")
+
+    @fastapi_app.get("/sitemap.md", include_in_schema=False)
+    async def serve_sitemap_md() -> FileResponse:
+        return FileResponse(public_dir / "sitemap.md", media_type="text/markdown")
+
+    @fastapi_app.get("/AGENTS.md", include_in_schema=False)
+    async def serve_agents_md() -> FileResponse:
+        return FileResponse(public_dir / "AGENTS.md", media_type="text/markdown")
+
 
     fastapi_app.state.lta_runtime = runtime
     fastapi_app.state.audit_ledger = audit_ledger

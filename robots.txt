@@ -1,0 +1,26 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /v1/
+Disallow: /metrics
+Disallow: /dashboard
+
+User-agent: GPTBot
+Allow: /
+Disallow: /api/
+Disallow: /v1/
+Disallow: /metrics
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /api/
+Disallow: /v1/
+Disallow: /metrics
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /api/
+Disallow: /v1/
+Disallow: /metrics
+
+Sitemap: https://stickneycorey1-source.github.io/Lucid-Truth-Audit-/sitemap.xml
