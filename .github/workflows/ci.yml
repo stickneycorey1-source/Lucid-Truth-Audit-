@@ -3,12 +3,9 @@ on:
   push:
     branches:
     - main
-    - feature/turso-remote-audit-storage
-    - fix/turso-initialization-recovery
   pull_request:
     branches:
     - main
-    - feature/turso-remote-audit-storage
   workflow_dispatch: null
 permissions:
   contents: read
