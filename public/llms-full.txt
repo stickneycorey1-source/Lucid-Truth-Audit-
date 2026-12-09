@@ -26,7 +26,7 @@ SQLite is the default and current production assumption. An opt-in Turso backend
 
 - Main commit `1521b02d86c194d429a1358369baa571edf9ece8` is deployed and Render reports deployment `dep-dcce11kipgvc739j6ob0` live.
 - Six GitHub Actions workflows passed on that exact commit: LTA CI, pytest, Security & Audit Test Suite, coverage CI, CodeQL, and GitHub Pages.
-- Production homepage and glossary fetched successfully.
+- Production homepage and discovery files fetched successfully.
 - Production `/healthz` returned `status: ok`; `/readyz` returned `ready: true`, with database, ledger, HMAC audit, and shared rate-limiter checks true.
 - Public `/openapi.json` returns HTTP 404 by design; the Markdown API reference is published.
 - Preview primary ledger: 9 entries checked, chain valid.
