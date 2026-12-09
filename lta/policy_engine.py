@@ -246,10 +246,11 @@ def _json_or_yaml_load(text: str) -> Any:
 
 
 def _compile_extra_patterns(cfg: dict[str, Any]) -> tuple[re.Pattern[str], ...]:
+    """Compile configured blocking patterns; invalid security rules are fatal."""
     patterns: list[re.Pattern[str]] = []
     raw_rules = cfg.get("rules")
     if isinstance(raw_rules, list):
-        for rule in raw_rules:
+        for index, rule in enumerate(raw_rules):
             if not isinstance(rule, dict):
                 continue
             if str(rule.get("type", "")).lower() in {"injection", "block_regex", "pattern"}:
@@ -257,8 +258,10 @@ def _compile_extra_patterns(cfg: dict[str, Any]) -> tuple[re.Pattern[str], ...]:
                 if isinstance(pat, str) and pat.strip():
                     try:
                         patterns.append(re.compile(pat, re.I))
-                    except re.error:
-                        continue
+                    except re.error as exc:
+                        raise ValueError(
+                            f"Invalid blocking regex in policy rule {index}: {exc}"
+                        ) from exc
     return tuple(patterns)
 
 
@@ -307,6 +310,12 @@ class PolicyEngine:
             if not isinstance(pack_entry.get("flood_limits"), dict):
                 pack_entry["flood_limits"] = {}
             pack_entry.setdefault("domain_block_patterns", ())
+            try:
+                _compile_extra_patterns(pack_entry)
+            except ValueError as exc:
+                raise ValueError(
+                    f"Invalid security policy pack '{name}' ({p.name}): {exc}"
+                ) from exc
             self._packs[name] = PolicyPack(pack_entry)
 
     @property
