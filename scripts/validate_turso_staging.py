@@ -8,8 +8,6 @@ from __future__ import annotations
 
 import multiprocessing as mp
 import os
-import sys
-import time
 from typing import Any
 
 from lta.audit_ledger import AuditLedger
@@ -18,6 +16,12 @@ from lta.hmac_audit import HmacAuditLog
 
 
 WRITES_PER_PROCESS = 4
+CURRENT_STAGE = "startup"
+
+
+def _stage(name: str) -> None:
+    global CURRENT_STAGE
+    CURRENT_STAGE = name
 
 
 def _required(name: str) -> str:
@@ -29,6 +33,7 @@ def _required(name: str) -> str:
 
 def _worker(index: int, tenant_id: str, run_tag: str, barrier: Any, output: Any) -> None:
     ledger = None
+    stage = "load_worker_configuration"
     try:
         primary_url = _required("LTA_AUDIT_DB_URL")
         primary_token = _required("LTA_AUDIT_DB_AUTH_TOKEN")
@@ -36,16 +41,20 @@ def _worker(index: int, tenant_id: str, run_tag: str, barrier: Any, output: Any)
         hmac_token = _required("LTA_HMAC_AUDIT_DB_AUTH_TOKEN")
         hmac_key = _required("AUDIT_HMAC_KEY").encode("utf-8")
 
+        stage = "open_primary_ledger"
         ledger = AuditLedger(primary_url, auth_token=primary_token)
+        stage = "open_hmac_ledger"
         hmac_log = HmacAuditLog(hmac_url, hmac_key, auth_token=hmac_token)
 
         # Release both independent processes together so their write
         # transactions contend on the same remote databases.
+        stage = "synchronize_writer_processes"
         barrier.wait(timeout=45)
 
         primary_ids: list[str] = []
         hmac_ids: list[int] = []
         for sequence in range(WRITES_PER_PROCESS):
+            stage = f"primary_append_{sequence + 1}"
             marker = f"{run_tag}-p{index}-n{sequence}"
             primary_record = ledger.record(
                 tenant_id=tenant_id,
@@ -56,6 +65,7 @@ def _worker(index: int, tenant_id: str, run_tag: str, barrier: Any, output: Any)
                 payload={"validation_marker": marker},
                 prefix=f"lta-{run_tag}-p{index}",
             )
+            stage = f"hmac_append_{sequence + 1}"
             hmac_record = hmac_log.record(
                 tenant_id=tenant_id,
                 event="staging.concurrent_append",
@@ -69,12 +79,13 @@ def _worker(index: int, tenant_id: str, run_tag: str, barrier: Any, output: Any)
             "worker": index,
             "primary_ids": primary_ids,
             "hmac_ids": hmac_ids,
+            "stage": "worker_complete",
         })
     except Exception as exc:
         # Deliberately suppress exception text: some database clients include
         # endpoint details in transport errors. The exception class is enough
         # to identify the failure category without leaking connection data.
-        output.put({"worker": index, "error_type": type(exc).__name__})
+        output.put({"worker": index, "stage": stage, "error_type": type(exc).__name__})
     finally:
         if ledger is not None:
             try:
@@ -92,6 +103,7 @@ def _count(url: str, token: str) -> int:
 
 
 def main() -> int:
+    _stage("load_staging_configuration")
     primary_url = _required("LTA_AUDIT_DB_URL")
     primary_token = _required("LTA_AUDIT_DB_AUTH_TOKEN")
     hmac_url = _required("LTA_HMAC_AUDIT_DB_URL")
@@ -108,13 +120,17 @@ def main() -> int:
     tenant_id = f"lta-staging-{run_tag}"
 
     # Initialize schemas sequentially before concurrent workers start.
+    _stage("initialize_primary_schema")
     primary = AuditLedger(primary_url, auth_token=primary_token)
     primary.close()
+    _stage("initialize_hmac_schema")
     HmacAuditLog(hmac_url, hmac_key, auth_token=hmac_token)
 
+    _stage("capture_pretest_counts")
     primary_before = _count(primary_url, primary_token)
     hmac_before = _count(hmac_url, hmac_token)
 
+    _stage("start_two_independent_writer_processes")
     ctx = mp.get_context("spawn")
     barrier = ctx.Barrier(2)
     output = ctx.Queue()
@@ -132,12 +148,20 @@ def main() -> int:
             process.join(timeout=10)
 
     if any(process.exitcode != 0 for process in workers):
-        raise RuntimeError("one or more independent writer processes failed")
+        codes = ",".join(str(process.exitcode) for process in workers)
+        raise RuntimeError(f"writer_process_exit_codes:{codes}")
 
+    _stage("collect_writer_results")
     results = [output.get(timeout=10) for _ in workers]
-    if any("error_type" in result for result in results):
-        raise RuntimeError("a staging writer failed; exception details suppressed")
+    failures = [result for result in results if "error_type" in result]
+    if failures:
+        safe = ";".join(
+            f"worker={item.get('worker')},stage={item.get('stage')},type={item.get('error_type')}"
+            for item in failures
+        )
+        raise RuntimeError(f"worker_failure:{safe}")
 
+    _stage("validate_append_ids")
     primary_ids = [item for result in results for item in result["primary_ids"]]
     hmac_ids = [item for result in results for item in result["hmac_ids"]]
     expected = 2 * WRITES_PER_PROCESS
@@ -147,6 +171,7 @@ def main() -> int:
         raise RuntimeError("HMAC append count or uniqueness check failed")
 
     # Verify primary chain and independently read back every inserted record.
+    _stage("verify_primary_hash_chain")
     primary = AuditLedger(primary_url, auth_token=primary_token)
     try:
         chain_ok, chain_count, _ = primary.verify_chain()
@@ -155,6 +180,7 @@ def main() -> int:
     finally:
         primary.close()
 
+    _stage("read_back_primary_appends")
     conn = connect_database(primary_url, auth_token=primary_token, isolation_level=None)
     try:
         for audit_id in primary_ids:
@@ -169,11 +195,13 @@ def main() -> int:
 
     # Verify HMAC chain, read back every inserted event, and exercise a signed
     # checkpoint at the latest event for this run-specific tenant.
+    _stage("verify_hmac_chain")
     hmac_log = HmacAuditLog(hmac_url, hmac_key, auth_token=hmac_token)
     hmac_result = hmac_log.verify()
     if not hmac_result.get("ok") or hmac_result.get("checked", 0) < hmac_before + expected:
         raise RuntimeError("HMAC chain verification failed")
 
+    _stage("read_back_hmac_appends")
     conn = connect_database(hmac_url, auth_token=hmac_token, isolation_level=None)
     try:
         for event_id in hmac_ids:
@@ -188,15 +216,18 @@ def main() -> int:
     finally:
         conn.close()
 
+    _stage("create_and_verify_hmac_checkpoint")
     checkpoint = hmac_log.checkpoint(tenant_id)
     if checkpoint is None or not hmac_log.check_checkpoint(checkpoint, tenant_id).get("ok"):
         raise RuntimeError("HMAC checkpoint verification failed")
 
+    _stage("verify_exact_append_deltas")
     primary_after = _count(primary_url, primary_token)
     hmac_after = _count(hmac_url, hmac_token)
     if primary_after - primary_before != expected or hmac_after - hmac_before != expected:
         raise RuntimeError("staging database append delta check failed")
 
+    _stage("complete")
     print(f"primary: {expected} concurrent appends, read-back and full chain verification passed")
     print(f"hmac: {expected} concurrent appends, read-back and full chain verification passed")
     print("hmac: signed checkpoint create/verify passed")
@@ -208,5 +239,5 @@ if __name__ == "__main__":
     try:
         raise SystemExit(main())
     except Exception as exc:
-        print(f"::error::Turso live validation failed ({type(exc).__name__}); details suppressed")
+        print(f"::error::Turso live validation failed at stage={CURRENT_STAGE}; exception_type={type(exc).__name__}; message suppressed")
         raise SystemExit(1)
