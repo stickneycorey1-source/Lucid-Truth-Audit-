@@ -22,16 +22,18 @@ Capabilities depend on endpoint and deployment configuration. They do not guaran
 
 SQLite is the default and current production assumption. An opt-in Turso backend supports separate primary-ledger and HMAC databases. The preview integration has passed limited authenticated checks, but two-instance concurrency, controlled outage/recovery, and formal restart/redeploy acceptance remain open. Production Turso activation is not verified.
 
-## Latest evidence summary — 2026-12-08
+## Latest evidence summary — 2026-12-09
 
-- Main commit `5444842` is reported live by Render.
-- Six GitHub Actions workflows passed on that commit: Pages, Security & Audit Test Suite, pytest, coverage CI, LTA CI, and CodeQL.
+- Production application version 2.4.0 includes the fail-closed policy-regex startup validation introduced in commit `1521b02d86c194d429a1358369baa571edf9ece8`.
+- Direct production probes on 2026-12-09 returned `/healthz` `status: ok` and `/readyz` `ready: true`, with database, ledger, HMAC audit, and shared rate-limiter checks true.
+- Production homepage, glossary, `/index.md`, `/llms.txt`, and `/llms-full.txt` were fetched successfully.
+- Public `/openapi.json` returns HTTP 404 by design; the Markdown API reference is published.
+- Render reports a Free plan with one instance; this is not a high-availability or multi-instance deployment.
 - Preview primary ledger: 9 entries checked, chain valid.
-- Preview HMAC store: 2 entries checked, chain valid.
-- HMAC checkpoint creation and verification succeeded.
+- Preview HMAC store: 2 entries checked, chain valid; checkpoint creation and verification succeeded.
 - Five concurrent benign guard requests returned HTTP 200 on one preview application instance.
-- A preview redeploy preserved the recorded ledger state in the observed check; formal post-restart append/read and both-chain verification remain a release gate.
-- An external production fetch probe returned HTTP 503 for the homepage and health/readiness routes. Render's queried request and application error logs had no matching entries. Production endpoint health is unconfirmed by that probe and must be rechecked.
+- Two-instance concurrency, controlled outage/recovery, formal restart/redeploy acceptance, backup recovery, and production Turso activation remain open.
+- Production Turso activation is not verified; SQLite remains the production assumption.
 - CodSpeed has no connected repository or run for this project. No performance baseline is published.
 
 ## What the evidence does not establish
