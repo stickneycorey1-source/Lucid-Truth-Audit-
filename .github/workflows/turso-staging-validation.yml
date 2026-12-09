@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: LTA-STAGING-TURSO
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       LTA_AUDIT_DB_URL: ${{ secrets.LTA_AUDIT_DB_URL }}
       LTA_AUDIT_DB_AUTH_TOKEN: ${{ secrets.LTA_AUDIT_DB_AUTH_TOKEN }}
@@ -101,10 +101,13 @@ jobs:
                   conn.close()
           PY
 
+      - name: Validate concurrent appends, read-back, chains and HMAC checkpoint
+        run: python scripts/validate_turso_staging.py
+
       - name: Run complete regression suite
         run: python -m pytest -q
 
       - name: Compile and whitespace checks
         run: |
-          python -m compileall -q lta tests
+          python -m compileall -q lta tests scripts
           git diff --check
