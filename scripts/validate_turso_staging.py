@@ -214,8 +214,20 @@ def main() -> int:
             reason = "other"
         broken_at = hmac_result.get("broken_at")
         broken_at_text = str(broken_at) if isinstance(broken_at, int) else "unknown"
+        details = hmac_result.get("diagnostic") or {}
+        field_types = details.get("field_types") or {}
+        safe_types = ",".join(
+            f"{name}:{field_types[name]}"
+            for name in ("id", "prev_mac", "ts", "tenant_id", "event", "ref", "detail")
+            if field_types.get(name) in {"str", "int", "float", "bytes", "bytearray", "NoneType"}
+        )
+        stored_type = details.get("stored_mac_type")
+        stored_length = details.get("stored_mac_length")
         _diagnostic(
-            f"reason={reason},broken_at={broken_at_text},checked={hmac_checked}"
+            f"reason={reason},broken_at={broken_at_text},checked={hmac_checked},"
+            f"field_types={safe_types or 'unavailable'},"
+            f"stored_mac_type={stored_type if stored_type in {'str', 'bytes', 'bytearray'} else 'unavailable'},"
+            f"stored_mac_length={stored_length if isinstance(stored_length, int) and 0 <= stored_length <= 256 else 'unavailable'}"
         )
         raise RuntimeError("HMAC chain integrity verification failed")
     if hmac_checked < hmac_minimum:
