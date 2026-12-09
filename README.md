@@ -181,26 +181,28 @@ Workflows run their configured test selections. A green workflow does not mean e
 
 Report suspected vulnerabilities through [GitHub Security Advisories](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/security/advisories/new), not a public issue.
 
-## Latest verification snapshot — 2026-12-08
+## Latest verification snapshot — 2026-12-09
 
-The latest `main` commit (`bbaa476a0eb9b4a037a89d78e49b321e99535b70`) is deployed to Render; deployment `dep-dcc7uds0916s73cfk4d0` reports `live`. All six GitHub Actions workflows completed successfully for this exact commit:
+The latest `main` commit (`1521b02d86c194d429a1358369baa571edf9ece8`) is deployed to Render; deployment `dep-dcce11kipgvc739j6ob0` reports `live`. All six GitHub Actions workflows completed successfully for this exact commit:
 
 | Workflow | Run | Result |
 |---|---:|---|
-| Lucid-Truth-Audit CI | [#1016](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48172547989) | Success |
-| pytest | [#347](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48172545750) | Success |
-| Security & Audit Test Suite | [#296](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48172545836) | Success |
-| CI — Pytest & Branch Coverage | [#382](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48172545576) | Success |
-| CodeQL Advanced | [#282](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48172545725) | Success |
-| GitHub Pages | [#76](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48172545597) | Success |
+| Lucid-Truth-Audit CI | [run 48232762430](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48232762430) | Success |
+| pytest | [run 48232762408](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48232762408) | Success |
+| Security & Audit Test Suite | [run 48232762276](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48232762276) | Success |
+| CI — Pytest & Branch Coverage | [run 48232762272](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48232762272) | Success |
+| CodeQL Advanced | [run 48232762389](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48232762389) | Success |
+| GitHub Pages | [run 48232762276](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48232762276) | Success |
 
-Production endpoint checks:
-- Homepage and `/glossary`: fetched successfully.
+Fresh production endpoint checks on 2026-12-09:
+- `/`: fetched successfully; homepage metadata and current release evidence inspected.
 - `/healthz`: `status: ok`, version `2.4.0`, four policy packs loaded.
 - `/readyz`: `ready: true`; database, ledger, HMAC audit, and shared rate-limiter checks all returned true.
 - `/openapi.json`: HTTP 404 as intentionally required by the existing security boundary; use the maintained Markdown API reference.
 
-These are point-in-time endpoint checks. They do not prove multi-instance storage safety, backup recovery, or production Turso activation. Turso staging evidence remains separate: the preview primary chain verified 9 entries, the HMAC chain verified 2 entries, checkpoint creation/verification succeeded, and five concurrent benign guard requests returned HTTP 200 on one preview instance. That is not a multi-instance concurrency result. SQLite remains the production storage assumption until effective configuration and authenticated diagnostics establish otherwise.
+These are point-in-time checks. They do not prove multi-instance storage safety, backup recovery, or production Turso activation. Turso staging evidence remains separate: the preview primary chain verified 9 entries, the HMAC chain verified 2 entries, checkpoint creation/verification succeeded, and five concurrent benign guard requests returned HTTP 200 on one preview instance. That is not a multi-instance concurrency result. SQLite remains the production storage assumption until effective configuration and authenticated diagnostics establish otherwise.
+
+A fresh Agent Ready production scan completed on 2026-12-09: 79/100 (Good), `llms.txt` 100/100, accessibility 100/100. Its root-page findings include metadata and discovery improvements. The scanner also recommends a public OpenAPI schema; LTA intentionally keeps `/openapi.json` disabled, so that recommendation is not accepted as a change request. [Production scan](https://agent-ready.dev/scan/UaasLkHLIX).
 
 No CodSpeed repository or performance run is connected to this project. No latency, throughput, or memory-performance baseline is published. Existing CI and staging request checks are functional/integration evidence, not performance benchmarks. See [Validation and benchmarks](docs/VALIDATION_AND_BENCHMARKS.md) and [open release gates](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/issues/50).
 
