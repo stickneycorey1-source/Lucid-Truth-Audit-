@@ -17,11 +17,19 @@ from lta.hmac_audit import HmacAuditLog
 
 WRITES_PER_PROCESS = 4
 CURRENT_STAGE = "startup"
+CURRENT_DIAGNOSTIC = ""
 
 
 def _stage(name: str) -> None:
-    global CURRENT_STAGE
+    global CURRENT_STAGE, CURRENT_DIAGNOSTIC
     CURRENT_STAGE = name
+    CURRENT_DIAGNOSTIC = ""
+
+
+def _diagnostic(value: str) -> None:
+    # Only caller-authored, non-secret status fields belong here.
+    global CURRENT_DIAGNOSTIC
+    CURRENT_DIAGNOSTIC = value
 
 
 def _required(name: str) -> str:
@@ -198,8 +206,23 @@ def main() -> int:
     _stage("verify_hmac_chain")
     hmac_log = HmacAuditLog(hmac_url, hmac_key, auth_token=hmac_token)
     hmac_result = hmac_log.verify()
-    if not hmac_result.get("ok") or hmac_result.get("checked", 0) < hmac_before + expected:
-        raise RuntimeError("HMAC chain verification failed")
+    hmac_checked = int(hmac_result.get("checked", 0) or 0)
+    hmac_minimum = hmac_before + expected
+    if not hmac_result.get("ok"):
+        reason = str(hmac_result.get("reason") or "unspecified")
+        if reason not in {"sequence_or_link", "mac_mismatch", "unspecified"}:
+            reason = "other"
+        broken_at = hmac_result.get("broken_at")
+        broken_at_text = str(broken_at) if isinstance(broken_at, int) else "unknown"
+        _diagnostic(
+            f"reason={reason},broken_at={broken_at_text},checked={hmac_checked}"
+        )
+        raise RuntimeError("HMAC chain integrity verification failed")
+    if hmac_checked < hmac_minimum:
+        _diagnostic(
+            f"reason=checked_count_below_minimum,checked={hmac_checked},minimum={hmac_minimum}"
+        )
+        raise RuntimeError("HMAC chain row-count verification failed")
 
     _stage("read_back_hmac_appends")
     conn = connect_database(hmac_url, auth_token=hmac_token, isolation_level=None)
@@ -239,5 +262,6 @@ if __name__ == "__main__":
     try:
         raise SystemExit(main())
     except Exception as exc:
-        print(f"::error::Turso live validation failed at stage={CURRENT_STAGE}; exception_type={type(exc).__name__}; message suppressed")
+        suffix = f"; diagnostic={CURRENT_DIAGNOSTIC}" if CURRENT_DIAGNOSTIC else ""
+        print(f"::error::Turso live validation failed at stage={CURRENT_STAGE}; exception_type={type(exc).__name__}{suffix}; message suppressed")
         raise SystemExit(1)
