@@ -1,0 +1,212 @@
+"""Live, isolated two-process Turso append and integrity validation.
+
+This script writes uniquely tagged test events only to the GitHub Actions
+LTA-STAGING-TURSO environment databases. It never prints credentials or
+raw connection exceptions.
+"""
+from __future__ import annotations
+
+import multiprocessing as mp
+import os
+import sys
+import time
+from typing import Any
+
+from lta.audit_ledger import AuditLedger
+from lta.database import connect_database
+from lta.hmac_audit import HmacAuditLog
+
+
+WRITES_PER_PROCESS = 4
+
+
+def _required(name: str) -> str:
+    value = os.environ.get(name, "").strip()
+    if not value:
+        raise RuntimeError(f"missing required setting: {name}")
+    return value
+
+
+def _worker(index: int, tenant_id: str, run_tag: str, barrier: Any, output: Any) -> None:
+    ledger = None
+    try:
+        primary_url = _required("LTA_AUDIT_DB_URL")
+        primary_token = _required("LTA_AUDIT_DB_AUTH_TOKEN")
+        hmac_url = _required("LTA_HMAC_AUDIT_DB_URL")
+        hmac_token = _required("LTA_HMAC_AUDIT_DB_AUTH_TOKEN")
+        hmac_key = _required("AUDIT_HMAC_KEY").encode("utf-8")
+
+        ledger = AuditLedger(primary_url, auth_token=primary_token)
+        hmac_log = HmacAuditLog(hmac_url, hmac_key, auth_token=hmac_token)
+
+        # Release both independent processes together so their write
+        # transactions contend on the same remote databases.
+        barrier.wait(timeout=45)
+
+        primary_ids: list[str] = []
+        hmac_ids: list[int] = []
+        for sequence in range(WRITES_PER_PROCESS):
+            marker = f"{run_tag}-p{index}-n{sequence}"
+            primary_record = ledger.record(
+                tenant_id=tenant_id,
+                endpoint="/staging/turso-validation",
+                event_type="staging.concurrent_append",
+                action="ALLOW",
+                provider="staging-validation",
+                payload={"validation_marker": marker},
+                prefix=f"lta-{run_tag}-p{index}",
+            )
+            hmac_record = hmac_log.record(
+                tenant_id=tenant_id,
+                event="staging.concurrent_append",
+                ref=marker,
+                detail="isolated two-process Turso validation",
+            )
+            primary_ids.append(primary_record.audit_id)
+            hmac_ids.append(int(hmac_record["id"]))
+
+        output.put({
+            "worker": index,
+            "primary_ids": primary_ids,
+            "hmac_ids": hmac_ids,
+        })
+    except Exception as exc:
+        # Deliberately suppress exception text: some database clients include
+        # endpoint details in transport errors. The exception class is enough
+        # to identify the failure category without leaking connection data.
+        output.put({"worker": index, "error_type": type(exc).__name__})
+    finally:
+        if ledger is not None:
+            try:
+                ledger.close()
+            except Exception:
+                pass
+
+
+def _count(url: str, token: str) -> int:
+    conn = connect_database(url, auth_token=token, isolation_level=None)
+    try:
+        return int(conn.execute("SELECT COUNT(*) FROM audit_events").fetchone()[0])
+    finally:
+        conn.close()
+
+
+def main() -> int:
+    primary_url = _required("LTA_AUDIT_DB_URL")
+    primary_token = _required("LTA_AUDIT_DB_AUTH_TOKEN")
+    hmac_url = _required("LTA_HMAC_AUDIT_DB_URL")
+    hmac_token = _required("LTA_HMAC_AUDIT_DB_AUTH_TOKEN")
+    hmac_key = _required("AUDIT_HMAC_KEY").encode("utf-8")
+    if len(hmac_key) < 32:
+        raise RuntimeError("HMAC key length validation failed")
+    if primary_url == hmac_url:
+        raise RuntimeError("primary and HMAC databases must be distinct")
+
+    run_id = _required("GITHUB_RUN_ID")
+    attempt = os.environ.get("GITHUB_RUN_ATTEMPT", "1")
+    run_tag = f"gha{run_id}a{attempt}"
+    tenant_id = f"lta-staging-{run_tag}"
+
+    # Initialize schemas sequentially before concurrent workers start.
+    primary = AuditLedger(primary_url, auth_token=primary_token)
+    primary.close()
+    HmacAuditLog(hmac_url, hmac_key, auth_token=hmac_token)
+
+    primary_before = _count(primary_url, primary_token)
+    hmac_before = _count(hmac_url, hmac_token)
+
+    ctx = mp.get_context("spawn")
+    barrier = ctx.Barrier(2)
+    output = ctx.Queue()
+    workers = [
+        ctx.Process(target=_worker, args=(i, tenant_id, run_tag, barrier, output))
+        for i in range(2)
+    ]
+    for process in workers:
+        process.start()
+    for process in workers:
+        process.join(timeout=180)
+    for process in workers:
+        if process.is_alive():
+            process.terminate()
+            process.join(timeout=10)
+
+    if any(process.exitcode != 0 for process in workers):
+        raise RuntimeError("one or more independent writer processes failed")
+
+    results = [output.get(timeout=10) for _ in workers]
+    if any("error_type" in result for result in results):
+        raise RuntimeError("a staging writer failed; exception details suppressed")
+
+    primary_ids = [item for result in results for item in result["primary_ids"]]
+    hmac_ids = [item for result in results for item in result["hmac_ids"]]
+    expected = 2 * WRITES_PER_PROCESS
+    if len(primary_ids) != expected or len(set(primary_ids)) != expected:
+        raise RuntimeError("primary append count or uniqueness check failed")
+    if len(hmac_ids) != expected or len(set(hmac_ids)) != expected:
+        raise RuntimeError("HMAC append count or uniqueness check failed")
+
+    # Verify primary chain and independently read back every inserted record.
+    primary = AuditLedger(primary_url, auth_token=primary_token)
+    try:
+        chain_ok, chain_count, _ = primary.verify_chain()
+        if not chain_ok or chain_count < primary_before + expected:
+            raise RuntimeError("primary hash-chain verification failed")
+    finally:
+        primary.close()
+
+    conn = connect_database(primary_url, auth_token=primary_token, isolation_level=None)
+    try:
+        for audit_id in primary_ids:
+            row = conn.execute(
+                "SELECT tenant_id, payload_json FROM audit_events WHERE audit_id = ?",
+                (audit_id,),
+            ).fetchone()
+            if row is None or row["tenant_id"] != tenant_id or run_tag not in row["payload_json"]:
+                raise RuntimeError("primary append read-back check failed")
+    finally:
+        conn.close()
+
+    # Verify HMAC chain, read back every inserted event, and exercise a signed
+    # checkpoint at the latest event for this run-specific tenant.
+    hmac_log = HmacAuditLog(hmac_url, hmac_key, auth_token=hmac_token)
+    hmac_result = hmac_log.verify()
+    if not hmac_result.get("ok") or hmac_result.get("checked", 0) < hmac_before + expected:
+        raise RuntimeError("HMAC chain verification failed")
+
+    conn = connect_database(hmac_url, auth_token=hmac_token, isolation_level=None)
+    try:
+        for event_id in hmac_ids:
+            row = conn.execute(
+                "SELECT tenant_id, event, ref FROM audit_events WHERE id = ?",
+                (event_id,),
+            ).fetchone()
+            if row is None or row["tenant_id"] != tenant_id or row["event"] != "staging.concurrent_append":
+                raise RuntimeError("HMAC append read-back check failed")
+            if not row["ref"].startswith(run_tag):
+                raise RuntimeError("HMAC append marker check failed")
+    finally:
+        conn.close()
+
+    checkpoint = hmac_log.checkpoint(tenant_id)
+    if checkpoint is None or not hmac_log.check_checkpoint(checkpoint, tenant_id).get("ok"):
+        raise RuntimeError("HMAC checkpoint verification failed")
+
+    primary_after = _count(primary_url, primary_token)
+    hmac_after = _count(hmac_url, hmac_token)
+    if primary_after - primary_before != expected or hmac_after - hmac_before != expected:
+        raise RuntimeError("staging database append delta check failed")
+
+    print(f"primary: {expected} concurrent appends, read-back and full chain verification passed")
+    print(f"hmac: {expected} concurrent appends, read-back and full chain verification passed")
+    print("hmac: signed checkpoint create/verify passed")
+    print("isolation: unique staging run markers confirmed; production was not accessed")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except Exception as exc:
+        print(f"::error::Turso live validation failed ({type(exc).__name__}); details suppressed")
+        raise SystemExit(1)
