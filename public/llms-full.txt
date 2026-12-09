@@ -22,11 +22,11 @@ Capabilities depend on endpoint and deployment configuration. They do not guaran
 
 SQLite is the default and current production assumption. An opt-in Turso backend supports separate primary-ledger and HMAC databases. The preview integration has passed limited authenticated checks, but two-instance concurrency, controlled outage/recovery, and formal restart/redeploy acceptance remain open. Production Turso activation is not verified.
 
-## Latest evidence summary — 2026-12-08
+## Latest evidence summary — 2026-12-09
 
-- Main commit `bbaa476a0eb9b4a037a89d78e49b321e99535b70` is deployed and Render reports deployment `dep-dcc7uds0916s73cfk4d0` live.
+- Main commit `1521b02d86c194d429a1358369baa571edf9ece8` is deployed and Render reports deployment `dep-dcce11kipgvc739j6ob0` live.
 - Six GitHub Actions workflows passed on that exact commit: LTA CI, pytest, Security & Audit Test Suite, coverage CI, CodeQL, and GitHub Pages.
-- Production homepage and glossary fetched successfully.
+- Production homepage and discovery files fetched successfully.
 - Production `/healthz` returned `status: ok`; `/readyz` returned `ready: true`, with database, ledger, HMAC audit, and shared rate-limiter checks true.
 - Public `/openapi.json` returns HTTP 404 by design; the Markdown API reference is published.
 - Preview primary ledger: 9 entries checked, chain valid.

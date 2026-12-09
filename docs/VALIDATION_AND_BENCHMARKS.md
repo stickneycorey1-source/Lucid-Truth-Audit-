@@ -1,8 +1,8 @@
 # Validation and Benchmarks
 
-**Evidence date:** 2026-12-08  
+**Evidence date:** 2026-12-09  
 **Repository:** `stickneycorey1-source/Lucid-Truth-Audit-`  
-**Latest main commit observed:** `bbaa476a0eb9b4a037a89d78e49b321e99535b70`
+**Latest main commit observed:** `1521b02d86c194d429a1358369baa571edf9ece8`
 
 ## Executive summary
 
@@ -12,16 +12,16 @@ The latest recorded main commit has six successful GitHub Actions workflows and 
 
 ## CI evidence
 
-All six workflows completed successfully for commit `bbaa476`:
+All six workflows completed successfully for commit `1521b02`:
 
 | Workflow | Run | Result |
 |---|---:|---|
-| Lucid-Truth-Audit CI | [#1016](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48172547989) | Success |
-| pytest | [#347](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48172545750) | Success |
-| Security & Audit Test Suite | [#296](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48172545836) | Success |
-| CI — Pytest & Branch Coverage | [#382](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48172545576) | Success |
-| CodeQL Advanced | [#282](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48172545725) | Success |
-| GitHub Pages | [#76](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48172545597) | Success |
+| Lucid-Truth-Audit CI | [run 48232762430](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48232762430) | Success |
+| pytest | [run 48232762408](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48232762408) | Success |
+| Security & Audit Test Suite | [run 48232762422](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48232762422) | Success |
+| CI — Pytest & Branch Coverage | [run 48232762272](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48232762272) | Success |
+| CodeQL Advanced | [run 48232762389](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48232762389) | Success |
+| GitHub Pages | [run 48232762276](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48232762276) | Success |
 
 These results establish that the configured workflows passed for the identified commit. They do not establish that every test file, every live integration, every adversarial condition, or production configuration has been exercised.
 
@@ -44,9 +44,9 @@ The detailed run notes and production boundary are in [TURSO_REMOTE_STORAGE_VALI
 
 ## Production deployment and health probe
 
-Render reports deployment `dep-dcc7uds0916s73cfk4d0` as `live` on main commit `bbaa476a0eb9b4a037a89d78e49b321e99535b70`.
+Render reports deployment `dep-dcce11kipgvc739j6ob0` as `live` on main commit `1521b02d86c194d429a1358369baa571edf9ece8`.
 
-Direct production fetches on 2026-12-08 returned:
+Fresh production fetches on 2026-12-09 returned:
 - Homepage: fetched successfully; title `Lucid-Truth-Audit | Evidence before assurance`.
 - `/healthz`: `{"status":"ok","service":"lucid-truth-audit","version":"2.4.0","policies_loaded":4}`.
 - `/readyz`: `{"ready":true,"database_ok":true,"ledger_ok":true,"hmac_audit_ok":true,"rate_limiter_ok":true,"rate_limiter_shared":true,"policies_loaded":4,"version":"2.4.0"}`.
@@ -95,14 +95,8 @@ The OpenAPI schema endpoint remains intentionally disabled, matching the existin
 
 A passing CI workflow proves only that the configured workflow completed successfully for its commit. A valid hash chain supports integrity verification under the verifier's threat model; it does not prove truth, completeness, source authority, legal currency, or compliance. A healthy process does not prove durable storage or backup recoverability. A performance claim requires a measured, reproducible workload and retained result artifacts.
 
-## Agent readability validation — historical preview scan
+## Agent readability validation — production scan
 
-A prior PR-preview scan at [scan sv1Nqj4kN6](https://agent-ready.dev/scan/sv1Nqj4kN6) scored 98/100 before the public OpenAPI route was removed to preserve the repository's existing docs-disabled security behavior:
+A fresh production scan at [scan UaasLkHLIX](https://agent-ready.dev/scan/UaasLkHLIX) completed on 2026-12-09: **79/100 — Good**, `llms.txt` **100/100**, accessibility **100/100**. The root-page findings identify metadata and discovery opportunities. The scanner's public OpenAPI recommendation is intentionally not adopted because LTA keeps `/openapi.json` disabled as an established security boundary.
 
-- Overall score: **98/100 — excellent**, 99th percentile in the scan corpus.
-- `llms.txt`: **100/100**.
-- Accessibility: **100/100**.
-- Site checks: 15/15 passed; protocol: 1/1 passed; accessibility checks: 16/16 passed; page checks: 24/25 passed.
-- The sole failing page check was `x-robots-tag: noindex`, which is present on the Render pull-request preview. This is a preview-environment header; it is not evidence that the production site has the same directive. Re-scan the production hostname after merge before publishing a production score or badge.
-
-The scan was run against the PR preview, not the production hostname. It is now a historical result, not the current branch score. The `/openapi.json` route was removed after CI surfaced an existing test that explicitly requires it to return 404. That security behavior is preserved; the public Markdown API reference remains available. A fresh scan of the updated preview is pending. Do not represent the historical preview score as a production score.
+Scanner scores are point-in-time agent-readability measurements only. They do not establish security, correctness, legal compliance, or operational durability. Preserve the disabled public OpenAPI route and direct agents to the maintained Markdown API reference.
