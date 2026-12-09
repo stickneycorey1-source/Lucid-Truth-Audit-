@@ -39,6 +39,52 @@ def hardened_engine(tmp_path: Path) -> PolicyEngine:
     return PolicyEngine(tmp_path)
 
 
+def test_invalid_blocking_regex_fails_policy_engine_startup(tmp_path: Path) -> None:
+    _write_pack(
+        tmp_path,
+        "broken_pack.yaml",
+        {
+            "name": "broken_pack",
+            "version": "1.0.0",
+            "rules": [
+                {
+                    "type": "injection",
+                    "pattern": "[unterminated",
+                }
+            ],
+        },
+    )
+
+    with pytest.raises(
+        ValueError,
+        match=r"Invalid security policy pack 'broken_pack'.*Invalid blocking regex",
+    ):
+        PolicyEngine(tmp_path)
+
+
+def test_valid_custom_blocking_regex_is_enforced(tmp_path: Path) -> None:
+    _write_pack(
+        tmp_path,
+        "custom_pack.yaml",
+        {
+            "name": "custom_pack",
+            "version": "1.0.0",
+            "rules": [
+                {
+                    "type": "injection",
+                    "pattern": r"block\s+this",
+                }
+            ],
+        },
+    )
+    engine = PolicyEngine(tmp_path)
+
+    result = engine.evaluate_input("Please block this request.", "custom_pack")
+
+    assert result.allowed is False
+    assert result.vector == "security.prompt_injection"
+
+
 # ---------------------------------------------------------------------------
 # 1. Modern hyphenated/underscored API keys redacted on input & blocked on output
 # ---------------------------------------------------------------------------
