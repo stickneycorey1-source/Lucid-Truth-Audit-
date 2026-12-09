@@ -228,6 +228,8 @@ The source code is offered under the [Apache License 2.0](LICENSE), which permit
 
 The latest published release is [v2.4.0](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/releases/tag/v2.4.0). Treat this as actively developed software. Validate the exact release, deployment configuration, threat model, legal content, and operational controls before production use.
 
+A proposed [v2.4.1 patch-release candidate](docs/RELEASE_NOTES_v2.4.1.md) is under review; it is not yet published or deployed. The latest published release remains v2.4.0.
+
 ### Remote Turso audit storage (integration candidate)
 
 LTA includes an opt-in remote Turso backend for separate primary-ledger and HMAC databases. Preview integration checks verified both stores and their recorded chains, but true two-instance concurrency, controlled outage/recovery, and formal restart/redeploy acceptance remain open. Production liveness and readiness endpoints were directly checked on 2026-12-08; production Turso activation remains unverified. Keep SQLite as the production assumption until the release gates in [issue #50](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/issues/50) are closed. See the [Turso guide](docs/TURSO_REMOTE_STORAGE.md), [validation record](docs/TURSO_REMOTE_STORAGE_VALIDATION.md), and [validation/benchmark record](docs/VALIDATION_AND_BENCHMARKS.md).
