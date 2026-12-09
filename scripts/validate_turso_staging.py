@@ -267,6 +267,7 @@ def main() -> int:
     finally:
         genesis_conn.close()
 
+    genesis_diagnostic = CURRENT_DIAGNOSTIC
     _stage("verify_hmac_chain")
     hmac_result = hmac_log.verify()
     hmac_checked = int(hmac_result.get("checked", 0) or 0)
@@ -292,7 +293,6 @@ def main() -> int:
             f"stored_mac_type={stored_type if stored_type in {'str', 'bytes', 'bytearray'} else 'unavailable'},"
             f"stored_mac_length={stored_length if isinstance(stored_length, int) and 0 <= stored_length <= 256 else 'unavailable'}"
         )
-        genesis_diagnostic = CURRENT_DIAGNOSTIC
         if genesis_diagnostic:
             _diagnostic(f"{genesis_diagnostic}; chain_reason={reason},broken_at={broken_at_text}")
         raise RuntimeError("HMAC chain integrity verification failed")
