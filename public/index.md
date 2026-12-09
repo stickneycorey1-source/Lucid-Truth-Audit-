@@ -22,7 +22,7 @@ last_updated: 2026-12-09
 
 Main commit `1521b02d86c194d429a1358369baa571edf9ece8` is deployed and Render reports deployment `dep-dcce11kipgvc739j6ob0` as `live`. All six GitHub Actions workflows passed on this exact commit.
 
-Production checks: homepage and glossary fetched successfully; `/healthz` returned `status: ok`; `/readyz` returned `ready: true` with database, ledger, HMAC audit, and shared rate-limiter checks true. The public `/openapi.json` endpoint returns 404 by design. These checks do not prove multi-instance storage safety, backup recovery, or production Turso activation.
+Production checks: homepage and discovery files fetched successfully; `/healthz` returned `status: ok`; `/readyz` returned `ready: true` with database, ledger, HMAC audit, and shared rate-limiter checks true. The public `/openapi.json` endpoint returns 404 by design. These checks do not prove multi-instance storage safety, backup recovery, or production Turso activation.
 
 Turso preview checks remain separate: 9 primary-ledger entries and 2 HMAC entries verified, including checkpoint creation and verification. Five concurrent benign guard requests returned HTTP 200 on one preview instance only. No CodSpeed performance run is connected and no latency/throughput baseline is published.
 
