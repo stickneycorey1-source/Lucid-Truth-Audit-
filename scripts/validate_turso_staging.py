@@ -81,6 +81,38 @@ def _worker(index: int, tenant_id: str, run_tag: str, barrier: Any, output: Any)
                 detail="isolated two-process Turso validation",
             )
             primary_ids.append(primary_record.audit_id)
+            # Verify each new HMAC row immediately, before a later full-chain
+            # check can be blocked by an earlier historical row. Compare the
+            # exact values returned by record() with a fresh remote read and
+            # recompute the MAC using the same process-local key.
+            stage = f"hmac_immediate_readback_{sequence + 1}"
+            read_conn = connect_database(hmac_url, auth_token=hmac_token, isolation_level=None)
+            try:
+                stored = read_conn.execute(
+                    "SELECT id, ts, tenant_id, event, ref, detail, prev_mac, mac "
+                    "FROM audit_events WHERE id = ?",
+                    (int(hmac_record["id"]),),
+                ).fetchone()
+                if stored is None:
+                    raise RuntimeError("HMAC immediate read-back row missing")
+                expected_fields = {
+                    "id": int(hmac_record["id"]),
+                    "ts": hmac_record["ts"],
+                    "tenant_id": hmac_record["tenant_id"],
+                    "event": hmac_record["event"],
+                    "ref": hmac_record["ref"],
+                    "detail": hmac_record["detail"],
+                }
+                if any(stored[name] != value for name, value in expected_fields.items()):
+                    raise RuntimeError("HMAC immediate read-back field mismatch")
+                recomputed = hmac_log._mac(
+                    stored["id"], stored["prev_mac"], stored["ts"],
+                    stored["tenant_id"], stored["event"], stored["ref"], stored["detail"],
+                )
+                if recomputed != stored["mac"] or recomputed != hmac_record["mac"]:
+                    raise RuntimeError("HMAC immediate read-back MAC mismatch")
+            finally:
+                read_conn.close()
             hmac_ids.append(int(hmac_record["id"]))
 
         output.put({
