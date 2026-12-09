@@ -165,8 +165,19 @@ class HmacAuditLog:
                             return {"ok": False, "checked": checked, "broken_at": r["id"], "reason": "sequence_or_link"}
                         expected = self._mac(r["id"], r["prev_mac"], r["ts"], r["tenant_id"], r["event"], r["ref"], r["detail"])
                         if not hmac.compare_digest(expected, r["mac"]):
+                            # Safe, read-only diagnostics: expose only runtime types
+                            # and lengths, never event fields, key material, or MAC bytes.
+                            diagnostic = {
+                                "field_types": {
+                                    name: type(r[name]).__name__
+                                    for name in ("id", "prev_mac", "ts", "tenant_id", "event", "ref", "detail")
+                                },
+                                "stored_mac_type": type(r["mac"]).__name__,
+                                "stored_mac_length": len(r["mac"]) if isinstance(r["mac"], (str, bytes, bytearray)) else None,
+                                "expected_mac_length": len(expected),
+                            }
                             conn.rollback()
-                            return {"ok": False, "checked": checked, "broken_at": r["id"], "reason": "mac_mismatch"}
+                            return {"ok": False, "checked": checked, "broken_at": r["id"], "reason": "mac_mismatch", "diagnostic": diagnostic}
                         last_id, prev, checked = r["id"], r["mac"], checked + 1
                 conn.commit()
             except Exception:
