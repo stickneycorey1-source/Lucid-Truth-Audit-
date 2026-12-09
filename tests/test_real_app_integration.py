@@ -88,6 +88,14 @@ def test_health_and_ready_endpoints(real_lta_client: TestClient) -> None:
     r = real_lta_client.get("/readyz")
     assert r.status_code in {200, 503}
 
+def test_runtime_version_is_consistent(real_lta_client: TestClient) -> None:
+    assert real_lta_client.app.version == "2.4.1"
+    health = real_lta_client.get("/healthz")
+    ready = real_lta_client.get("/readyz")
+    assert health.json()["version"] == "2.4.1"
+    assert ready.json()["version"] == "2.4.1"
+
+
 
 def test_guard_and_shadow_audit_flow_with_api_key(real_lta_client: TestClient) -> None:
     guard_res = real_lta_client.post(
