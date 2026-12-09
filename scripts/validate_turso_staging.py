@@ -6,6 +6,7 @@ raw connection exceptions.
 """
 from __future__ import annotations
 
+import hmac
 import multiprocessing as mp
 import os
 from typing import Any
