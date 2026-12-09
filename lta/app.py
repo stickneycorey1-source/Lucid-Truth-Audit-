@@ -1,4 +1,4 @@
-"""Lucid-Truth-Audit (v2.4.0) FastAPI enterprise AI security & compliance gateway."""
+"""Lucid-Truth-Audit (v2.4.1) FastAPI enterprise AI security & compliance gateway."""
 
 from __future__ import annotations
 
@@ -42,6 +42,8 @@ from lta.rate_limiter import RateLimiterUnavailable, SlidingWindowRateLimiter
 from lta.intake import build_intake_router
 
 logger = logging.getLogger("lta.app")
+
+LTA_VERSION = "2.4.1"
 
 
 def _configure_lta_logging() -> None:
@@ -624,7 +626,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 
     fastapi_app = FastAPI(
         title="Lucid-Truth-Audit Gateway",
-        version="2.4.0",
+        version=LTA_VERSION,
         docs_url=docs_url,
         redoc_url=redoc_url,
         openapi_url=openapi_url,
@@ -743,10 +745,10 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         policy_version, policy_sha256 = compute_policy_digest(
             pack_obj,
             fallback_name=policy_name,
-            fallback_version="2.4.0",
+            fallback_version=LTA_VERSION,
         )
         config_fp = compute_config_fingerprint(
-            gateway_version="2.4.0",
+            gateway_version=LTA_VERSION,
             policy_name=policy_name,
             policy_version=policy_version,
             policy_sha256=policy_sha256,
@@ -766,7 +768,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 policy_version=policy_version,
                 policy_sha256=policy_sha256,
                 metadata={
-                    "gateway_version": "2.4.0",
+                    "gateway_version": LTA_VERSION,
                     "provider": provider_name,
                     "max_body_bytes": MAX_BODY_BYTES,
                 },
@@ -1323,7 +1325,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         return {
             "status": "ok",
             "service": "lucid-truth-audit",
-            "version": "2.4.0",
+            "version": LTA_VERSION,
             "policies_loaded": len(packs),
         }
 
@@ -1354,7 +1356,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             "rate_limiter_ok": rate_limiter_ok,
             "rate_limiter_shared": rate_limiter_shared,
             "policies_loaded": len(packs),
-            "version": "2.4.0",
+            "version": LTA_VERSION,
         }
 
     @fastapi_app.get("/v1/policies")
