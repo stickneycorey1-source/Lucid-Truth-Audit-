@@ -8,8 +8,6 @@ from __future__ import annotations
 
 import multiprocessing as mp
 import os
-import sys
-import time
 from typing import Any
 
 from lta.audit_ledger import AuditLedger
@@ -158,7 +156,7 @@ def main() -> int:
     failures = [result for result in results if "error_type" in result]
     if failures:
         safe = ";".join(
-            f"worker={item.get(chr(119)+chr(111)+chr(114)+chr(107)+chr(101)+chr(114))},stage={item.get(chr(115)+chr(116)+chr(97)+chr(103)+chr(101))},type={item.get(chr(101)+chr(114)+chr(114)+chr(111)+chr(114)+chr(95)+chr(116)+chr(121)+chr(112)+chr(101))}"
+            f"worker={item.get('worker')},stage={item.get('stage')},type={item.get('error_type')}"
             for item in failures
         )
         raise RuntimeError(f"worker_failure:{safe}")
