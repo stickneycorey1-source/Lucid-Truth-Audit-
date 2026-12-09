@@ -24,10 +24,9 @@ SQLite is the default and current production assumption. An opt-in Turso backend
 
 ## Latest evidence summary — 2026-12-09
 
-- Render reports latest deployment `dep-dccgtjjrjlhs73fu5i8g` live on main commit `a4f80330abd972f331344ecf692dc201eb53db34` (documentation-only); the source includes the application security fix introduced in `1521b02d86c194d429a1358369baa571edf9ece8`.
-- The preceding deployed documentation commit `eef0197` passed all six release workflows; all 11 checks passed on this GitHub Pages refresh commit.
+- Production application version 2.4.0 includes the fail-closed policy-regex startup validation introduced in commit `1521b02d86c194d429a1358369baa571edf9ece8`.
+- Direct production probes on 2026-12-09 returned `/healthz` `status: ok` and `/readyz` `ready: true`, with database, ledger, HMAC audit, and shared rate-limiter checks true.
 - Production homepage, glossary, `/index.md`, `/llms.txt`, and `/llms-full.txt` were fetched successfully.
-- Production `/healthz` returned `status: ok`; `/readyz` returned `ready: true`, with database, ledger, HMAC audit, and shared rate-limiter checks true.
 - Public `/openapi.json` returns HTTP 404 by design; the Markdown API reference is published.
 - Render reports a Free plan with one instance; this is not a high-availability or multi-instance deployment.
 - Preview primary ledger: 9 entries checked, chain valid.
