@@ -183,16 +183,16 @@ Report suspected vulnerabilities through [GitHub Security Advisories](https://gi
 
 ## Latest verification snapshot — 2026-12-09
 
-The latest `main` commit (`1521b02d86c194d429a1358369baa571edf9ece8`) is deployed to Render; deployment `dep-dcce11kipgvc739j6ob0` reports `live`. All six GitHub Actions workflows completed successfully for this exact commit:
+The latest `main` commit (`eef01979168fbd790fee8ad37d3d6364dfc77dd9`) is deployed to Render; deployment `dep-dccg7euk1f9s73ad9aq0` reports `live`. This is a documentation-only commit that includes the application security fix introduced in `1521b02d86c194d429a1358369baa571edf9ece8`. All six GitHub Actions workflows completed successfully for `eef0197`:
 
 | Workflow | Run | Result |
 |---|---:|---|
-| Lucid-Truth-Audit CI | [run 48232762430](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48232762430) | Success |
-| pytest | [run 48232762408](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48232762408) | Success |
-| Security & Audit Test Suite | [run 48232762422](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48232762422) | Success |
-| CI — Pytest & Branch Coverage | [run 48232762272](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48232762272) | Success |
-| CodeQL Advanced | [run 48232762389](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48232762389) | Success |
-| GitHub Pages | [run 48232762276](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48232762276) | Success |
+| Lucid-Truth-Audit CI | [run 48252676739](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48232762430) | Success |
+| pytest | [run 48252676434](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48232762408) | Success |
+| Security & Audit Test Suite | [run 48252676685](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48232762422) | Success |
+| CI — Pytest & Branch Coverage | [run 48252676426](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48232762272) | Success |
+| CodeQL Advanced | [run 48252676415](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48232762389) | Success |
+| GitHub Pages | [run 48252676449](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48232762276) | Success |
 
 Fresh production endpoint checks on 2026-12-09:
 - `/`: fetched successfully; homepage metadata and current release evidence inspected.
