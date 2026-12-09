@@ -235,8 +235,39 @@ def main() -> int:
 
     # Verify HMAC chain, read back every inserted event, and exercise a signed
     # checkpoint at the latest event for this run-specific tenant.
-    _stage("verify_hmac_chain")
+    _stage("inspect_hmac_genesis_row")
     hmac_log = HmacAuditLog(hmac_url, hmac_key, auth_token=hmac_token)
+    genesis_conn = connect_database(hmac_url, auth_token=hmac_token, isolation_level=None)
+    try:
+        genesis_row = genesis_conn.execute(
+            "SELECT id, ts, tenant_id, event, ref, detail, prev_mac, mac "
+            "FROM audit_events WHERE id = 1"
+        ).fetchone()
+        if genesis_row is None:
+            _diagnostic("genesis_row=missing")
+        else:
+            genesis_expected = hmac_log._mac(
+                genesis_row["id"], genesis_row["prev_mac"], genesis_row["ts"],
+                genesis_row["tenant_id"], genesis_row["event"], genesis_row["ref"],
+                genesis_row["detail"],
+            )
+            safe_lengths = []
+            for field in ("ts", "tenant_id", "event", "ref", "detail", "prev_mac", "mac"):
+                value = genesis_row[field]
+                length = len(value) if isinstance(value, (str, bytes, bytearray)) else -1
+                safe_lengths.append(f"{field}_len={length}")
+            _diagnostic(
+                "genesis_row=present,"
+                f"id_is_one={genesis_row['id'] == 1},"
+                f"prev_is_genesis={genesis_row['prev_mac'] == 'GENESIS'},"
+                f"mac_matches_current_key={hmac.compare_digest(genesis_expected, genesis_row['mac'])},"
+                f"mac_is_64_hex={isinstance(genesis_row['mac'], str) and len(genesis_row['mac']) == 64 and all(c in '0123456789abcdef' for c in genesis_row['mac'])},"
+                + ",".join(safe_lengths)
+            )
+    finally:
+        genesis_conn.close()
+
+    _stage("verify_hmac_chain")
     hmac_result = hmac_log.verify()
     hmac_checked = int(hmac_result.get("checked", 0) or 0)
     hmac_minimum = hmac_before + expected
@@ -261,6 +292,9 @@ def main() -> int:
             f"stored_mac_type={stored_type if stored_type in {'str', 'bytes', 'bytearray'} else 'unavailable'},"
             f"stored_mac_length={stored_length if isinstance(stored_length, int) and 0 <= stored_length <= 256 else 'unavailable'}"
         )
+        genesis_diagnostic = CURRENT_DIAGNOSTIC
+        if genesis_diagnostic:
+            _diagnostic(f"{genesis_diagnostic}; chain_reason={reason},broken_at={broken_at_text}")
         raise RuntimeError("HMAC chain integrity verification failed")
     if hmac_checked < hmac_minimum:
         _diagnostic(
