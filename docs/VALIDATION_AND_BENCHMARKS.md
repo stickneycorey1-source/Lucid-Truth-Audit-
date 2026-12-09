@@ -2,7 +2,7 @@
 
 **Evidence date:** 2026-12-09  
 **Repository:** `stickneycorey1-source/Lucid-Truth-Audit-`  
-**Latest main commit observed:** `1521b02d86c194d429a1358369baa571edf9ece8`
+**Latest main commit observed:** `eef01979168fbd790fee8ad37d3d6364dfc77dd9` (documentation-only). The application security fix included in this source tree was introduced in `1521b02d86c194d429a1358369baa571edf9ece8`.
 
 ## Executive summary
 
@@ -12,16 +12,16 @@ The latest recorded main commit has six successful GitHub Actions workflows and 
 
 ## CI evidence
 
-All six workflows completed successfully for commit `1521b02`:
+All six workflows completed successfully for deployed main commit `eef0197`:
 
 | Workflow | Run | Result |
 |---|---:|---|
-| Lucid-Truth-Audit CI | [run 48232762430](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48232762430) | Success |
-| pytest | [run 48232762408](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48232762408) | Success |
-| Security & Audit Test Suite | [run 48232762422](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48232762422) | Success |
-| CI — Pytest & Branch Coverage | [run 48232762272](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48232762272) | Success |
-| CodeQL Advanced | [run 48232762389](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48232762389) | Success |
-| GitHub Pages | [run 48232762276](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48232762276) | Success |
+| Lucid-Truth-Audit CI | [run 48252676739](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48252676739) | Success |
+| pytest | [run 48252676434](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48252676434) | Success |
+| Security & Audit Test Suite | [run 48252676685](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48252676685) | Success |
+| CI — Pytest & Branch Coverage | [run 48252676426](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48252676426) | Success |
+| CodeQL Advanced | [run 48252676415](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48252676415) | Success |
+| GitHub Pages | [run 48252676449](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48252676449) | Success |
 
 These results establish that the configured workflows passed for the identified commit. They do not establish that every test file, every live integration, every adversarial condition, or production configuration has been exercised.
 
@@ -44,10 +44,12 @@ The detailed run notes and production boundary are in [TURSO_REMOTE_STORAGE_VALI
 
 ## Production deployment and health probe
 
-Render reports deployment `dep-dcce11kipgvc739j6ob0` as `live` on main commit `1521b02d86c194d429a1358369baa571edf9ece8`.
+Render reports latest deployment `dep-dccg7euk1f9s73ad9aq0` as `live` on main commit `eef01979168fbd790fee8ad37d3d6364dfc77dd9` (documentation-only). The deployed source includes the application security fix introduced in `1521b02d86c194d429a1358369baa571edf9ece8`.
 
 Fresh production fetches on 2026-12-09 returned:
 - Homepage: fetched successfully; title `Lucid-Truth-Audit | Evidence before assurance`.
+- Discovery resources: `/glossary`, `/index.md`, `/llms.txt`, and `/llms-full.txt` fetched successfully.
+- Hosting: Render reports the service on the Free plan with one instance; this is not a high-availability or multi-instance configuration.
 - `/healthz`: `{"status":"ok","service":"lucid-truth-audit","version":"2.4.0","policies_loaded":4}`.
 - `/readyz`: `{"ready":true,"database_ok":true,"ledger_ok":true,"hmac_audit_ok":true,"rate_limiter_ok":true,"rate_limiter_shared":true,"policies_loaded":4,"version":"2.4.0"}`.
 - `/glossary`: fetched successfully and returned the published terminology glossary.
