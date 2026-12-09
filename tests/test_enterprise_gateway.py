@@ -91,7 +91,7 @@ class TestLTAEnterpriseGateway(unittest.TestCase):
     def test_health_readiness_headers_and_body_size_limit(self) -> None:
         r1 = self.client.get("/healthz", headers={"X-Request-ID": "trace-abc-123"})
         self.assertEqual(r1.status_code, 200)
-        self.assertEqual(r1.json()["version"], "2.4.0")
+        self.assertEqual(r1.json()["version"], "2.4.1")
         self.assertEqual(r1.json()["policies_loaded"], 4)
         self.assertEqual(r1.headers.get("x-request-id"), "trace-abc-123")
         self.assertEqual(r1.headers.get("cache-control"), "no-store")
