@@ -72,7 +72,7 @@ def test_valid_custom_blocking_regex_is_enforced(tmp_path: Path) -> None:
             "rules": [
                 {
                     "type": "injection",
-                    "pattern": r"block\\s+this",
+                    "pattern": r"block\s+this",
                 }
             ],
         },
