@@ -61,6 +61,25 @@ def _previous_hmac_keys() -> tuple[bytes, ...]:
     return keys
 
 
+
+def _require_valid_hmac_history(hmac_log: HmacAuditLog) -> dict[str, Any]:
+    result = hmac_log.verify()
+    if result.get("ok"):
+        return result
+    reason = result.get("reason")
+    if reason not in {"sequence_or_link", "mac_mismatch"}:
+        reason = "other"
+    broken_at = result.get("broken_at")
+    broken_at_text = str(broken_at) if isinstance(broken_at, int) else "unknown"
+    checked = result.get("checked")
+    checked_text = str(checked) if isinstance(checked, int) and checked >= 0 else "unknown"
+    _diagnostic(
+        f"preexisting_hmac_chain=invalid,reason={reason},"
+        f"broken_at={broken_at_text},checked={checked_text}"
+    )
+    raise RuntimeError("pre-existing HMAC chain integrity verification failed")
+
+
 def _worker(index: int, tenant_id: str, run_tag: str, barrier: Any, output: Any) -> None:
     ledger = None
     stage = "load_worker_configuration"
@@ -191,9 +210,18 @@ def main() -> int:
     primary = AuditLedger(primary_url, auth_token=primary_token)
     primary.close()
     _stage("initialize_hmac_schema")
-    HmacAuditLog(
+    hmac_log = HmacAuditLog(
         hmac_url, hmac_key, auth_token=hmac_token,
         verification_keys=previous_keys,
+    )
+
+    # Refuse to append anything if the existing history cannot be verified.
+    # This gate runs before either concurrent worker is started.
+    _stage("verify_preexisting_hmac_history")
+    existing_history = _require_valid_hmac_history(hmac_log)
+    print(
+        "pre-existing HMAC history verified: "
+        f"checked={existing_history.get('checked', 0)}"
     )
 
     _stage("capture_pretest_counts")

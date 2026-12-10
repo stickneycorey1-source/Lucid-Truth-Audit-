@@ -597,3 +597,19 @@ def test_from_env_rejects_malformed_hmac_previous_keyring(monkeypatch):
     monkeypatch.setenv("AUDIT_HMAC_PREVIOUS_KEYS", "not-json")
     with pytest.raises(ValueError, match="AUDIT_HMAC_PREVIOUS_KEYS"):
         Settings.from_env()
+
+
+def test_staging_validator_fails_closed_on_invalid_existing_hmac_history():
+    from scripts.validate_turso_staging import _require_valid_hmac_history
+
+    class InvalidHistory:
+        def verify(self):
+            return {
+                "ok": False,
+                "checked": 0,
+                "broken_at": 1,
+                "reason": "mac_mismatch",
+            }
+
+    with pytest.raises(RuntimeError, match="pre-existing HMAC chain"):
+        _require_valid_hmac_history(InvalidHistory())
