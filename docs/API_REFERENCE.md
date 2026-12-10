@@ -1,12 +1,12 @@
-# API Reference — LTA v2.4.0
+# API Reference — LTA application version 2.4.1
 
-Base URL: `https://lucid-truth-audit.onrender.com`
+Base URL: https://lucid-truth-audit.onrender.com
 
-Production interactive OpenAPI/Swagger documentation is disabled by default. This file is the repository-maintained route summary. Request schemas should be checked against the source at the exact release/commit being deployed.
+Production interactive OpenAPI/Swagger documentation is disabled by default. This file is the repository-maintained route summary. Request schemas should be checked against the source at the exact commit being deployed.
 
 ## Authentication
 
-The main API uses a configured tenant or administrator API key in `X-API-Key`. The server must have a matching key configured. Routes marked **Admin** require the administrator role. Shadow ingestion uses its separately configured shadow credential and authentication dependency; do not assume a tenant API key is interchangeable.
+The main API uses a configured tenant or administrator API key in the X-API-Key header. The server must have a matching key configured. Routes marked **Admin** require the administrator role. Shadow ingestion uses its separately configured shadow credential and authentication dependency; do not assume a tenant API key is interchangeable.
 
 API-key principal IDs identify configured credentials, not verified natural persons. Protect keys as secrets and transmit them only over HTTPS.
 
@@ -14,15 +14,15 @@ API-key principal IDs identify configured credentials, not verified natural pers
 
 | Method | Path | Access | Behavior |
 |---|---|---|---|
-| GET | `/healthz` | Public | Liveness, service name, version, policy count |
-| GET | `/readyz` | Public | Checks audit ledger, loaded policy packs, and configured rate-limiter backend; returns 503 if any check fails. Reports `rate_limiter_shared` to distinguish Redis from local in-process mode. |
-| GET | `/version` | Public | Commit/build metadata |
-| GET | `/v1/policies` | Tenant | Tenant identifier and loaded policy-pack list |
-| POST | `/api/v1/guard` | Tenant | Processes one `model_input` with optional metadata through the configured guard pipeline |
-| POST | `/v1/chat/completions` | Tenant | OpenAI-style chat-completions request through the configured provider and policy pipeline |
-| POST | `/v1/shadow/ingest` | Shadow credential | Evaluates a submitted prompt, hashes it, and records the digest and associated metadata; responds 202 |
+| GET | /healthz | Public | Liveness, service name, version, policy count |
+| GET | /readyz | Public | Checks primary audit ledger, configured HMAC backend, loaded policy packs, and configured rate-limiter backend; returns 503 if a required check fails. Reports rate_limiter_shared. |
+| GET | /version | Public | Commit/build metadata |
+| GET | /v1/policies | Tenant | Tenant identifier and loaded policy-pack list |
+| POST | /api/v1/guard | Tenant | Processes one model_input with optional metadata through the configured guard pipeline |
+| POST | /v1/chat/completions | Tenant | OpenAI-style chat-completions request through the configured provider and policy pipeline |
+| POST | /v1/shadow/ingest | Shadow credential | Evaluates a submitted prompt, hashes it, and records the digest and associated metadata; responds 202 |
 
-The guard and chat-completions routes accept optional `X-LTA-Policy` and `X-LTA-Provider` headers. Authorization rules in the running code determine whether overrides are accepted.
+The guard and chat-completions routes accept optional X-LTA-Policy and X-LTA-Provider headers. Authorization rules in the running code determine whether overrides are accepted.
 
 ### Shadow-ingestion response
 
@@ -34,14 +34,16 @@ The endpoint does not return the raw prompt. Its digest is not anonymization and
 
 | Method | Path | Access | Behavior |
 |---|---|---|---|
-| GET | `/v1/audit/verify` | Admin | Verifies the SHA-256 audit chain and reports total entries and first broken sequence, if any |
-| GET | `/v1/audit/export` | Admin | Exports audit records as NDJSON; optional `tenant_id` query filter |
-| GET | `/v1/audit/events` | Tenant | Lists HMAC audit events; returns 503 if HMAC audit is not configured |
-| POST | `/v1/audit/checkpoint` | Tenant | Records an HMAC checkpoint event and returns a checkpoint; returns 503 if not configured |
-| POST | `/v1/audit/checkpoint/verify` | Tenant | Verifies a supplied checkpoint for the authenticated tenant; returns 503 if not configured |
-| GET | `/metrics` | Admin | Prometheus metrics |
+| GET | /v1/audit/verify | Admin | Verifies the SHA-256 audit chain and reports total entries and first broken sequence, if any |
+| GET | /v1/audit/export | Admin | Exports audit records as NDJSON; optional tenant_id query filter |
+| GET | /v1/audit/events | Tenant | Lists HMAC audit events; returns 503 if HMAC audit is not configured |
+| POST | /v1/audit/checkpoint | Tenant | Records an HMAC checkpoint event and returns a checkpoint; returns 503 if not configured |
+| POST | /v1/audit/checkpoint/verify | Tenant | Verifies a supplied checkpoint for the authenticated tenant; returns 503 if not configured |
+| GET | /metrics | Admin | Prometheus metrics |
 
-The SHA-256 ledger and optional HMAC event log are distinct mechanisms. A successful chain check establishes integrity relative to the records and verification context available to the service; it does not establish source truth, authority, completeness, or legal sufficiency.
+The SHA-256 ledger and optional HMAC event log are distinct mechanisms. During HMAC key rotation, the active key signs new events/checkpoints; configured prior keys are used to verify retained history. Do not remove a historical key until its retained events and external checkpoints no longer require it.
+
+A successful chain check establishes integrity relative to the records and verification context available to the service; it does not establish source truth, authority, completeness, or legal sufficiency.
 
 ## Governance routes
 
@@ -49,26 +51,28 @@ All governance routes require an authenticated tenant. Read operations are tenan
 
 | Method | Path | Access | Behavior |
 |---|---|---|---|
-| POST | `/api/v1/governance/systems` | Admin | Create an AI-system record |
-| GET | `/api/v1/governance/systems` | Tenant | List systems; supports `limit` and `cursor` |
-| GET | `/api/v1/governance/systems/{system_id}` | Tenant | Retrieve a tenant-owned system |
-| PATCH | `/api/v1/governance/systems/{system_id}` | Admin | Update permitted metadata using optimistic record-version checking |
-| GET | `/api/v1/governance/systems/{system_id}/versions` | Tenant | List system versions |
-| POST | `/api/v1/governance/systems/{system_id}/versions` | Admin | Create a system version |
-| GET | `/api/v1/governance/requirements` | Tenant | List catalogue records; supports pagination and jurisdiction, legal-instrument, and release filters |
-| GET | `/api/v1/governance/requirements/{requirement_id}` | Tenant | Retrieve a catalogue requirement |
-| POST | `/api/v1/governance/systems/{system_id}/requirements` | Admin | Append a requirement applicability assessment |
-| GET | `/api/v1/governance/systems/{system_id}/requirements` | Tenant | List system assessments |
-| GET | `/api/v1/governance/requirement-assessments/{assessment_id}` | Tenant | Retrieve a tenant-owned assessment |
+| POST | /api/v1/governance/systems | Admin | Create an AI-system record |
+| GET | /api/v1/governance/systems | Tenant | List systems; supports limit and cursor |
+| GET | /api/v1/governance/systems/{system_id} | Tenant | Retrieve a tenant-owned system |
+| PATCH | /api/v1/governance/systems/{system_id} | Admin | Update permitted metadata using optimistic record-version checking |
+| GET | /api/v1/governance/systems/{system_id}/versions | Tenant | List system versions |
+| POST | /api/v1/governance/systems/{system_id}/versions | Admin | Create a system version |
+| GET | /api/v1/governance/requirements | Tenant | List catalogue records; supports pagination and jurisdiction, legal-instrument, and release filters |
+| GET | /api/v1/governance/requirements/{requirement_id} | Tenant | Retrieve a catalogue requirement |
+| POST | /api/v1/governance/systems/{system_id}/requirements | Admin | Append a requirement applicability assessment |
+| GET | /api/v1/governance/systems/{system_id}/requirements | Tenant | List system assessments |
+| GET | /api/v1/governance/requirement-assessments/{assessment_id} | Tenant | Retrieve a tenant-owned assessment |
 
 Requirement catalogue records are shared reference data. System and assessment records are tenant-scoped. Requirement records are immutable and assessments are append-only; a correction is represented through a superseding assessment rather than silent mutation.
 
 ## Error handling and operational guidance
 
-Validation failures generally return 422; missing resources return 404; conflicts return 409; unavailable optional HMAC functionality returns 503; readiness returns 503 when dependencies or policies are unavailable. Consult the actual response body and source version for exact error codes.
+Validation failures generally return 422; missing resources return 404; conflicts return 409; unavailable optional HMAC functionality returns 503; readiness returns 503 when required dependencies or policies are unavailable. Consult the actual response body and source version for exact error codes.
 
-Use `/healthz` for liveness and `/readyz` for readiness. Neither endpoint is a security certification. The live endpoints are:
+Use /healthz for liveness and /readyz for readiness. Neither endpoint is a security certification. The live endpoints are:
 
 - [Health](https://lucid-truth-audit.onrender.com/healthz)
 - [Readiness](https://lucid-truth-audit.onrender.com/readyz)
 - [Governance console](https://lucid-truth-audit.onrender.com/dashboard)
+
+The public OpenAPI schema is intentionally disabled; do not infer that /openapi.json is a supported public route.
