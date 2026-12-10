@@ -1,4 +1,5 @@
 import os
+import pytest
 from fastapi.testclient import TestClient
 from lta.app import create_app
 from lta.config import Settings, TenantConfig, hash_api_key
@@ -64,3 +65,39 @@ def test_verify_cached_sees_events_written_by_another_instance(tmp_path):
         "broken_at": None,
         "reason": None,
     }
+
+
+def test_hmac_key_rotation_verifies_legacy_events_and_checkpoints(tmp_path):
+    from lta.hmac_audit import HmacAuditLog
+
+    db_path = str(tmp_path / "rotated-hmac.db")
+    old_key = b"o" * 40
+    current_key = b"n" * 40
+
+    legacy_log = HmacAuditLog(db_path, old_key)
+    legacy_log.record("tenant-rotation", "audit.before_rotation", ref="old")
+    legacy_checkpoint = legacy_log.checkpoint("tenant-rotation")
+    assert legacy_checkpoint is not None
+
+    wrong_key_log = HmacAuditLog(db_path, b"w" * 40, verification_keys=[b"x" * 40])
+    assert wrong_key_log.verify()["reason"] == "mac_mismatch"
+    assert wrong_key_log.check_checkpoint(legacy_checkpoint, "tenant-rotation")["reason"] == "bad_signature"
+
+    rotated_log = HmacAuditLog(db_path, current_key, verification_keys=[old_key])
+    assert rotated_log.verify()["ok"] is True
+    assert rotated_log.check_checkpoint(legacy_checkpoint, "tenant-rotation")["ok"] is True
+
+    rotated_log.record("tenant-rotation", "audit.after_rotation", ref="new")
+    assert rotated_log.verify() == {
+        "ok": True, "checked": 2, "broken_at": None, "reason": None,
+    }
+    new_checkpoint = rotated_log.checkpoint("tenant-rotation")
+    assert new_checkpoint is not None
+    assert rotated_log.check_checkpoint(new_checkpoint, "tenant-rotation")["ok"] is True
+
+
+def test_hmac_verification_keyring_rejects_short_keys(tmp_path):
+    from lta.hmac_audit import HmacAuditLog
+
+    with pytest.raises(ValueError, match="verification key"):
+        HmacAuditLog(str(tmp_path / "short-key.db"), b"n" * 32, verification_keys=[b"short"])

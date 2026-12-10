@@ -8,12 +8,13 @@ import sqlite3
 import threading
 from contextlib import closing
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence
 
 from lta.database import connect_database, is_turso_url
 
 GENESIS = "GENESIS"
 MIN_KEY_BYTES = 32
+MAX_VERIFICATION_KEYS = 10
 _EVENT_RE = re.compile(r"^[a-z0-9_.:-]{1,64}$")
 _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
 
@@ -37,15 +38,29 @@ def _clean(text: str, limit: int) -> str:
 
 
 class HmacAuditLog:
-    def __init__(self, db_path: str, key: bytes, *, auth_token: Optional[str] = None):
-        if len(key) < MIN_KEY_BYTES:
+    def __init__(
+        self, db_path: str, key: bytes, *, auth_token: Optional[str] = None,
+        verification_keys: Optional[Sequence[bytes]] = None,
+    ):
+        if not isinstance(key, bytes) or len(key) < MIN_KEY_BYTES:
             raise ValueError(f"audit key must be at least {MIN_KEY_BYTES} bytes")
+        candidates = [key, *(verification_keys or ())]
+        if len(candidates) > MAX_VERIFICATION_KEYS + 1:
+            raise ValueError(f"at most {MAX_VERIFICATION_KEYS} prior HMAC verification keys may be configured")
+        normalized_keys: List[bytes] = []
+        for candidate in candidates:
+            if not isinstance(candidate, bytes) or len(candidate) < MIN_KEY_BYTES:
+                raise ValueError(f"every HMAC verification key must be at least {MIN_KEY_BYTES} bytes")
+            if candidate not in normalized_keys:
+                normalized_keys.append(candidate)
         if db_path == ":memory:":
             raise ValueError("audit log needs a file path (connections are per call)")
         self.db_path = db_path
         self.auth_token = auth_token
         self._remote = is_turso_url(db_path)
         self._key = key
+        # The primary key signs new events; configured prior keys verify history.
+        self._verification_keys = tuple(normalized_keys)
         self._lock = threading.Lock()
         if not self._remote:
             parent = os.path.dirname(os.path.abspath(db_path))
@@ -99,13 +114,18 @@ class HmacAuditLog:
         except Exception:
             return False
 
-    def _mac(self, row_id: int, prev: str, ts: str, tenant: str, event: str, ref: str, detail: str) -> str:
+    def _mac(
+        self, row_id: int, prev: str, ts: str, tenant: str,
+        event: str, ref: str, detail: str, *, key: Optional[bytes] = None,
+    ) -> str:
         body = json.dumps([row_id, prev, ts, tenant, event, ref, detail], separators=(",", ":"), ensure_ascii=True)
-        return hmac.new(self._key, b"event\x00" + body.encode(), hashlib.sha256).hexdigest()
+        return hmac.new(key or self._key, b"event\x00" + body.encode(), hashlib.sha256).hexdigest()
 
-    def _sign_checkpoint(self, row_id: int, tenant: str, mac: str, issued_at: str) -> str:
+    def _sign_checkpoint(
+        self, row_id: int, tenant: str, mac: str, issued_at: str, *, key: Optional[bytes] = None,
+    ) -> str:
         body = json.dumps([row_id, tenant, mac, issued_at], separators=(",", ":"), ensure_ascii=True)
-        return hmac.new(self._key, b"checkpoint\x00" + body.encode(), hashlib.sha256).hexdigest()
+        return hmac.new(key or self._key, b"checkpoint\x00" + body.encode(), hashlib.sha256).hexdigest()
 
     def record(self, tenant_id: str, event: str, ref: str = "", detail: str = "") -> Dict[str, Any]:
         if not _EVENT_RE.match(event):
@@ -163,8 +183,17 @@ class HmacAuditLog:
                         if r["id"] != last_id + 1 or r["prev_mac"] != prev:
                             conn.rollback()
                             return {"ok": False, "checked": checked, "broken_at": r["id"], "reason": "sequence_or_link"}
-                        expected = self._mac(r["id"], r["prev_mac"], r["ts"], r["tenant_id"], r["event"], r["ref"], r["detail"])
-                        if not hmac.compare_digest(expected, r["mac"]):
+                        expected_matches = any(
+                            hmac.compare_digest(
+                                self._mac(
+                                    r["id"], r["prev_mac"], r["ts"], r["tenant_id"],
+                                    r["event"], r["ref"], r["detail"], key=candidate,
+                                ),
+                                r["mac"],
+                            )
+                            for candidate in self._verification_keys
+                        )
+                        if not expected_matches:
                             # Safe, read-only diagnostics: expose only runtime types
                             # and lengths, never event fields, key material, or MAC bytes.
                             diagnostic = {
@@ -174,7 +203,7 @@ class HmacAuditLog:
                                 },
                                 "stored_mac_type": type(r["mac"]).__name__,
                                 "stored_mac_length": len(r["mac"]) if isinstance(r["mac"], (str, bytes, bytearray)) else None,
-                                "expected_mac_length": len(expected),
+                                "expected_mac_length": hashlib.sha256().digest_size * 2,
                             }
                             conn.rollback()
                             return {"ok": False, "checked": checked, "broken_at": r["id"], "reason": "mac_mismatch", "diagnostic": diagnostic}
@@ -215,7 +244,14 @@ class HmacAuditLog:
             return result(False, "malformed_checkpoint")
         if cp_tenant != tenant_id:
             return result(False, "tenant_mismatch")
-        if not hmac.compare_digest(self._sign_checkpoint(row_id, cp_tenant, mac, issued_at), sig):
+        signature_matches = any(
+            hmac.compare_digest(
+                self._sign_checkpoint(row_id, cp_tenant, mac, issued_at, key=candidate),
+                sig,
+            )
+            for candidate in self._verification_keys
+        )
+        if not signature_matches:
             return result(False, "bad_signature")
         with closing(self._connect()) as conn:
             row = conn.execute("SELECT tenant_id, mac FROM audit_events WHERE id=?", (row_id,)).fetchone()

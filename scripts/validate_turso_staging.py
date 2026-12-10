@@ -40,6 +40,52 @@ def _required(name: str) -> str:
     return value
 
 
+
+def _previous_hmac_keys() -> tuple[bytes, ...]:
+    raw = os.environ.get("AUDIT_HMAC_PREVIOUS_KEYS", "").strip()
+    if not raw:
+        return ()
+    import json
+
+    try:
+        values = json.loads(raw)
+    except json.JSONDecodeError:
+        # Backward-compatible single-key form: a secret containing one raw
+        # historical key is treated as a one-item keyring. Multiple keys must
+        # use an explicit JSON array so commas or other key characters are
+        # never guessed as separators.
+        values = [raw]
+    if isinstance(values, str):
+        values = [values]
+    if not isinstance(values, list) or any(not isinstance(item, str) or not item.strip() for item in values):
+        raise RuntimeError("AUDIT_HMAC_PREVIOUS_KEYS must be a JSON array or one raw prior key")
+    if len(values) > 10:
+        raise RuntimeError("AUDIT_HMAC_PREVIOUS_KEYS may contain at most 10 prior keys")
+    keys = tuple(item.strip().encode("utf-8") for item in values)
+    if any(len(item) < 32 for item in keys):
+        raise RuntimeError("every AUDIT_HMAC_PREVIOUS_KEYS entry must contain at least 32 UTF-8 bytes")
+    return keys
+
+
+
+def _require_valid_hmac_history(hmac_log: HmacAuditLog) -> dict[str, Any]:
+    result = hmac_log.verify()
+    if result.get("ok"):
+        return result
+    reason = result.get("reason")
+    if reason not in {"sequence_or_link", "mac_mismatch"}:
+        reason = "other"
+    broken_at = result.get("broken_at")
+    broken_at_text = str(broken_at) if isinstance(broken_at, int) else "unknown"
+    checked = result.get("checked")
+    checked_text = str(checked) if isinstance(checked, int) and checked >= 0 else "unknown"
+    _diagnostic(
+        f"preexisting_hmac_chain=invalid,reason={reason},"
+        f"broken_at={broken_at_text},checked={checked_text}"
+    )
+    raise RuntimeError("pre-existing HMAC chain integrity verification failed")
+
+
 def _worker(index: int, tenant_id: str, run_tag: str, barrier: Any, output: Any) -> None:
     ledger = None
     stage = "load_worker_configuration"
@@ -49,11 +95,15 @@ def _worker(index: int, tenant_id: str, run_tag: str, barrier: Any, output: Any)
         hmac_url = _required("LTA_HMAC_AUDIT_DB_URL")
         hmac_token = _required("LTA_HMAC_AUDIT_DB_AUTH_TOKEN")
         hmac_key = _required("AUDIT_HMAC_KEY").encode("utf-8")
+        previous_keys = _previous_hmac_keys()
 
         stage = "open_primary_ledger"
         ledger = AuditLedger(primary_url, auth_token=primary_token)
         stage = "open_hmac_ledger"
-        hmac_log = HmacAuditLog(hmac_url, hmac_key, auth_token=hmac_token)
+        hmac_log = HmacAuditLog(
+            hmac_url, hmac_key, auth_token=hmac_token,
+            verification_keys=previous_keys,
+        )
 
         # Release both independent processes together so their write
         # transactions contend on the same remote databases.
@@ -150,6 +200,7 @@ def main() -> int:
     hmac_url = _required("LTA_HMAC_AUDIT_DB_URL")
     hmac_token = _required("LTA_HMAC_AUDIT_DB_AUTH_TOKEN")
     hmac_key = _required("AUDIT_HMAC_KEY").encode("utf-8")
+    previous_keys = _previous_hmac_keys()
     if len(hmac_key) < 32:
         raise RuntimeError("HMAC key length validation failed")
     if primary_url == hmac_url:
@@ -165,7 +216,19 @@ def main() -> int:
     primary = AuditLedger(primary_url, auth_token=primary_token)
     primary.close()
     _stage("initialize_hmac_schema")
-    HmacAuditLog(hmac_url, hmac_key, auth_token=hmac_token)
+    hmac_log = HmacAuditLog(
+        hmac_url, hmac_key, auth_token=hmac_token,
+        verification_keys=previous_keys,
+    )
+
+    # Refuse to append anything if the existing history cannot be verified.
+    # This gate runs before either concurrent worker is started.
+    _stage("verify_preexisting_hmac_history")
+    existing_history = _require_valid_hmac_history(hmac_log)
+    print(
+        "pre-existing HMAC history verified: "
+        f"checked={existing_history.get('checked', 0)}"
+    )
 
     _stage("capture_pretest_counts")
     primary_before = _count(primary_url, primary_token)
@@ -237,7 +300,10 @@ def main() -> int:
     # Verify HMAC chain, read back every inserted event, and exercise a signed
     # checkpoint at the latest event for this run-specific tenant.
     _stage("inspect_hmac_genesis_row")
-    hmac_log = HmacAuditLog(hmac_url, hmac_key, auth_token=hmac_token)
+    hmac_log = HmacAuditLog(
+        hmac_url, hmac_key, auth_token=hmac_token,
+        verification_keys=previous_keys,
+    )
     genesis_conn = connect_database(hmac_url, auth_token=hmac_token, isolation_level=None)
     try:
         genesis_row = genesis_conn.execute(
@@ -247,10 +313,16 @@ def main() -> int:
         if genesis_row is None:
             _diagnostic("genesis_row=missing")
         else:
-            genesis_expected = hmac_log._mac(
-                genesis_row["id"], genesis_row["prev_mac"], genesis_row["ts"],
-                genesis_row["tenant_id"], genesis_row["event"], genesis_row["ref"],
-                genesis_row["detail"],
+            genesis_matches_keyring = isinstance(genesis_row["mac"], str) and any(
+                hmac.compare_digest(
+                    hmac_log._mac(
+                        genesis_row["id"], genesis_row["prev_mac"], genesis_row["ts"],
+                        genesis_row["tenant_id"], genesis_row["event"], genesis_row["ref"],
+                        genesis_row["detail"], key=candidate,
+                    ),
+                    genesis_row["mac"],
+                )
+                for candidate in hmac_log._verification_keys
             )
             safe_lengths = []
             for field in ("ts", "tenant_id", "event", "ref", "detail", "prev_mac", "mac"):
@@ -261,7 +333,7 @@ def main() -> int:
                 "genesis_row=present,"
                 f"id_is_one={genesis_row['id'] == 1},"
                 f"prev_is_genesis={genesis_row['prev_mac'] == 'GENESIS'},"
-                f"mac_matches_current_key={isinstance(genesis_row['mac'], str) and hmac.compare_digest(genesis_expected, genesis_row['mac'])},"
+                f"mac_matches_configured_keyring={genesis_matches_keyring},"
                 f"mac_is_64_hex={isinstance(genesis_row['mac'], str) and len(genesis_row['mac']) == 64 and all(c in '0123456789abcdef' for c in genesis_row['mac'])},"
                 + ",".join(safe_lengths)
             )
@@ -337,10 +409,41 @@ def main() -> int:
     return 0
 
 
+def _safe_exception_diagnostic(exc: Exception) -> str:
+    """Expose only fixed, non-secret configuration errors authored here."""
+    if not isinstance(exc, RuntimeError):
+        return ""
+    message = str(exc)
+    allowed = {
+        "AUDIT_HMAC_PREVIOUS_KEYS must be a JSON array of prior key strings",
+        "AUDIT_HMAC_PREVIOUS_KEYS must be a JSON array of non-empty key strings",
+        "AUDIT_HMAC_PREVIOUS_KEYS may contain at most 10 prior keys",
+        "every AUDIT_HMAC_PREVIOUS_KEYS entry must contain at least 32 UTF-8 bytes",
+        "HMAC key length validation failed",
+        "primary and HMAC databases must be distinct",
+    }
+    if message.startswith("missing required setting: "):
+        name = message.partition(": ")[2]
+        if name in {
+            "LTA_AUDIT_DB_URL",
+            "LTA_AUDIT_DB_AUTH_TOKEN",
+            "LTA_HMAC_AUDIT_DB_URL",
+            "LTA_HMAC_AUDIT_DB_AUTH_TOKEN",
+            "AUDIT_HMAC_KEY",
+            "GITHUB_RUN_ID",
+        }:
+            return message
+    return message if message in allowed else ""
+
+
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
     except Exception as exc:
+        details = _safe_exception_diagnostic(exc) or "details suppressed"
         suffix = f"; diagnostic={CURRENT_DIAGNOSTIC}" if CURRENT_DIAGNOSTIC else ""
-        print(f"::error::Turso live validation failed at stage={CURRENT_STAGE}; exception_type={type(exc).__name__}{suffix}; message suppressed")
+        print(
+            f"::error::Turso live validation failed at stage={CURRENT_STAGE}; "
+            f"exception_type={type(exc).__name__}; {details}{suffix}"
+        )
         raise SystemExit(1)
