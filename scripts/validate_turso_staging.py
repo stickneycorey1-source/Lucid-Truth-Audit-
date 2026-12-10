@@ -49,10 +49,16 @@ def _previous_hmac_keys() -> tuple[bytes, ...]:
 
     try:
         values = json.loads(raw)
-    except json.JSONDecodeError as exc:
-        raise RuntimeError("AUDIT_HMAC_PREVIOUS_KEYS must be a JSON array of prior key strings") from exc
+    except json.JSONDecodeError:
+        # Backward-compatible single-key form: a secret containing one raw
+        # historical key is treated as a one-item keyring. Multiple keys must
+        # use an explicit JSON array so commas or other key characters are
+        # never guessed as separators.
+        values = [raw]
+    if isinstance(values, str):
+        values = [values]
     if not isinstance(values, list) or any(not isinstance(item, str) or not item.strip() for item in values):
-        raise RuntimeError("AUDIT_HMAC_PREVIOUS_KEYS must be a JSON array of non-empty key strings")
+        raise RuntimeError("AUDIT_HMAC_PREVIOUS_KEYS must be a JSON array or one raw prior key")
     if len(values) > 10:
         raise RuntimeError("AUDIT_HMAC_PREVIOUS_KEYS may contain at most 10 prior keys")
     keys = tuple(item.strip().encode("utf-8") for item in values)
