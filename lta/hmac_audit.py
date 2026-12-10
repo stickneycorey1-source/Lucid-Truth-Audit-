@@ -203,7 +203,7 @@ class HmacAuditLog:
                                 },
                                 "stored_mac_type": type(r["mac"]).__name__,
                                 "stored_mac_length": len(r["mac"]) if isinstance(r["mac"], (str, bytes, bytearray)) else None,
-                                "expected_mac_length": len(expected),
+                                "expected_mac_length": hashlib.sha256().digest_size * 2,
                             }
                             conn.rollback()
                             return {"ok": False, "checked": checked, "broken_at": r["id"], "reason": "mac_mismatch", "diagnostic": diagnostic}

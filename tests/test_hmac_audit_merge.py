@@ -79,6 +79,10 @@ def test_hmac_key_rotation_verifies_legacy_events_and_checkpoints(tmp_path):
     legacy_checkpoint = legacy_log.checkpoint("tenant-rotation")
     assert legacy_checkpoint is not None
 
+    wrong_key_log = HmacAuditLog(db_path, b"w" * 40, verification_keys=[b"x" * 40])
+    assert wrong_key_log.verify()["reason"] == "mac_mismatch"
+    assert wrong_key_log.check_checkpoint(legacy_checkpoint, "tenant-rotation")["reason"] == "bad_signature"
+
     rotated_log = HmacAuditLog(db_path, current_key, verification_keys=[old_key])
     assert rotated_log.verify()["ok"] is True
     assert rotated_log.check_checkpoint(legacy_checkpoint, "tenant-rotation")["ok"] is True
