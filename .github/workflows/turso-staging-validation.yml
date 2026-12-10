@@ -47,6 +47,7 @@ jobs:
             LTA_HMAC_AUDIT_DB_URL
             LTA_HMAC_AUDIT_DB_AUTH_TOKEN
             AUDIT_HMAC_KEY
+            AUDIT_HMAC_PREVIOUS_KEYS
           )
           missing=0
           for name in "${required[@]}"; do
