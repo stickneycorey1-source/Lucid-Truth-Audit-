@@ -403,10 +403,41 @@ def main() -> int:
     return 0
 
 
+def _safe_exception_diagnostic(exc: Exception) -> str:
+    """Expose only fixed, non-secret configuration errors authored here."""
+    if not isinstance(exc, RuntimeError):
+        return ""
+    message = str(exc)
+    allowed = {
+        "AUDIT_HMAC_PREVIOUS_KEYS must be a JSON array of prior key strings",
+        "AUDIT_HMAC_PREVIOUS_KEYS must be a JSON array of non-empty key strings",
+        "AUDIT_HMAC_PREVIOUS_KEYS may contain at most 10 prior keys",
+        "every AUDIT_HMAC_PREVIOUS_KEYS entry must contain at least 32 UTF-8 bytes",
+        "HMAC key length validation failed",
+        "primary and HMAC databases must be distinct",
+    }
+    if message.startswith("missing required setting: "):
+        name = message.partition(": ")[2]
+        if name in {
+            "LTA_AUDIT_DB_URL",
+            "LTA_AUDIT_DB_AUTH_TOKEN",
+            "LTA_HMAC_AUDIT_DB_URL",
+            "LTA_HMAC_AUDIT_DB_AUTH_TOKEN",
+            "AUDIT_HMAC_KEY",
+            "GITHUB_RUN_ID",
+        }:
+            return message
+    return message if message in allowed else ""
+
+
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
     except Exception as exc:
+        details = _safe_exception_diagnostic(exc) or "details suppressed"
         suffix = f"; diagnostic={CURRENT_DIAGNOSTIC}" if CURRENT_DIAGNOSTIC else ""
-        print(f"::error::Turso live validation failed at stage={CURRENT_STAGE}; exception_type={type(exc).__name__}{suffix}; message suppressed")
+        print(
+            f"::error::Turso live validation failed at stage={CURRENT_STAGE}; "
+            f"exception_type={type(exc).__name__}; {details}{suffix}"
+        )
         raise SystemExit(1)
