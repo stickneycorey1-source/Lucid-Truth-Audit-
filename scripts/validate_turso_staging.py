@@ -327,7 +327,7 @@ def main() -> int:
                 "genesis_row=present,"
                 f"id_is_one={genesis_row['id'] == 1},"
                 f"prev_is_genesis={genesis_row['prev_mac'] == 'GENESIS'},"
-                f"mac_matches_current_key={isinstance(genesis_row['mac'], str) and hmac.compare_digest(genesis_expected, genesis_row['mac'])},"
+                f"mac_matches_configured_keyring={genesis_matches_keyring},"
                 f"mac_is_64_hex={isinstance(genesis_row['mac'], str) and len(genesis_row['mac']) == 64 and all(c in '0123456789abcdef' for c in genesis_row['mac'])},"
                 + ",".join(safe_lengths)
             )
