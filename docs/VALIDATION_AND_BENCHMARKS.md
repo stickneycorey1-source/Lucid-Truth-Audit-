@@ -1,104 +1,101 @@
 # Validation and Benchmarks
 
-**Evidence date:** 2026-12-09  
-**Repository:** `stickneycorey1-source/Lucid-Truth-Audit-`  
-**Latest main commit observed:** `eef01979168fbd790fee8ad37d3d6364dfc77dd9` (documentation-only). The application security fix included in this source tree was introduced in `1521b02d86c194d429a1358369baa571edf9ece8`.
+**Evidence date:** 2026-12-10  
+**Repository:** stickneycorey1-source/Lucid-Truth-Audit-  
+**Main commit:** c14aebeeb1d352ae6011d069395e60c8e351542d  
+**Application version in source:** 2.4.1
 
 ## Executive summary
 
-The latest recorded main commit has six successful GitHub Actions workflows and is reported by Render as deployed with status `live`. Limited live Turso preview checks verified both remote stores and their recorded chains. Production Turso activation is not verified.
+The HMAC key-rotation changes from PR #65 are merged into main. Render reports deployment dep-dcd5mv3m8hqs73e0ap00 for commit c14aebe as live. Six push-triggered GitHub Actions workflows completed successfully for that exact commit.
 
-**No performance benchmark baseline is currently published.** CodSpeed returned no enabled repositories for this account, and no CodSpeed runs are available for LTA. Functional CI results and a small staging request check must not be represented as latency, throughput, memory, or scalability benchmarks.
+This evidence does not establish that every test in the repository ran, that the manual Turso staging workflow passed on this exact commit, that production uses Turso, or that production backups and multi-instance recovery have been validated.
 
-## CI evidence
+No measured latency, throughput, memory, or scalability baseline is published.
 
-All six workflows completed successfully for deployed main commit `eef0197`:
+## Main-commit CI evidence
+
+All six listed workflows completed with conclusion success for c14aebe on 2026-12-10:
 
 | Workflow | Run | Result |
 |---|---:|---|
-| Lucid-Truth-Audit CI | [run 48252676739](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48252676739) | Success |
-| pytest | [run 48252676434](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48252676434) | Success |
-| Security & Audit Test Suite | [run 48252676685](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48252676685) | Success |
-| CI — Pytest & Branch Coverage | [run 48252676426](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48252676426) | Success |
-| CodeQL Advanced | [run 48252676415](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48252676415) | Success |
-| GitHub Pages | [run 48252676449](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48252676449) | Success |
+| Lucid-Truth-Audit CI | [48500200762](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48500200762) | Success |
+| pytest | [48500200671](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48500200671) | Success |
+| Security & Audit Test Suite | [48500200821](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48500200821) | Success |
+| CI — Pytest & Branch Coverage | [48500200702](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48500200702) | Success |
+| CodeQL Advanced | [48500200698](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48500200698) | Success |
+| GitHub Pages | [48500200722](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48500200722) | Success |
 
-These results establish that the configured workflows passed for the identified commit. They do not establish that every test file, every live integration, every adversarial condition, or production configuration has been exercised.
+The main CI workflow runs Node simulator tests, pip-audit, its configured pytest/coverage selection, a Docker build, and endpoint-gap tests. Separate workflows run pytest, security-focused tests, coverage, CodeQL, and Pages. Consult the workflow YAML and run artifacts for exact selection, logs, and generated reports. A green workflow is not proof that all tests or all deployment paths were exercised.
 
-## Live Turso preview evidence
+## HMAC rotation change review evidence
 
-The preview environment used separate primary-ledger and HMAC Turso databases.
+PR #65, “Fix HMAC audit verification across key rotation,” merged in commit c14aebe. The reviewed diff:
+- Adds a bounded historical HMAC verification keyring.
+- Keeps the active key as the signer for new events and checkpoints.
+- Verifies retained event MACs and checkpoints against the active and configured historical keys.
+- Rejects short keys and limits prior verification keys to 10.
+- Adds regression coverage for old event history, old checkpoints, unrelated keys, and short verification keys.
+- Adds staging preflight and keyring configuration handling.
 
-| Check | Observed result | Scope limitation |
-|---|---|---|
-| Primary ledger connection | Connected | Preview only |
-| Primary SHA-256 chain | Valid; 9 entries checked | Does not establish production storage |
-| HMAC store connection | Connected | Preview only |
-| HMAC chain | Valid; 2 entries checked | Does not establish production storage |
-| HMAC checkpoint | Create and verify succeeded; verified through sequence 2 | Preview only |
-| Negative authentication control | Unauthenticated audit verification returned HTTP 403 | One configured preview endpoint |
-| Concurrent guard requests | Five benign mock-provider requests returned HTTP 200 | One application instance; not multi-instance database concurrency |
-| Preview redeploy persistence | Primary ledger count remained present and increased from 4 to 9 across the observed preview redeploy | Formal post-restart append/read and both-chain verification remains an open release gate |
+The focused static review is recorded in [SECURITY_REVIEW_2026-12-10.md](SECURITY_REVIEW_2026-12-10.md). The six main workflows passed; this is not a substitute for production historical-record verification.
 
-The detailed run notes and production boundary are in [TURSO_REMOTE_STORAGE_VALIDATION.md](TURSO_REMOTE_STORAGE_VALIDATION.md).
+## Render deployment evidence and configuration drift
 
-## Production deployment and health probe
+Render connector evidence for the production service reported:
+- Deployment ID: dep-dcd5mv3m8hqs73e0ap00.
+- Deployment status: live.
+- Deployed commit: c14aebeeb1d352ae6011d069395e60c8e351542d.
+- Service branch: main.
+- Service runtime: Python.
+- Plan: Free.
+- Instance count: 1.
+- Health check path configured in service metadata: /healthz.
 
-Render reports latest deployment `dep-dccg7euk1f9s73ad9aq0` as `live` on main commit `eef01979168fbd790fee8ad37d3d6364dfc77dd9` (documentation-only). The deployed source includes the application security fix introduced in `1521b02d86c194d429a1358369baa571edf9ece8`.
+**Configuration drift:** the repository render.yaml describes a Docker runtime, Starter plan, and persistent disk mounted at /var/data. The live service metadata reported Python runtime, Free plan, and one instance. The live service response did not establish a persistent disk attachment. Reconcile the blueprint and actual service configuration before claiming the blueprint's disk, plan, or runtime properties are active.
 
-Fresh production fetches on 2026-12-09 returned:
-- Homepage: fetched successfully; title `Lucid-Truth-Audit | Evidence before assurance`.
-- Discovery resources: `/glossary`, `/index.md`, `/llms.txt`, and `/llms-full.txt` fetched successfully.
-- Hosting: Render reports the service on the Free plan with one instance; this is not a high-availability or multi-instance configuration.
-- `/healthz`: `{"status":"ok","service":"lucid-truth-audit","version":"2.4.0","policies_loaded":4}`.
-- `/readyz`: `{"ready":true,"database_ok":true,"ledger_ok":true,"hmac_audit_ok":true,"rate_limiter_ok":true,"rate_limiter_shared":true,"policies_loaded":4,"version":"2.4.0"}`.
-- `/glossary`: fetched successfully and returned the published terminology glossary.
-- `/openapi.json`: HTTP 404, expected because the public OpenAPI schema is intentionally disabled and an existing security test requires that boundary.
+The production health and readiness endpoints could not be independently retrieved by the web checker during this documentation pass. The Render deployment status is confirmed live, but no fresh HTTP body is asserted in this record.
 
-These observations establish that the checked public homepage, liveness, readiness, and glossary routes responded during this probe. They do not establish multi-instance storage safety, backup recovery, or production Turso activation. No production storage mode or secret was changed during these checks.
+## Agent Ready scan
+
+A public scan of https://lucid-truth-audit.onrender.com completed on 2026-12-10:
+
+| Measure | Result |
+|---|---:|
+| Vercel Agent Readability | 79/100 (Good) |
+| llms.txt | 100/100 |
+| Accessibility | 100/100 |
+| Pages scanned | 3 |
+| Percentile in scanner corpus | 87th |
+
+The scan found llms.txt, robots.txt, sitemap resources, AGENTS.md, HTTPS, and content parity. Root-page findings include missing canonical metadata, Open Graph title/description, JSON-LD, and a Markdown mirror. The scan did not find a root OpenAPI schema. LTA intentionally disables public OpenAPI publication; that scanner finding is an explicit design trade-off, not an automatic instruction to expose the schema.
+
+[View scan details](https://agent-ready.dev/scan/PnWO2-Z3p-).
+
+## Turso staging and production boundary
+
+The earlier PR #47 staging validation record documents separate preview primary-ledger and HMAC stores, successful preview chain/checkpoint checks, and limited single-instance request checks. Those historical results are not production evidence and do not establish multi-instance concurrency.
+
+The most recent manual Turso staging run visible before PR #65 was run 48484747299 and concluded failure on an earlier commit. The subsequent PR #65 head and main commit had green standard CI, but no successful manual Turso staging run on c14aebe is asserted here. Do not mark the manual staging gate passed based only on the six push workflows.
+
+Production Turso activation remains unverified. Confirm effective environment values and runtime diagnostics without exposing secrets. Keep primary and HMAC databases distinct.
 
 ## Performance benchmark status
 
 No CodSpeed repository or run is connected to LTA. No measured p50/p95/p99 latency, requests per second, error-rate curve, CPU profile, memory profile, or multi-instance scaling result is available for publication.
 
-The following observed numbers are integration checks, not performance benchmarks:
-
-- Five concurrent benign mock-provider guard requests returned HTTP 200 on one preview instance.
-- A separate controlled rate-limit check allowed the first five sequential requests and rejected the sixth with HTTP 429 for the isolated test tenant, as documented in the README.
+The following are functional integration checks, not performance benchmarks:
+- A previous preview run sent five benign mock-provider guard requests and received HTTP 200 on one application instance.
+- A previous controlled rate-limit check allowed the configured first five requests and rejected the sixth for an isolated test tenant.
 
 Do not infer throughput, sustainable concurrency, tail latency, capacity, or production performance from these checks.
 
-## Reproducible benchmark plan
+## Required next validation gates
 
-A future performance baseline should record:
-
-1. Exact commit SHA, Python/runtime version, dependency lock state, hosting region, instance size/count, and storage backend.
-2. Workload mix: valid requests, policy blocks, redaction cases, provider proxy, audit appends, and verification reads.
-3. Warm-up duration, test duration, request concurrency, connection reuse, payload sizes, and rate-limit configuration.
-4. p50/p95/p99 latency, throughput, HTTP status/error rate, CPU, peak memory, and database append/verification time.
-5. Single-instance and multi-instance runs as separate experiments.
-6. Baseline and candidate runs on comparable hardware, with raw artifacts and a clear comparison method.
-
-Use an isolated staging environment. Never load-test production or disclose API keys in logs or benchmark artifacts without explicit authorization and a controlled secret-injection path.
-
-## Open release gates
-
-Track and close the live integration gates in [issue #50](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/issues/50):
-
-- Two independent application instances writing concurrently to the same primary and HMAC Turso stores, followed by complete sequence and chain verification.
-- Controlled database connectivity failure and recovery, with fail-closed behavior and no silent local fallback.
-- Formal restart/redeploy append/read and verification of both chains.
-- Direct production health/readiness confirmation and effective environment inspection, including linked environment groups.
-- Explicit migration and rollback review before any production storage change.
-
-The OpenAPI schema endpoint remains intentionally disabled, matching the existing security test. Agent-readability scoring is secondary to preserving this established security boundary; use the published Markdown API reference instead.
-
-## Interpretation
-
-A passing CI workflow proves only that the configured workflow completed successfully for its commit. A valid hash chain supports integrity verification under the verifier's threat model; it does not prove truth, completeness, source authority, legal currency, or compliance. A healthy process does not prove durable storage or backup recoverability. A performance claim requires a measured, reproducible workload and retained result artifacts.
-
-## Agent readability validation — production scan
-
-A fresh production scan at [scan UaasLkHLIX](https://agent-ready.dev/scan/UaasLkHLIX) completed on 2026-12-09: **79/100 — Good**, `llms.txt` **100/100**, accessibility **100/100**. The root-page findings identify metadata and discovery opportunities. The scanner's public OpenAPI recommendation is intentionally not adopted because LTA keeps `/openapi.json` disabled as an established security boundary.
-
-Scanner scores are point-in-time agent-readability measurements only. They do not establish security, correctness, legal compliance, or operational durability. Preserve the disabled public OpenAPI route and direct agents to the maintained Markdown API reference.
+1. Reconcile Render service configuration with render.yaml; verify runtime, plan, disk, mount path, and effective environment.
+2. Run the manual Turso staging workflow on the current main commit using isolated staging resources.
+3. Verify existing HMAC history before any staging writer appends new test events.
+4. Verify full primary and HMAC chains and retained checkpoints after key rotation.
+5. Exercise multi-instance concurrent append/read-back against both stores.
+6. Exercise controlled database outage, recovery, restart persistence, and backup restoration.
+7. Establish a reproducible performance baseline in isolated staging before publishing performance claims.
