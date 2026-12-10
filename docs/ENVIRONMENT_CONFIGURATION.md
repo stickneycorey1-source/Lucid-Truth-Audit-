@@ -35,7 +35,7 @@ Only names were inspected; values were not exposed. This list does not include a
 
 The application loads tenant JSON before the single-key fallback. The dedicated test key is additive and does not replace the production tenant credential. Do not assume that the presence of `LTA_REDIS_URL` proves a successful Redis connection: readiness must pass its backend ping. The Redis implementation fails closed when a configured shared backend is unavailable; it must not silently downgrade to local counters.
 
-**Current review limitation:** the Render connector exposed the four service-level names above but not their values or linked environment-group contents. The live readiness URL could not be independently retrieved in this review. Therefore, active Redis connectivity and the complete effective production authentication configuration remain unverified here.
+**Current review evidence (2026-12-10):** the live `/readyz` endpoint returned `ready: true`, `database_ok: true`, `ledger_ok: true`, `hmac_audit_ok: true`, `rate_limiter_ok: true`, and `rate_limiter_shared: true`, with application version `2.4.1`. This confirms that the deployed application currently reaches its shared Redis rate-limiter backend. The Render connector still exposes only service-level variable names; it does not return secret values or linked environment-group contents. The complete effective environment and inherited credential scopes therefore remain unverified.
 
 ## Staging — GitHub Environment `LTA-STAGING-TURSO`
 
@@ -52,7 +52,7 @@ The primary ledger and HMAC database must be distinct. Keep staging credentials 
 
 ## CI — GitHub Actions
 
-CI should use synthetic, disposable credentials and isolated test databases. Workflow fallback keys are test fixtures, not production credentials. The live smoke-test workflow may consume GitHub repository secrets to call production; those secrets must match the intended production client credential and must never be printed in logs.
+CI should use synthetic, disposable credentials and isolated test databases. Workflow fallback keys are test fixtures, not production credentials. The live smoke-test workflow consumes GitHub repository secrets `LTA_API_KEY` and `LTA_SHADOW_KEY` to call production; those secrets must match the intended production credentials and must never be printed in logs. The workflow does not reference `LTA_TEST_API_KEY`; a repository-wide code search found no workflow consumer for that production-scoped test key. This does not rule out undocumented manual or external consumers, so remove it only after the owner confirms none exist.
 
 Do not use production API keys, peppers, HMAC signers, historical keyrings, or database tokens as generic unit-test defaults. Keep append-producing remote validation in its explicitly gated staging workflow, not ordinary push-triggered CI.
 
