@@ -580,3 +580,20 @@ def test_ledger_write_reconnect_failure_marks_ledger_unavailable(monkeypatch):
     assert stale.closed is True
     assert ledger._connection is None
     assert ledger._closed is True
+
+
+def test_from_env_loads_hmac_previous_keyring(monkeypatch):
+    import json
+
+    monkeypatch.setenv("AUDIT_HMAC_KEY", "n" * 40)
+    monkeypatch.setenv("AUDIT_HMAC_PREVIOUS_KEYS", json.dumps(["o" * 40, "p" * 40]))
+    cfg = Settings.from_env()
+    assert cfg.audit_hmac_key == b"n" * 40
+    assert cfg.audit_hmac_verification_keys == (b"o" * 40, b"p" * 40)
+    assert "o" * 40 not in repr(cfg)
+
+
+def test_from_env_rejects_malformed_hmac_previous_keyring(monkeypatch):
+    monkeypatch.setenv("AUDIT_HMAC_PREVIOUS_KEYS", "not-json")
+    with pytest.raises(ValueError, match="AUDIT_HMAC_PREVIOUS_KEYS"):
+        Settings.from_env()

@@ -726,6 +726,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 cfg.hmac_audit_db_path,
                 cfg.audit_hmac_key,
                 auth_token=cfg.hmac_audit_db_auth_token,
+                verification_keys=cfg.audit_hmac_verification_keys,
             )
         except Exception as exc:
             logger.error("Failed to initialize HMAC audit log: %s", type(exc).__name__)

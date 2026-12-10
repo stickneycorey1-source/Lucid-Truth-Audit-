@@ -40,6 +40,27 @@ def _required(name: str) -> str:
     return value
 
 
+
+def _previous_hmac_keys() -> tuple[bytes, ...]:
+    raw = os.environ.get("AUDIT_HMAC_PREVIOUS_KEYS", "").strip()
+    if not raw:
+        return ()
+    import json
+
+    try:
+        values = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError("AUDIT_HMAC_PREVIOUS_KEYS must be a JSON array of prior key strings") from exc
+    if not isinstance(values, list) or any(not isinstance(item, str) or not item.strip() for item in values):
+        raise RuntimeError("AUDIT_HMAC_PREVIOUS_KEYS must be a JSON array of non-empty key strings")
+    if len(values) > 10:
+        raise RuntimeError("AUDIT_HMAC_PREVIOUS_KEYS may contain at most 10 prior keys")
+    keys = tuple(item.strip().encode("utf-8") for item in values)
+    if any(len(item) < 32 for item in keys):
+        raise RuntimeError("every AUDIT_HMAC_PREVIOUS_KEYS entry must contain at least 32 UTF-8 bytes")
+    return keys
+
+
 def _worker(index: int, tenant_id: str, run_tag: str, barrier: Any, output: Any) -> None:
     ledger = None
     stage = "load_worker_configuration"
@@ -49,11 +70,15 @@ def _worker(index: int, tenant_id: str, run_tag: str, barrier: Any, output: Any)
         hmac_url = _required("LTA_HMAC_AUDIT_DB_URL")
         hmac_token = _required("LTA_HMAC_AUDIT_DB_AUTH_TOKEN")
         hmac_key = _required("AUDIT_HMAC_KEY").encode("utf-8")
+        previous_keys = _previous_hmac_keys()
 
         stage = "open_primary_ledger"
         ledger = AuditLedger(primary_url, auth_token=primary_token)
         stage = "open_hmac_ledger"
-        hmac_log = HmacAuditLog(hmac_url, hmac_key, auth_token=hmac_token)
+        hmac_log = HmacAuditLog(
+            hmac_url, hmac_key, auth_token=hmac_token,
+            verification_keys=previous_keys,
+        )
 
         # Release both independent processes together so their write
         # transactions contend on the same remote databases.
@@ -150,6 +175,7 @@ def main() -> int:
     hmac_url = _required("LTA_HMAC_AUDIT_DB_URL")
     hmac_token = _required("LTA_HMAC_AUDIT_DB_AUTH_TOKEN")
     hmac_key = _required("AUDIT_HMAC_KEY").encode("utf-8")
+    previous_keys = _previous_hmac_keys()
     if len(hmac_key) < 32:
         raise RuntimeError("HMAC key length validation failed")
     if primary_url == hmac_url:
@@ -165,7 +191,10 @@ def main() -> int:
     primary = AuditLedger(primary_url, auth_token=primary_token)
     primary.close()
     _stage("initialize_hmac_schema")
-    HmacAuditLog(hmac_url, hmac_key, auth_token=hmac_token)
+    HmacAuditLog(
+        hmac_url, hmac_key, auth_token=hmac_token,
+        verification_keys=previous_keys,
+    )
 
     _stage("capture_pretest_counts")
     primary_before = _count(primary_url, primary_token)
@@ -237,7 +266,10 @@ def main() -> int:
     # Verify HMAC chain, read back every inserted event, and exercise a signed
     # checkpoint at the latest event for this run-specific tenant.
     _stage("inspect_hmac_genesis_row")
-    hmac_log = HmacAuditLog(hmac_url, hmac_key, auth_token=hmac_token)
+    hmac_log = HmacAuditLog(
+        hmac_url, hmac_key, auth_token=hmac_token,
+        verification_keys=previous_keys,
+    )
     genesis_conn = connect_database(hmac_url, auth_token=hmac_token, isolation_level=None)
     try:
         genesis_row = genesis_conn.execute(
@@ -247,10 +279,16 @@ def main() -> int:
         if genesis_row is None:
             _diagnostic("genesis_row=missing")
         else:
-            genesis_expected = hmac_log._mac(
-                genesis_row["id"], genesis_row["prev_mac"], genesis_row["ts"],
-                genesis_row["tenant_id"], genesis_row["event"], genesis_row["ref"],
-                genesis_row["detail"],
+            genesis_matches_keyring = isinstance(genesis_row["mac"], str) and any(
+                hmac.compare_digest(
+                    hmac_log._mac(
+                        genesis_row["id"], genesis_row["prev_mac"], genesis_row["ts"],
+                        genesis_row["tenant_id"], genesis_row["event"], genesis_row["ref"],
+                        genesis_row["detail"], key=candidate,
+                    ),
+                    genesis_row["mac"],
+                )
+                for candidate in hmac_log._verification_keys
             )
             safe_lengths = []
             for field in ("ts", "tenant_id", "event", "ref", "detail", "prev_mac", "mac"):

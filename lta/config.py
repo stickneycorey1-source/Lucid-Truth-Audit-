@@ -87,6 +87,7 @@ class Settings:
     tenants: Dict[str, TenantConfig] = field(default_factory=dict)
     hmac_audit_db_path: str = ""
     audit_hmac_key: Optional[bytes] = field(default=None, repr=False)
+    audit_hmac_verification_keys: tuple[bytes, ...] = field(default_factory=tuple, repr=False)
     audit_verify_ttl_sec: float = 30.0
     api_key_pepper: Optional[bytes] = field(default=None, repr=False)
     commit: str = "unknown"
@@ -105,6 +106,15 @@ class Settings:
                 raise ValueError("LTA_HMAC_AUDIT_DB_AUTH_TOKEN is required for remote Turso HMAC storage")
             if self.audit_hmac_key is None:
                 raise ValueError("AUDIT_HMAC_KEY is required when remote Turso HMAC storage is configured")
+        normalized_hmac_keys = []
+        for candidate in self.audit_hmac_verification_keys:
+            if not isinstance(candidate, bytes) or len(candidate) < 32:
+                raise ValueError("every AUDIT_HMAC_PREVIOUS_KEYS entry must contain at least 32 UTF-8 bytes")
+            if candidate != self.audit_hmac_key and candidate not in normalized_hmac_keys:
+                normalized_hmac_keys.append(candidate)
+        if len(normalized_hmac_keys) > 10:
+            raise ValueError("AUDIT_HMAC_PREVIOUS_KEYS may contain at most 10 prior keys")
+        self.audit_hmac_verification_keys = tuple(normalized_hmac_keys)
         if self.api_key_pepper is None:
             try:
                 self.api_key_pepper = load_api_key_pepper()
@@ -308,7 +318,21 @@ class Settings:
                 )
 
         raw_hmac = (os.environ.get("AUDIT_HMAC_KEY") or os.environ.get("LTA_AUDIT_HMAC_KEY") or "").strip()
-        hmac_bytes = raw_hmac.encode("utf-8") if len(raw_hmac) >= 32 else None
+        hmac_bytes = raw_hmac.encode("utf-8") if len(raw_hmac.encode("utf-8")) >= 32 else None
+        previous_hmac_keys_raw = os.environ.get("AUDIT_HMAC_PREVIOUS_KEYS", "").strip()
+        previous_hmac_keys = []
+        if previous_hmac_keys_raw:
+            try:
+                previous_values = json.loads(previous_hmac_keys_raw)
+            except json.JSONDecodeError as exc:
+                raise ValueError("AUDIT_HMAC_PREVIOUS_KEYS must be a JSON array of prior key strings") from exc
+            if not isinstance(previous_values, list) or any(not isinstance(item, str) or not item.strip() for item in previous_values):
+                raise ValueError("AUDIT_HMAC_PREVIOUS_KEYS must be a JSON array of non-empty key strings")
+            if len(previous_values) > 10:
+                raise ValueError("AUDIT_HMAC_PREVIOUS_KEYS may contain at most 10 prior keys")
+            previous_hmac_keys = [item.strip().encode("utf-8") for item in previous_values]
+            if any(len(item) < 32 for item in previous_hmac_keys):
+                raise ValueError("every AUDIT_HMAC_PREVIOUS_KEYS entry must contain at least 32 UTF-8 bytes")
         if raw_hmac and hmac_bytes is None:
             logger.warning("HMAC audit log DISABLED: AUDIT_HMAC_KEY / LTA_AUDIT_HMAC_KEY is shorter than 32 characters.")
         default_hmac_db = "/var/data/lta_hmac_audit.db" if os.path.isdir("/var/data") else "./lta_hmac_audit.db"
@@ -350,6 +374,7 @@ class Settings:
             hmac_audit_db_path=hmac_db_path,
             hmac_audit_db_auth_token=hmac_db_auth_token,
             audit_hmac_key=hmac_bytes,
+            audit_hmac_verification_keys=tuple(previous_hmac_keys),
             audit_verify_ttl_sec=verify_ttl,
             api_key_pepper=api_key_pepper,
             commit=os.environ.get("RENDER_GIT_COMMIT", "unknown"),
