@@ -324,10 +324,15 @@ class Settings:
         if previous_hmac_keys_raw:
             try:
                 previous_values = json.loads(previous_hmac_keys_raw)
-            except json.JSONDecodeError as exc:
-                raise ValueError("AUDIT_HMAC_PREVIOUS_KEYS must be a JSON array of prior key strings") from exc
+            except json.JSONDecodeError:
+                # Accept one raw historical key for compatibility with secrets
+                # stored before the keyring setting was introduced. Multiple
+                # keys must be supplied as an explicit JSON array.
+                previous_values = [previous_hmac_keys_raw]
+            if isinstance(previous_values, str):
+                previous_values = [previous_values]
             if not isinstance(previous_values, list) or any(not isinstance(item, str) or not item.strip() for item in previous_values):
-                raise ValueError("AUDIT_HMAC_PREVIOUS_KEYS must be a JSON array of non-empty key strings")
+                raise ValueError("AUDIT_HMAC_PREVIOUS_KEYS must be a JSON array or one raw prior key")
             if len(previous_values) > 10:
                 raise ValueError("AUDIT_HMAC_PREVIOUS_KEYS may contain at most 10 prior keys")
             previous_hmac_keys = [item.strip().encode("utf-8") for item in previous_values]
