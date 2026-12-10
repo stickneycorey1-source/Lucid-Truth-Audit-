@@ -13,16 +13,22 @@ def test_dockerfile_uses_expected_entrypoint_and_healthcheck():
     assert "uvicorn" in dockerfile
 
 
-
-def test_render_config_has_healthcheck_and_persistent_storage():
+def test_render_config_matches_free_python_runtime_without_local_disk():
     config = yaml.safe_load(
         (ROOT / "render.yaml").read_text(encoding="utf-8")
     )
     service = config["services"][0]
 
+    assert service["runtime"] == "python"
+    assert service["plan"] == "free"
     assert service["healthCheckPath"] == "/healthz"
-    assert service["disk"]["mountPath"] == "/var/data"
+    assert "disk" not in service
 
+    env_keys = {item["key"] for item in service["envVars"]}
+    assert "LTA_AUDIT_DB_URL" in env_keys
+    assert "LTA_AUDIT_DB_AUTH_TOKEN" in env_keys
+    assert "LTA_HMAC_AUDIT_DB_URL" in env_keys
+    assert "LTA_HMAC_AUDIT_DB_AUTH_TOKEN" in env_keys
 
 
 def test_compose_config_uses_persistent_sqlite_storage():
