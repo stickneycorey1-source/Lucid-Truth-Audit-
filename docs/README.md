@@ -10,6 +10,7 @@ This index describes the maintained documentation for the current application bu
 | [Architecture](ARCHITECTURE.md) | Engineering and security | Request path, trust boundaries, audit integrity, storage, readiness |
 | [API reference](API_REFERENCE.md) | Integrators | Routes, access roles, and behavior |
 | [Testing and CI](TESTING.md) | Maintainers | Local test commands, workflow scope, and evidence interpretation |
+| [Environment and credential boundaries](ENVIRONMENT_CONFIGURATION.md) | Operators and maintainers | Production, staging, CI, and preview secret scopes and safe change sequence |
 | [Security review — 2026-12-10](SECURITY_REVIEW_2026-12-10.md) | Security reviewers | Scoped static review of HMAC key rotation and deployment risks |
 | [Validation and benchmarks](VALIDATION_AND_BENCHMARKS.md) | Engineering leadership and operators | CI runs, Render deployment evidence, Agent Ready results, and open gates |
 | [Release notes — application build 2.4.1](RELEASE_NOTES_v2.4.1.md) | Maintainers and users | Deployed changes and publication boundary |
