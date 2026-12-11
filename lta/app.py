@@ -456,7 +456,7 @@ def _unpack_verify_result(raw_result: Any) -> Tuple[bool, Optional[int], Optiona
 @asynccontextmanager
 async def _app_lifespan(fastapi_app: FastAPI):
     runtime: Optional[GatewayRuntime] = getattr(fastapi_app.state, "lta_runtime", None)
-    logger.info("Lucid-Truth-Audit startup complete")
+    logger.info("Truvell startup complete")
     try:
         yield
     finally:
@@ -625,7 +625,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         logger.warning("LTA_ENABLE_TEST_HOOKS is ON: simulated-leak hooks are active. Do not use in production.")
 
     fastapi_app = FastAPI(
-        title="Lucid-Truth-Audit Gateway",
+        title="Truvell Gateway",
         version=LTA_VERSION,
         docs_url=docs_url,
         redoc_url=redoc_url,
@@ -1676,3 +1676,14 @@ async def _lta_request_validation_handler(request, exc):
         if isinstance(o, (list, tuple)): return [_clean(v) for v in o]
         return o
     return _LtaJsonResp(status_code=422, content={"detail": _clean(exc.errors())})
+
+
+@app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
+async def truvell_root():
+    return {
+        "service": "Truvell",
+        "status": "operational",
+        "docs": "/docs",
+        "openapi": "/openapi.json",
+        "readiness": "/readyz",
+    }

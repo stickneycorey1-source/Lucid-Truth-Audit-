@@ -3,6 +3,9 @@ name: Smoketest
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   smoketest:
     runs-on: ubuntu-latest

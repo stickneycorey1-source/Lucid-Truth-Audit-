@@ -57,10 +57,23 @@ def _sanitize_header_value(value: str, fallback: str) -> str:
 
 
 app = FastAPI(
-    title="Lucid-Truth-Audit",
+    title="Truvell",
     version=FRAMEWORK_VERSION,
     description="Production Deterministic AI Security, PII Redaction, Evidence Chain, and FMCSA Fleet Compliance Engine",
 )
+
+@app.middleware("http")
+async def truvell_robots_and_brand_headers(request, call_next):
+    response = await call_next(request)
+    host = request.headers.get("host", "").lower()
+    if "onrender.com" in host:
+        response.headers["X-Robots-Tag"] = "noindex, nofollow"
+    else:
+        for hdr in list(response.headers.keys()):
+            if hdr.lower() == "x-robots-tag":
+                del response.headers[hdr]
+    response.headers.setdefault("X-Powered-By", "Truvell")
+    return response
 
 # Configurable CORS allowlist for external portals (e.g., Vercel React frontend)
 _cors_raw = os.getenv("LUCID_CORS_ORIGINS", "").strip()
@@ -444,7 +457,7 @@ def _get_evidence_store() -> EvidenceChainStore:
 
 # --- Portal, Health & Core Endpoints ---
 
-@app.get("/", include_in_schema=False)
+@app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
 async def serve_web_portal():
     portal_path = Path(__file__).resolve().parent.parent / "static" / "index.html"
     return FileResponse(portal_path)
