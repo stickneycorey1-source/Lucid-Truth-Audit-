@@ -1,4 +1,4 @@
-# Lucid-Truth-Audit (LTA)
+# Truvell (LTA)
 
 [![CI — Python 3.11 and simulator](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/ci.yml/badge.svg?branch=main&label=CI)](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/ci.yml)
 [![Pytest](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/pytest.yml/badge.svg?branch=main&label=Pytest)](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/pytest.yml)
@@ -16,7 +16,7 @@
 
 **Evidence-oriented security and governance infrastructure for applications that use large language models.**
 
-Lucid-Truth-Audit (LTA) is a Python/FastAPI service that applies configurable request controls, tenant-scoped governance records, and verifiable audit metadata to LLM application traffic. It provides authenticated guard and chat-completions routes, shadow ingestion, audit-chain verification, and governance APIs.
+Truvell (LTA) is a Python/FastAPI service that applies configurable request controls, tenant-scoped governance records, and verifiable audit metadata to LLM application traffic. It provides authenticated guard and chat-completions routes, shadow ingestion, audit-chain verification, and governance APIs.
 
 The project is designed to support engineering controls and evidence collection. It is not a legal conformity assessment, certification, or guarantee that an AI system is safe or compliant.
 
@@ -187,7 +187,7 @@ The latest `main` commit (`eef01979168fbd790fee8ad37d3d6364dfc77dd9`) is deploye
 
 | Workflow | Run | Result |
 |---|---:|---|
-| Lucid-Truth-Audit CI | [run 48252676739](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48252676739) | Success |
+| Truvell CI | [run 48252676739](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48252676739) | Success |
 | pytest | [run 48252676434](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48252676434) | Success |
 | Security & Audit Test Suite | [run 48252676685](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48252676685) | Success |
 | CI — Pytest & Branch Coverage | [run 48252676426](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48252676426) | Success |

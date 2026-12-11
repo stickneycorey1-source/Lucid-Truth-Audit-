@@ -2,7 +2,7 @@
 
 ## Project purpose
 
-Lucid-Truth-Audit (LTA) is a Python/FastAPI gateway and governance evidence service for applications using large language models. It provides authenticated request controls, policy evaluation, tenant-scoped governance records, audit-chain verification, and operational endpoints.
+Truvell (LTA) is a Python/FastAPI gateway and governance evidence service for applications using large language models. It provides authenticated request controls, policy evaluation, tenant-scoped governance records, audit-chain verification, and operational endpoints.
 
 ## Installation
 

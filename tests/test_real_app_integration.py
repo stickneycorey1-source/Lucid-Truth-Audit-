@@ -200,7 +200,7 @@ def test_public_agent_discovery_documents(real_lta_client: TestClient) -> None:
     agents = real_lta_client.get("/AGENTS.md")
 
     assert llms.status_code == 200
-    assert "# Lucid-Truth-Audit" in llms.text
+    assert "# Truvell" in llms.text
     assert robots.status_code == 200
     assert "Sitemap:" in robots.text
     assert sitemap.status_code == 200
@@ -220,11 +220,11 @@ def test_homepage_markdown_negotiation_and_glossary(real_lta_client: TestClient)
 
     assert markdown.status_code == 200
     assert markdown.headers["content-type"].startswith("text/markdown")
-    assert "# Lucid-Truth-Audit" in markdown.text
+    assert "# Truvell" in markdown.text
     assert html.status_code == 200
     assert html.headers["content-type"].startswith("text/html")
     assert 'rel="alternate"' in html.headers.get("link", "")
     assert glossary.status_code == 200
     assert "Terminology glossary" in glossary.text
     assert glossary_markdown.status_code == 200
-    assert "# Lucid-Truth-Audit glossary" in glossary_markdown.text
+    assert "# Truvell glossary" in glossary_markdown.text

@@ -1,12 +1,12 @@
 ---
-title: Lucid-Truth-Audit terminology glossary
+title: Truvell terminology glossary
 description: Definitions for LTA architecture, security, and audit evidence terms.
 permalink: /glossary/
 dateModified: 2026-12-08
 last_updated: 2026-12-08
 ---
 
-# Lucid-Truth-Audit glossary
+# Truvell glossary
 
 ## Audit ledger
 An append-only record store for audit events. LTA's primary ledger uses a hash-linked sequence so later verification can detect unauthorized changes to recorded entries.

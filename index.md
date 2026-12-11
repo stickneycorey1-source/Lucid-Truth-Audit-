@@ -1,11 +1,11 @@
 ---
-title: Lucid-Truth-Audit | Evidence before assurance
+title: Truvell | Evidence before assurance
 description: Evidence-oriented AI security and governance gateway for LLM applications.
 dateModified: 2026-12-09
 last_updated: 2026-12-09
 ---
 
-# Lucid-Truth-Audit
+# Truvell
 
 > Evidence before assurance. A Python/FastAPI gateway for authenticated request controls, policy evaluation, tenant-scoped governance records, and verifiable audit metadata around applications using large language models.
 

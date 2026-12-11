@@ -1,4 +1,4 @@
-# Lucid-Truth-Audit
+# Truvell
 
 > Evidence-oriented AI security and governance gateway for applications using large language models. LTA provides authenticated request controls, policy evaluation, tenant-scoped governance records, and verifiable audit metadata.
 

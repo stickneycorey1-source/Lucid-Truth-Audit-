@@ -1,4 +1,4 @@
-"""Lucid-Truth-Audit (v2.4.1) FastAPI enterprise AI security & compliance gateway."""
+"""Truvell (v2.4.1) FastAPI enterprise AI security & compliance gateway."""
 
 from __future__ import annotations
 
@@ -465,7 +465,7 @@ async def _app_lifespan(fastapi_app: FastAPI):
                 runtime.audit_ledger.close()
             except Exception as exc:
                 logger.warning("Error closing audit ledger during shutdown: %s", exc)
-        logger.info("Lucid-Truth-Audit shutdown complete")
+        logger.info("Truvell shutdown complete")
 
 
 class _PayloadTooLargeError(Exception):
@@ -633,12 +633,21 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         lifespan=_app_lifespan,
     )
 
+    @fastapi_app.middleware("http")
+    async def truvell_hdrs(req, call_next):
+        r = await call_next(req)
+        if "onrender.com" in req.headers.get("host","").lower(): r.headers["X-Robots-Tag"] = "noindex, nofollow"
+        else: [r.headers.__delitem__(k) for k in list(r.headers) if k.lower()=="x-robots-tag"]
+        r.headers["X-Powered-By"] = "Truvell"
+        return r
+
+
     # Serve the public landing page and the browser console from the same origin
     # as the API. This keeps dashboard requests same-origin and avoids a stale,
     # separately deployed portal contract.
     public_dir = Path(__file__).resolve().parent.parent / "public"
 
-    @fastapi_app.get("/", include_in_schema=False)
+    @fastapi_app.api_route("/", methods=["GET","HEAD"], include_in_schema=False)
     async def serve_homepage(request: Request) -> FileResponse:
         alternate = {"Link": '</index.md>; rel="alternate"; type="text/markdown"'}
         if "text/markdown" in request.headers.get("accept", "").lower():
@@ -1320,7 +1329,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             "lta_audit": lta_audit_meta,
         }
 
-    @fastapi_app.get("/healthz")
+    @fastapi_app.api_route("/healthz", methods=["GET","HEAD"])
     async def healthz() -> Dict[str, Any]:
         packs = policy_engine.list_packs()
         return {
@@ -1330,7 +1339,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             "policies_loaded": len(packs),
         }
 
-    @fastapi_app.get("/readyz")
+    @fastapi_app.api_route("/readyz", methods=["GET","HEAD"])
     async def readyz(response: Response) -> Dict[str, Any]:
         ledger_ok = await run_in_threadpool(audit_ledger.ping)
         hmac_configured = bool(cfg.audit_hmac_key) or is_turso_url(cfg.hmac_audit_db_path)
