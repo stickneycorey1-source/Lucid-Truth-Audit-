@@ -1,8 +1,8 @@
-# Lucid-Truth-Audit — Product Overview
+# Truvell — Product Overview
 
 ## One-sentence description
 
-Lucid-Truth-Audit (LTA) is an application-layer AI security and governance service that combines configurable LLM request controls, tenant-scoped governance records, and cryptographically verifiable audit metadata.
+Truvell (LTA) is an application-layer AI security and governance service that combines configurable LLM request controls, tenant-scoped governance records, and cryptographically verifiable audit metadata.
 
 ## The problem it addresses
 
@@ -45,7 +45,7 @@ LTA can support technical evidence collection and governance workflows that an o
 
 ## Current release and links
 
-- [Latest release: v2.4.0](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/releases/tag/v2.4.0)
+- [Latest release: v2.4.0](https://github.com/stickneycorey1-source/Truvell/releases/tag/v2.4.0)
 - [Live website](https://lucid-truth-audit.onrender.com/)
 - [Read-only governance console](https://lucid-truth-audit.onrender.com/dashboard)
 - [API reference](API_REFERENCE.md)

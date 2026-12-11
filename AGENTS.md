@@ -31,7 +31,7 @@ Truvell (LTA) is a Python/FastAPI gateway and governance evidence service for ap
 - Distinguish local tests, CI tests, staging integration checks, and production observations.
 - Never convert a staging result into a production claim.
 - Never claim legal conformity, certification, or guaranteed AI safety. LTA is technical infrastructure, not a legal opinion or conformity assessment.
-- Review the [README](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/README.md), [architecture](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/ARCHITECTURE.md), [API reference](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/API_REFERENCE.md), and relevant validation record before changing behavior.
+- Review the [README](https://github.com/stickneycorey1-source/Truvell/blob/main/README.md), [architecture](https://github.com/stickneycorey1-source/Truvell/blob/main/docs/ARCHITECTURE.md), [API reference](https://github.com/stickneycorey1-source/Truvell/blob/main/docs/API_REFERENCE.md), and relevant validation record before changing behavior.
 
 ## Security rules
 

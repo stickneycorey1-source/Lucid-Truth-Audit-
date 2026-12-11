@@ -4,28 +4,28 @@
 
 Current evidence status (2026-12-09): production application version 2.4.0 includes the fail-closed policy-regex startup validation introduced in commit 1521b02. Direct production probes returned /healthz status ok and /readyz ready true with database, ledger, HMAC audit, and shared rate-limiter checks true. The homepage, glossary, /index.md, /llms.txt, and /llms-full.txt were fetched successfully. /openapi.json returns 404 by design. Render reports a Free plan and one instance. Turso preview checks verified 9 primary-ledger entries and 2 HMAC entries, including checkpoint creation and verification; five concurrent guard requests returned HTTP 200 on one preview instance only. Two-instance concurrency, controlled failure/recovery, restart/redeploy acceptance, backup recovery, and production Turso activation remain open. SQLite remains the production assumption. No CodSpeed performance baseline is published.
 
-The interactive OpenAPI schema endpoint remains disabled by design; use the maintained Markdown [API reference](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/API_REFERENCE.md).
+The interactive OpenAPI schema endpoint remains disabled by design; use the maintained Markdown [API reference](https://github.com/stickneycorey1-source/Truvell/blob/main/docs/API_REFERENCE.md).
 
 Important limit: a hash or signature can support integrity verification but cannot independently prove factual truth, source authority, completeness, legal currency, or correct interpretation. LTA does not certify EU AI Act compliance or replace legal review.
 
 ## Project documentation
 
 - [Project website](https://lucid-truth-audit.onrender.com/)
-- [Source repository](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-)
-- [README and quickstart](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/README.md)
-- [API reference](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/API_REFERENCE.md)
-- [Architecture and trust boundaries](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/ARCHITECTURE.md)
+- [Source repository](https://github.com/stickneycorey1-source/Truvell)
+- [README and quickstart](https://github.com/stickneycorey1-source/Truvell/blob/main/README.md)
+- [API reference](https://github.com/stickneycorey1-source/Truvell/blob/main/docs/API_REFERENCE.md)
+- [Architecture and trust boundaries](https://github.com/stickneycorey1-source/Truvell/blob/main/docs/ARCHITECTURE.md)
 - [Terminology glossary](https://lucid-truth-audit.onrender.com/glossary)
 - [Agent instructions](https://lucid-truth-audit.onrender.com/AGENTS.md)
 - [Expanded LLM context](https://lucid-truth-audit.onrender.com/llms-full.txt)
 
 ## Validation and release evidence
 
-- [Validation and benchmark record](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/VALIDATION_AND_BENCHMARKS.md)
-- [Turso remote-storage guide](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/TURSO_REMOTE_STORAGE.md)
-- [Turso validation evidence](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/TURSO_REMOTE_STORAGE_VALIDATION.md)
-- [GitHub Actions runs](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions)
-- [Open release gates](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/issues/50)
+- [Validation and benchmark record](https://github.com/stickneycorey1-source/Truvell/blob/main/docs/VALIDATION_AND_BENCHMARKS.md)
+- [Turso remote-storage guide](https://github.com/stickneycorey1-source/Truvell/blob/main/docs/TURSO_REMOTE_STORAGE.md)
+- [Turso validation evidence](https://github.com/stickneycorey1-source/Truvell/blob/main/docs/TURSO_REMOTE_STORAGE_VALIDATION.md)
+- [GitHub Actions runs](https://github.com/stickneycorey1-source/Truvell/actions)
+- [Open release gates](https://github.com/stickneycorey1-source/Truvell/issues/50)
 
 ## Public machine-readable endpoints
 

@@ -1,7 +1,7 @@
 # Validation and Benchmarks
 
 **Evidence date:** 2026-12-09  
-**Repository:** `stickneycorey1-source/Lucid-Truth-Audit-`  
+**Repository:** `stickneycorey1-source/Truvell`  
 **Latest main commit observed:** `eef01979168fbd790fee8ad37d3d6364dfc77dd9` (documentation-only). The application security fix included in this source tree was introduced in `1521b02d86c194d429a1358369baa571edf9ece8`.
 
 ## Executive summary
@@ -16,12 +16,12 @@ All six workflows completed successfully for deployed main commit `eef0197`:
 
 | Workflow | Run | Result |
 |---|---:|---|
-| Lucid-Truth-Audit CI | [run 48252676739](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48252676739) | Success |
-| pytest | [run 48252676434](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48252676434) | Success |
-| Security & Audit Test Suite | [run 48252676685](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48252676685) | Success |
-| CI — Pytest & Branch Coverage | [run 48252676426](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48252676426) | Success |
-| CodeQL Advanced | [run 48252676415](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48252676415) | Success |
-| GitHub Pages | [run 48252676449](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48252676449) | Success |
+| Truvell CI | [run 48252676739](https://github.com/stickneycorey1-source/Truvell/actions/runs/48252676739) | Success |
+| pytest | [run 48252676434](https://github.com/stickneycorey1-source/Truvell/actions/runs/48252676434) | Success |
+| Security & Audit Test Suite | [run 48252676685](https://github.com/stickneycorey1-source/Truvell/actions/runs/48252676685) | Success |
+| CI — Pytest & Branch Coverage | [run 48252676426](https://github.com/stickneycorey1-source/Truvell/actions/runs/48252676426) | Success |
+| CodeQL Advanced | [run 48252676415](https://github.com/stickneycorey1-source/Truvell/actions/runs/48252676415) | Success |
+| GitHub Pages | [run 48252676449](https://github.com/stickneycorey1-source/Truvell/actions/runs/48252676449) | Success |
 
 These results establish that the configured workflows passed for the identified commit. They do not establish that every test file, every live integration, every adversarial condition, or production configuration has been exercised.
 
@@ -47,7 +47,7 @@ The detailed run notes and production boundary are in [TURSO_REMOTE_STORAGE_VALI
 Render reports latest deployment `dep-dccg7euk1f9s73ad9aq0` as `live` on main commit `eef01979168fbd790fee8ad37d3d6364dfc77dd9` (documentation-only). The deployed source includes the application security fix introduced in `1521b02d86c194d429a1358369baa571edf9ece8`.
 
 Fresh production fetches on 2026-12-09 returned:
-- Homepage: fetched successfully; title `Lucid-Truth-Audit | Evidence before assurance`.
+- Homepage: fetched successfully; title `Truvell | Evidence before assurance`.
 - Discovery resources: `/glossary`, `/index.md`, `/llms.txt`, and `/llms-full.txt` fetched successfully.
 - Hosting: Render reports the service on the Free plan with one instance; this is not a high-availability or multi-instance configuration.
 - `/healthz`: `{"status":"ok","service":"lucid-truth-audit","version":"2.4.0","policies_loaded":4}`.
@@ -83,7 +83,7 @@ Use an isolated staging environment. Never load-test production or disclose API 
 
 ## Open release gates
 
-Track and close the live integration gates in [issue #50](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/issues/50):
+Track and close the live integration gates in [issue #50](https://github.com/stickneycorey1-source/Truvell/issues/50):
 
 - Two independent application instances writing concurrently to the same primary and HMAC Turso stores, followed by complete sequence and chain verification.
 - Controlled database connectivity failure and recovery, with fail-closed behavior and no silent local fallback.

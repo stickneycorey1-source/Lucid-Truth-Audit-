@@ -47,11 +47,11 @@ SQLite is the default and current production assumption. An opt-in Turso backend
 ## Primary links
 
 - Website: https://lucid-truth-audit.onrender.com/
-- Repository: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-
-- README: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/README.md
-- API reference: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/API_REFERENCE.md
-- Architecture: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/ARCHITECTURE.md
-- Validation and benchmarks: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/VALIDATION_AND_BENCHMARKS.md
-- Turso guide: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/TURSO_REMOTE_STORAGE.md
-- Turso validation: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/TURSO_REMOTE_STORAGE_VALIDATION.md
-- Release gates: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/issues/50
+- Repository: https://github.com/stickneycorey1-source/Truvell
+- README: https://github.com/stickneycorey1-source/Truvell/blob/main/README.md
+- API reference: https://github.com/stickneycorey1-source/Truvell/blob/main/docs/API_REFERENCE.md
+- Architecture: https://github.com/stickneycorey1-source/Truvell/blob/main/docs/ARCHITECTURE.md
+- Validation and benchmarks: https://github.com/stickneycorey1-source/Truvell/blob/main/docs/VALIDATION_AND_BENCHMARKS.md
+- Turso guide: https://github.com/stickneycorey1-source/Truvell/blob/main/docs/TURSO_REMOTE_STORAGE.md
+- Turso validation: https://github.com/stickneycorey1-source/Truvell/blob/main/docs/TURSO_REMOTE_STORAGE_VALIDATION.md
+- Release gates: https://github.com/stickneycorey1-source/Truvell/issues/50

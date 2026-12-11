@@ -1,6 +1,6 @@
 # Regulatory Policy Packs & Detection Vectors
 
-Lucid-Truth-Audit (`v2.4.1`) evaluates requests and upstream responses against domain-specific YAML policy packs loaded from `LTA_POLICY_DIR` (default `policies`).
+Truvell (`v2.4.1`) evaluates requests and upstream responses against domain-specific YAML policy packs loaded from `LTA_POLICY_DIR` (default `policies`).
 
 ---
 

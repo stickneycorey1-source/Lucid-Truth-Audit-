@@ -2,7 +2,7 @@
 
 ## System purpose
 
-Lucid-Truth-Audit is a FastAPI service that provides configurable request security controls, an LLM gateway path, audit evidence handling, and tenant-scoped governance records. It is an application-layer control and evidence component; it is not a model, identity provider, legal decision-maker, or conformity-assessment body.
+Truvell is a FastAPI service that provides configurable request security controls, an LLM gateway path, audit evidence handling, and tenant-scoped governance records. It is an application-layer control and evidence component; it is not a model, identity provider, legal decision-maker, or conformity-assessment body.
 
 ## Logical request path
 

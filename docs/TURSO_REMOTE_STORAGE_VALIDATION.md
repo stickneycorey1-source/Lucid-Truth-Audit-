@@ -1,7 +1,7 @@
 # Turso Remote Audit Storage — Validation Record
 
 **Record date:** 2026-12-08  
-**Merged change:** [PR #47](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/pull/47)  
+**Merged change:** [PR #47](https://github.com/stickneycorey1-source/Truvell/pull/47)  
 **Merge commit:** `6541b67d2ef13522ab750a4aa8d2586a0f116734`  
 **Preview candidate:** `5a17b4bacb53847ae3008ad6bb758faedf42d921`
 
@@ -18,12 +18,12 @@ The remote Turso integration is merged and passed all six post-merge GitHub Acti
 - PR #47 merged into `main`.
 - Merge commit: `6541b67d2ef13522ab750a4aa8d2586a0f116734`.
 - All six GitHub Actions runs for the merge commit completed successfully:
-  - pytest #321 — [run](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48141176268)
-  - CodeQL Advanced #256 — [run](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48141176256)
-  - Security & Audit Test Suite #270 — [run](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48141176245)
-  - CI — Pytest & Branch Coverage #356 — [run](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48141176163)
-  - Lucid-Truth-Audit CI #990 — [run](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48141176116)
-  - GitHub Pages deployment #72 — [run](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48141176444)
+  - pytest #321 — [run](https://github.com/stickneycorey1-source/Truvell/actions/runs/48141176268)
+  - CodeQL Advanced #256 — [run](https://github.com/stickneycorey1-source/Truvell/actions/runs/48141176256)
+  - Security & Audit Test Suite #270 — [run](https://github.com/stickneycorey1-source/Truvell/actions/runs/48141176245)
+  - CI — Pytest & Branch Coverage #356 — [run](https://github.com/stickneycorey1-source/Truvell/actions/runs/48141176163)
+  - Truvell CI #990 — [run](https://github.com/stickneycorey1-source/Truvell/actions/runs/48141176116)
+  - GitHub Pages deployment #72 — [run](https://github.com/stickneycorey1-source/Truvell/actions/runs/48141176444)
 
 ### Authenticated preview validation
 
@@ -81,7 +81,7 @@ Automated tests for SQLite multi-instance writes and simulated expired-stream/re
 - [Remote Turso storage setup and activation gate](TURSO_REMOTE_STORAGE.md)
 - [System architecture](ARCHITECTURE.md)
 - [API reference](API_REFERENCE.md)
-- [PR #47 implementation and review history](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/pull/47)
+- [PR #47 implementation and review history](https://github.com/stickneycorey1-source/Truvell/pull/47)
 
 ## Follow-up production deployment and endpoint probe — 2026-12-08
 

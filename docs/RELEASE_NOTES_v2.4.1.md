@@ -1,4 +1,4 @@
-# Lucid-Truth-Audit v2.4.1 — patch release candidate
+# Truvell v2.4.1 — patch release candidate
 
 **Status:** Proposed release candidate. This document does not announce a published GitHub release or production deployment.
 
@@ -22,7 +22,7 @@ v2.4.1 is intended as a focused patch release following v2.4.0. It carries forwa
 
 ## Known limitations and release gates
 
-This patch candidate does **not** close the operational gates tracked in [issue #50](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/issues/50). In particular:
+This patch candidate does **not** close the operational gates tracked in [issue #50](https://github.com/stickneycorey1-source/Truvell/issues/50). In particular:
 
 - Production Turso activation is not verified; SQLite remains the production storage assumption.
 - True two-instance concurrent append/read verification is outstanding.
@@ -34,4 +34,4 @@ Accordingly, v2.4.1 must not be marketed as enterprise general availability or a
 
 ## Publication
 
-Do not create the v2.4.1 tag or GitHub release until the release PR checks pass and the maintainer approves publication. The latest published release remains [v2.4.0](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/releases/tag/v2.4.0).
+Do not create the v2.4.1 tag or GitHub release until the release PR checks pass and the maintainer approves publication. The latest published release remains [v2.4.0](https://github.com/stickneycorey1-source/Truvell/releases/tag/v2.4.0).
