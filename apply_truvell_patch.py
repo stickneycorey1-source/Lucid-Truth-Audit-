@@ -60,12 +60,12 @@ def patch_app_file(path: Path) -> bool:
     updated = route_pattern.sub(_upgrade_route, updated)
 
     updated = re.sub(
-        r'(title\s*=\s*["\'])Lucid-Truth-Audit([^"\']*)(["\'])',
+        r'(title\s*=\s*["\'])Truvell([^"\']*)(["\'])',
         r'\1Truvell\2\3',
         updated,
     )
     updated = updated.replace(
-        "Lucid-Truth-Audit startup complete",
+        "Truvell startup complete",
         "Truvell startup complete",
     )
 
@@ -134,7 +134,7 @@ def scrub_readme_badges() -> None:
 def main() -> None:
     targets = [p for p in [ROOT / "lta" / "app.py", ROOT / "app" / "main.py"] if p.exists()]
     if not targets:
-        print("[ERROR] Run from inside Lucid-Truth-Audit- repo root.")
+        print("[ERROR] Run from inside Truvell repo root.")
         sys.exit(1)
 
     for target in targets:

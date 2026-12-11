@@ -26,7 +26,7 @@ def _clean_secret(name: str) -> str:
 
 
 def _base_url() -> str:
-    raw = os.environ.get("LTA_BASE_URL", "https://lucid-truth-audit.onrender.com").strip()
+    raw = os.environ.get("LTA_BASE_URL", "https://truvell.ai").strip()
     return raw.rstrip("/")
 
 
@@ -88,7 +88,7 @@ def _write_html_report(
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>Lucid-Truth-Audit Smoketest Report</title>
+  <title>Truvell Smoketest Report</title>
   <style>
     body {{ font-family: system-ui, -apple-system, sans-serif; margin: 24px; color: #111827; }}
     table {{ border-collapse: collapse; width: 100%; margin-top: 16px; }}
@@ -97,7 +97,7 @@ def _write_html_report(
   </style>
 </head>
 <body>
-  <h1>Lucid-Truth-Audit Smoketest Report</h1>
+  <h1>Truvell Smoketest Report</h1>
   <p><strong>Target:</strong> {html.escape(base_url)} | <strong>Result:</strong> {passed_count}/{total_count} passed</p>
   <table>
     <thead>

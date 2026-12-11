@@ -468,7 +468,7 @@ async def health_check():
     stats = audit_ledger.get_summary_stats()
     return {
         "status": "healthy",
-        "framework": "Lucid-Truth-Audit",
+        "framework": "Truvell",
         "version": FRAMEWORK_VERSION,
         "ledger_records": stats["ledger_records"],
         "latest_hash_prefix": stats["latest_hash_prefix"],

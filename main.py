@@ -16,7 +16,7 @@ BASE_INSTRUCTIONS = (
 )
 
 app = FastAPI(
-    title="Lucid-Truth-Audit Legacy Core",
+    title="Truvell Legacy Core",
     version="2.0.2",
     description="Deterministic Vector 1 Prompt Injection & Output Boundary Guardrail",
 )

@@ -139,7 +139,7 @@ class ShadowIngestBody(BaseModel):
 
 
 def build_ledger_test_app(ledger: HashChainedAuditLedger) -> FastAPI:
-    app = FastAPI(title="Lucid-Truth-Audit Ledger Test App")
+    app = FastAPI(title="Truvell Ledger Test App")
 
     @app.exception_handler(HTTPException)
     async def http_exception_handler(_request: Request, exc: HTTPException) -> JSONResponse:

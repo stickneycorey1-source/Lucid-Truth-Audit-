@@ -5,7 +5,7 @@ import os
 
 # Page Config
 st.set_page_config(
-    page_title="Lucid-Truth-Audit CISO Telemetry",
+    page_title="Truvell CISO Telemetry",
     page_icon="🛡️",
     layout="wide"
 )
@@ -24,7 +24,7 @@ def load_audit_data():
     return df
 
 # Header
-st.title("🛡️ Lucid-Truth-Audit: CISO Telemetry & Compliance Ledger")
+st.title("🛡️ Truvell: CISO Telemetry & Compliance Ledger")
 st.markdown("**The Stickney Audit Mandate** — Real-time edge threat interception, PII masking, and token-cost protection.")
 
 # Load Data

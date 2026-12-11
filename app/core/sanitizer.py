@@ -156,7 +156,7 @@ class SanitizationResult(BaseModel):
 class InputSanitizer:
     """
     Deterministic Unicode sanitization and UTS #39 homoglyph detection engine
-    for Lucid-Truth-Audit.
+    for Truvell.
     """
 
     def __init__(self, preferred_aliases: list[str] | None = None) -> None:

@@ -1,5 +1,5 @@
 
-"""Lucid Truth Audit — Evidence Chain Engine v1.0.
+"""Truvell — Evidence Chain Engine v1.0.
 
 Creates reproducible, hash-linked evidence chains:
 claim -> source data -> scoring rule -> test -> counterexample -> conclusion.

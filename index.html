@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="Truvell: evidence-oriented AI security and governance gateway.">
 <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
-<link rel="canonical" href="https://stickneycorey1-source.github.io/Lucid-Truth-Audit-/">
+<link rel="canonical" href="https://stickneycorey1-source.github.io/Truvell/">
 <link rel="alternate" type="text/markdown" href="index.md">
 <link rel="describedby" href="llms.txt">
 <meta property="og:title" content="Truvell — Evidence before assurance">
 <meta property="og:description" content="Evidence-oriented AI security and governance gateway for LLM applications.">
 <meta property="og:type" content="website">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Truvell","description":"Evidence-oriented AI security and governance gateway for LLM applications.","url":"https://stickneycorey1-source.github.io/Lucid-Truth-Audit-/","applicationCategory":"SecurityApplication","operatingSystem":"Cross-platform","softwareVersion":"2.4.0","codeRepository":"https://github.com/stickneycorey1-source/Lucid-Truth-Audit-"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Truvell","description":"Evidence-oriented AI security and governance gateway for LLM applications.","url":"https://stickneycorey1-source.github.io/Truvell/","applicationCategory":"SecurityApplication","operatingSystem":"Cross-platform","softwareVersion":"2.4.0","codeRepository":"https://github.com/stickneycorey1-source/Truvell"}</script>
 <title>Truvell — Evidence before assurance</title>
 <style>
 :root{color-scheme:dark;--bg:#090c0b;--panel:#121a15;--line:#2b3b30;--text:#edf4ef;--muted:#a9b7ad;--green:#b6f36a}
@@ -19,17 +19,19 @@
 main{max-width:980px;margin:auto;padding:64px 24px}h1{font-size:clamp(2.5rem,7vw,4.8rem);line-height:1.02;letter-spacing:-.06em;margin:12px 0 20px}h1 span,a{color:var(--green)}p{color:var(--muted)}.eyebrow{color:var(--green);font-size:.78rem;font-weight:800;letter-spacing:.15em;text-transform:uppercase}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:28px 0}.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px}.card h2{font-size:1.05rem;margin:0 0 8px}.links{display:flex;flex-wrap:wrap;gap:12px;margin:24px 0}.links a{border:1px solid var(--line);border-radius:8px;padding:10px 14px;text-decoration:none}.notice{border-left:3px solid var(--green);padding:4px 0 4px 16px;margin:28px 0}footer{border-top:1px solid var(--line);margin-top:50px;padding-top:20px;color:var(--muted);font-size:.85rem}
 </style>
+
+  <link rel="alternate" type="text/plain" title="LLMs.txt" href="/llms.txt" />
 </head>
 <body><main>
 <div class="eyebrow">AI security · governance · evidence</div>
 <h1>Evidence before <span>assurance.</span></h1>
 <p>Truvell (LTA) is a Python/FastAPI gateway for authenticated request controls, policy evaluation, tenant-scoped governance records, and verifiable audit metadata around LLM applications.</p>
 <div class="links">
-<a href="https://lucid-truth-audit.onrender.com/">Open project website</a>
-<a href="https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/README.md">README and quickstart</a>
-<a href="https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/API_REFERENCE.md">API reference</a>
-<a href="https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/ARCHITECTURE.md">Architecture</a>
-<a href="https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/VALIDATION_AND_BENCHMARKS.md">Validation evidence</a>
+<a href="https://truvell.ai/">Open project website</a>
+<a href="https://github.com/stickneycorey1-source/Truvell/blob/main/README.md">README and quickstart</a>
+<a href="https://github.com/stickneycorey1-source/Truvell/blob/main/docs/API_REFERENCE.md">API reference</a>
+<a href="https://github.com/stickneycorey1-source/Truvell/blob/main/docs/ARCHITECTURE.md">Architecture</a>
+<a href="https://github.com/stickneycorey1-source/Truvell/blob/main/docs/VALIDATION_AND_BENCHMARKS.md">Validation evidence</a>
 </div>
 <div class="grid">
 <article class="card"><h2>Runtime controls</h2><p>API-key authentication, tenant-aware authorization, input validation, normalization, policy evaluation, and configured redaction.</p></article>
@@ -39,11 +41,11 @@ main{max-width:980px;margin:auto;padding:64px 24px}h1{font-size:clamp(2.5rem,7vw
 <div class="notice"><strong>Evidence boundary.</strong><p>Production application version 2.4.0 includes the fail-closed policy-regex startup validation introduced in commit 1521b02. Direct production probes on 2026-12-09 returned /healthz status ok and /readyz ready true, with database, ledger, HMAC audit, and shared rate-limiter checks true. The homepage, glossary, /index.md, /llms.txt, and /llms-full.txt were fetched successfully. The public /openapi.json route returns 404 by design. Render reports a Free plan with one instance. Turso preview checks verified 9 primary-ledger entries and 2 HMAC entries, including checkpoint creation and verification; five concurrent guard requests returned HTTP 200 on one preview instance only. Two-instance concurrency, controlled failure/recovery, restart/redeploy acceptance, backup recovery, and production Turso activation remain unverified. SQLite remains the production storage assumption. No performance baseline is published.</p></div>
 <h2>Technical documentation</h2>
 <ul>
-<li><a href="https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/TURSO_REMOTE_STORAGE.md">Remote Turso setup and activation gate</a></li>
-<li><a href="https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/TURSO_REMOTE_STORAGE_VALIDATION.md">Turso validation record</a></li>
-<li><a href="https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/VALIDATION_AND_BENCHMARKS.md">Validation and benchmark methodology</a></li>
-<li><a href="https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/issues/50">Open live release gates</a></li>
-<li><a href="https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/SECURITY.md">Security policy</a></li>
+<li><a href="https://github.com/stickneycorey1-source/Truvell/blob/main/docs/TURSO_REMOTE_STORAGE.md">Remote Turso setup and activation gate</a></li>
+<li><a href="https://github.com/stickneycorey1-source/Truvell/blob/main/docs/TURSO_REMOTE_STORAGE_VALIDATION.md">Turso validation record</a></li>
+<li><a href="https://github.com/stickneycorey1-source/Truvell/blob/main/docs/VALIDATION_AND_BENCHMARKS.md">Validation and benchmark methodology</a></li>
+<li><a href="https://github.com/stickneycorey1-source/Truvell/issues/50">Open live release gates</a></li>
+<li><a href="https://github.com/stickneycorey1-source/Truvell/blob/main/SECURITY.md">Security policy</a></li>
 </ul>
-<footer>Project documentation site · <a href="https://github.com/stickneycorey1-source/Lucid-Truth-Audit-">GitHub repository</a></footer>
+<footer>Project documentation site · <a href="https://github.com/stickneycorey1-source/Truvell">GitHub repository</a></footer>
 </main></body></html>

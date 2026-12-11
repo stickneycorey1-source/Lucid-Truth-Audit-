@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 # Optional Repository Adapter
 # ---------------------------------------------------------------------------
 # Set USE_REAL_APP=1 and adjust the import below when wiring directly to
-# Lucid-Truth-Audit's FastAPI application instance.
+# Truvell's FastAPI application instance.
 # Example: from app.main import app as real_app
 real_app: FastAPI | None = None
 
@@ -85,7 +85,7 @@ def detect_prompt_injection(normalized_text: str) -> bool:
 
 
 def build_fallback_app() -> FastAPI:
-    app = FastAPI(title="Lucid-Truth-Audit Policy Engine Test App")
+    app = FastAPI(title="Truvell Policy Engine Test App")
 
     @app.exception_handler(HTTPException)
     async def http_exception_handler(_request: Request, exc: HTTPException) -> JSONResponse:

@@ -1,1 +1,1 @@
-"""Lucid-Truth-Audit core governance package."""
+"""Truvell core governance package."""

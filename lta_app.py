@@ -1,4 +1,4 @@
-"""Lucid-Truth-Audit (v2.4.0) FastAPI enterprise AI security & compliance gateway."""
+"""Truvell (v2.4.0) FastAPI enterprise AI security & compliance gateway."""
 
 from __future__ import annotations
 
@@ -260,7 +260,7 @@ def _unpack_verify_result(raw_result: Any) -> Tuple[bool, Optional[int], Optiona
 @asynccontextmanager
 async def _app_lifespan(fastapi_app: FastAPI):
     runtime: Optional[GatewayRuntime] = getattr(fastapi_app.state, "lta_runtime", None)
-    logger.info("Lucid-Truth-Audit startup complete")
+    logger.info("Truvell startup complete")
     try:
         yield
     finally:
@@ -269,7 +269,7 @@ async def _app_lifespan(fastapi_app: FastAPI):
                 runtime.audit_ledger.close()
             except Exception as exc:
                 logger.warning("Error closing audit ledger during shutdown: %s", exc)
-        logger.info("Lucid-Truth-Audit shutdown complete")
+        logger.info("Truvell shutdown complete")
 
 
 
@@ -394,7 +394,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     openapi_url = None if disable_docs else "/openapi.json"
 
     fastapi_app = FastAPI(
-        title="Lucid-Truth-Audit Gateway",
+        title="Truvell Gateway",
         version="2.4.0",
         docs_url=docs_url,
         redoc_url=redoc_url,

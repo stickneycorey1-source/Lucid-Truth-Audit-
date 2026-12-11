@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-Lucid-Truth-Audit (LTA) v2.4.0 — End-to-End Framework Smoke Test Script.
+Truvell (LTA) v2.4.0 — End-to-End Framework Smoke Test Script.
 
 Usage:
-  LTA_BASE_URL="https://lucid-truth-audit.onrender.com" \
+  LTA_BASE_URL="https://truvell.ai" \
   LTA_API_KEY="<your-admin-or-tenant-key>" \
   LTA_SHADOW_KEY="<your-shadow-key>" \
   python smoke_test_lta_v240.py
@@ -196,7 +196,7 @@ def check_audit_verify() -> tuple[bool, Optional[int], str]:
 
 
 def main() -> int:
-    print(f"\n=== Lucid-Truth-Audit (LTA) v2.4.0 Smoke Test ===")
+    print(f"\n=== Truvell (LTA) v2.4.0 Smoke Test ===")
     print(f"Target: {BASE_URL}\n")
 
     checks: List[tuple[str, Callable[[], tuple[bool, Optional[int], str]]]] = [

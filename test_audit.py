@@ -1,4 +1,4 @@
-"""Legacy root-level smoke suite — aligned to Lucid-Truth-Audit v2.0.3 (app.main)."""
+"""Legacy root-level smoke suite — aligned to Truvell v2.0.3 (app.main)."""
 
 from __future__ import annotations
 
