@@ -1,14 +1,17 @@
-
 services:
   - type: web
     name: lucid-truth-audit
-    runtime: docker
-    plan: starter
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn lta.app:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /healthz
     envVars:
       - key: LTA_TENANTS_JSON
         sync: false
       - key: LTA_API_KEY
+        sync: false
+      - key: LTA_API_KEY_PEPPER
         sync: false
       - key: LTA_SHADOW_KEY
         sync: false
@@ -18,27 +21,24 @@ services:
         value: "github-actions"
       - key: LTA_DEFAULT_POLICY
         value: "general_enterprise"
+      # Remote Turso primary audit ledger. Use a dedicated database-scoped token.
       - key: LTA_AUDIT_DB_URL
-        value: "sqlite:////var/data/lta_audit_ledger.db"
+        sync: false
       - key: LTA_AUDIT_DB_AUTH_TOKEN
         sync: false
-      - key: LTA_INQUIRY_DB_PATH
-        value: "/var/data/lta_inquiries.db"
+      # Separate remote Turso database for the HMAC event log and checkpoints.
+      - key: LTA_HMAC_AUDIT_DB_URL
+        sync: false
+      - key: LTA_HMAC_AUDIT_DB_AUTH_TOKEN
+        sync: false
       - key: LTA_CORS_ORIGINS
         value: ""
       - key: LTA_RATE_LIMIT_RPM
         value: "60"
       - key: LTA_GEMINI_MODEL
         value: "gemini-2.5-flash"
+      # Preserve the existing signing key; never generate a replacement during migration.
       - key: AUDIT_HMAC_KEY
-        generateValue: true
-      - key: LTA_HMAC_AUDIT_DB_URL
         sync: false
-      - key: LTA_HMAC_AUDIT_DB_AUTH_TOKEN
-        sync: false
-      - key: AUDIT_DB_PATH
-        value: "/var/data/lta_hmac_audit.db"
-    disk:
-      name: lucid-audit-data
-      mountPath: /var/data
-      sizeGB: 1
+      - key: LTA_INQUIRY_DB_PATH
+        value: "./lta_inquiries.db"
