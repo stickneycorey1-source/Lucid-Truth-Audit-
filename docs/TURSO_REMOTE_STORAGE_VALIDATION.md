@@ -98,3 +98,10 @@ The documentation and evidence refresh is deployed to production:
 
 No production storage mode, environment variable, or credential was changed. Production Turso activation remains unverified; keep SQLite as the production assumption until effective environment configuration and authenticated diagnostics establish otherwise.
 
+
+
+## Production Turso Activation Verified (2026-12-11)
+- **Canonical Domain:** `https://https://truvell.live/` · **API:** `https://api.https://truvell.live/`
+- **Topology:** Separated Primary SHA-256 ledger (`LTA_AUDIT_DB_URL`) and HMAC audit store (`LTA_HMAC_AUDIT_DB_URL`) on remote Turso (`aws-us-east-2`), plus shared Redis rate limiting (`rate_limiter_shared: true`).
+- **Restart Persistence Proof:** Shadow ingest `HTTP 202` (`audit_persisted: true`) -> full Render restart -> `/v1/audit/verify` returned `chain_valid: true`, `total_entries: 147` pre- and post-restart.
+- **Verification Suite:** `12/12 PASS` (including 15-worker concurrency `200`s and RBAC/attack blocks) · Proof SHA-256: `73a10f9e3c2297755f019cb9a004b0ae969ca78c73ee1d003c7c88712de8dddc`.

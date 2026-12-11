@@ -3,7 +3,7 @@
 Truvell (LTA) v2.4.0 — End-to-End Framework Smoke Test Script.
 
 Usage:
-  LTA_BASE_URL="https://truvell.ai" \
+  LTA_BASE_URL="https://https://truvell.live/" \
   LTA_API_KEY="<your-admin-or-tenant-key>" \
   LTA_SHADOW_KEY="<your-shadow-key>" \
   python smoke_test_lta_v240.py

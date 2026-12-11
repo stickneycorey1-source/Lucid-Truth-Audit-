@@ -11,7 +11,7 @@
 
 > **Evidence before assurance.** Truvell sits inline (`/v1/chat/completions`, `/api/v1/guard`) or out-of-band (`/v1/shadow/ingest`) to canonicalize obfuscated prompt injections, redact regulated PII/PHI/PCI, enforce vertical compliance policies, and commit tamper-evident SHA-256 audit proofs without persisting raw prompts.
 
-* **Primary Domain:** `https://truvell.ai` | **API Gateway:** `https://api.truvell.ai`
+* **Primary Domain:** `https://https://truvell.live/` | **API Gateway:** `https://api.https://truvell.live/`
 * **Canonical Docs:** [`SECURITY.md`](./SECURITY.md) · [`PRICING.md`](./PRICING.md) · [`BRAND.md`](./BRAND.md)
 
 ## Core Capabilities
@@ -39,7 +39,7 @@ See **[`SECURITY.md`](./SECURITY.md)** for full details.
 
 ## Quickstart
 ```bash
-curl -X POST "https://api.truvell.ai/api/v1/guard" -H "X-API-Key: $TRUVELL_CLIENT_KEY" -H "Content-Type: application/json" -d '{"model_input":"Confirm BOL #4492 delivery window.","policy_pack":"logistics_fmcsa"}'
+curl -X POST "https://api.https://truvell.live//api/v1/guard" -H "X-API-Key: $TRUVELL_CLIENT_KEY" -H "Content-Type: application/json" -d '{"model_input":"Confirm BOL #4492 delivery window.","policy_pack":"logistics_fmcsa"}'
 ```
 
 ## Canonical Pricing

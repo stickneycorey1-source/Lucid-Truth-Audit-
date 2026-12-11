@@ -18,7 +18,7 @@ from lta.app import create_app
 from lta.config import Settings
 from lta.policy_engine import PolicyEngine
 
-BASE_URL = os.getenv("LTA_BASE_URL", "https://truvell.ai").rstrip("/")
+BASE_URL = os.getenv("LTA_BASE_URL", "https://https://truvell.live/").rstrip("/")
 API_KEY = os.getenv("LTA_API_KEY", "").strip()
 SHADOW_KEY = os.getenv("LTA_SHADOW_KEY", "").strip()
 TIMEOUT = float(os.getenv("LTA_GAP_TIMEOUT_S", "45.0"))

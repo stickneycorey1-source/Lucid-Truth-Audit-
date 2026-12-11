@@ -654,7 +654,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             return FileResponse(
                 public_dir / "index.md",
                 media_type="text/markdown",
-                headers={"Link": '<https://truvell.ai/>; rel="canonical"'},
+                headers={"Link": '<https://https://truvell.live//>; rel="canonical"'},
             )
         return FileResponse(public_dir / "index.html", media_type="text/html", headers=alternate)
 
@@ -663,7 +663,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         return FileResponse(
             public_dir / "index.md",
             media_type="text/markdown",
-            headers={"Link": '<https://truvell.ai/>; rel="canonical"'},
+            headers={"Link": '<https://https://truvell.live//>; rel="canonical"'},
         )
 
     @fastapi_app.get("/glossary", include_in_schema=False)
@@ -672,7 +672,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 
     @fastapi_app.get("/glossary.md", include_in_schema=False)
     async def serve_glossary_markdown() -> FileResponse:
-        return FileResponse(public_dir / "glossary.md", media_type="text/markdown", headers={"Link": '<https://truvell.ai/glossary>; rel="canonical"'})
+        return FileResponse(public_dir / "glossary.md", media_type="text/markdown", headers={"Link": '<https://https://truvell.live//glossary>; rel="canonical"'})
 
     @fastapi_app.get("/dashboard", include_in_schema=False)
     async def serve_dashboard() -> FileResponse:

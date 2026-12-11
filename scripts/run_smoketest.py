@@ -26,7 +26,7 @@ def _clean_secret(name: str) -> str:
 
 
 def _base_url() -> str:
-    raw = os.environ.get("LTA_BASE_URL", "https://truvell.ai").strip()
+    raw = os.environ.get("LTA_BASE_URL", "https://https://truvell.live/").strip()
     return raw.rstrip("/")
 
 

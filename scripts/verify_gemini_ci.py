@@ -4,7 +4,7 @@ import time
 import uuid
 from urllib import error, request
 
-BASE_URL = os.environ.get("LTA_BASE_URL", "https://truvell.ai").rstrip("/")
+BASE_URL = os.environ.get("LTA_BASE_URL", "https://https://truvell.live/").rstrip("/")
 API_KEY = os.environ["LTA_API_KEY"]
 SHADOW_KEY = os.environ["LTA_SHADOW_KEY"]
 
