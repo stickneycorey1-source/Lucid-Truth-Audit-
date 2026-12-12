@@ -595,6 +595,31 @@ class AuditLedger:
                     return False, len(rows), int(row["seq_id"])
 
             if binding_version == 2:
+                if not isinstance(parsed_provenance, dict):
+                    return False, len(rows), int(row["seq_id"])
+                expected_provenance_fields = {
+                    "audit_id": str(row["audit_id"]),
+                    "seq_id": int(row["seq_id"]),
+                    "tenant_id": str(row["tenant_id"]),
+                    "policy_version": str(row["policy_version"]),
+                    "prev_hash": str(row["prev_hash"]),
+                }
+                if any(
+                    parsed_provenance.get(key) != value
+                    for key, value in expected_provenance_fields.items()
+                ):
+                    return False, len(rows), int(row["seq_id"])
+                if parsed_provenance.get("hash_binding_version") != 2:
+                    return False, len(rows), int(row["seq_id"])
+                try:
+                    payload_policy_sha = parsed_payload.get("policy_sha256", "")
+                    payload_config_fp = parsed_payload.get("config_fingerprint", "")
+                    if parsed_provenance.get("policy_sha256", "") != payload_policy_sha:
+                        return False, len(rows), int(row["seq_id"])
+                    if parsed_provenance.get("config_fingerprint", "") != payload_config_fp:
+                        return False, len(rows), int(row["seq_id"])
+                except AttributeError:
+                    return False, len(rows), int(row["seq_id"])
                 provenance_digest = str(pj_sha)
 
             recomputed = _compute_entry_hash(
