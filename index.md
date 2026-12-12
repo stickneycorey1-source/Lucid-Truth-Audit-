@@ -1,49 +1,66 @@
 ---
 title: Truvell | Evidence before assurance
-description: Evidence-oriented AI security and governance gateway for LLM applications.
-dateModified: 2026-12-09
-last_updated: 2026-12-09
+description: Application-layer AI security and governance gateway with request controls and cryptographic audit evidence.
+dateModified: 2026-12-11
+last_updated: 2026-12-11
 ---
 
 # Truvell
 
-> Evidence before assurance. A Python/FastAPI gateway for authenticated request controls, policy evaluation, tenant-scoped governance records, and verifiable audit metadata around applications using large language models.
+> Evidence before assurance. Application-layer AI request security, governance workflows, and inspectable audit evidence for applications using large language models.
 
 ## Platform capabilities
 
 - API-key authentication and tenant-aware authorization.
-- Request validation, normalization, policy evaluation, and configured redaction.
-- Optional shadow ingestion designed to retain request digests and risk metadata rather than raw prompt text.
-- SHA-256-linked audit records, chain verification, and optional HMAC audit events/checkpoints.
-- Governance inventory, policy, requirement-catalogue, and applicability-assessment interfaces.
+- Request validation, normalization, configured policy evaluation, and sensitive-data handling.
+- Guard and chat-completions gateway routes for inline evaluation.
+- Optional shadow ingestion for out-of-band evaluation and digest/metadata recording.
+- SHA-256-linked audit records, chain verification, provenance metadata, and optional HMAC events/checkpoints.
+- Tenant-scoped AI-system inventory, version history, requirement references, and applicability assessments.
 - Health, readiness, and Prometheus metrics endpoints.
 
-## Current validation snapshot — 2026-12-09
+## Proof of concept
 
-Render reports latest deployment `dep-dccg7euk1f9s73ad9aq0` as `live` on main commit `eef01979168fbd790fee8ad37d3d6364dfc77dd9`. This is a documentation-only commit that includes the application security fix introduced in `1521b02d86c194d429a1358369baa571edf9ece8`. All six GitHub Actions workflows passed on `eef0197`: pytest, LTA CI, CodeQL, GitHub Pages, Security & Audit, and branch coverage.
+The [Truvell proof-of-concept guide](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/PROOF_OF_CONCEPT.md) provides a safe, repeatable demonstration using synthetic data:
 
-Production checks fetched the homepage, glossary, `/index.md`, `/llms.txt`, and `/llms-full.txt`. `/healthz` returned `status: ok`; `/readyz` returned `ready: true` with database, ledger, HMAC audit, and shared rate-limiter checks true. `/openapi.json` returned 404 by design. Render reports a Free plan and one instance.
+1. Record the environment, deployed commit, and version.
+2. Check liveness and readiness.
+3. Submit a benign synthetic request to the guard API.
+4. Submit a harmless synthetic adversarial test.
+5. Optionally exercise shadow ingestion and inspect explicit persistence status.
+6. Verify the audit chain with an authorized administrator credential.
+7. Preserve exact responses, timestamps, request identifiers, and policy metadata.
 
-Turso preview checks remain separate: 9 primary-ledger entries and 2 HMAC entries verified, including checkpoint creation and verification. Five concurrent benign guard requests returned HTTP 200 on one preview instance only. Two-instance concurrency, controlled failure/recovery, formal restart/redeploy acceptance, backup recovery, and production Turso activation remain unverified. SQLite remains the production storage assumption. No CodSpeed performance run is connected and no latency/throughput baseline is published.
+Use an isolated preview/staging environment and mock provider where possible. Never upload secrets or real personal/customer data to documentation tools.
+
+## Current deployment observation
+
+Render control-plane metadata observed a live deployment on branch `main`, commit `61003bffdb7d6a8460d5c702ba50f45fe52dfda5`, with one instance on the Free plan. This is deployment metadata only; it does not independently prove that all API routes, audit chains, persistence paths, backups, or security controls have passed live verification at that commit.
+
+## Agent-readability observation
+
+The Agent Readiness scan of [api.truvell.live](https://api.truvell.live/) returned 98/100 for agent readability, 100/100 for llms.txt, and 100/100 for accessibility. One site-level check did not find a public OpenAPI schema at a well-known location. The public schema endpoint is intentionally disabled; use the maintained [Markdown API reference](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/API_REFERENCE.md).
+
+[View the scan report](https://agent-ready.dev/scan/8IlI2PIGpV).
 
 ## Important limits
 
-A hash or signature supports integrity verification under its threat model; it does not prove factual truth, source authority, completeness, legal currency, or correct interpretation. LTA does not certify EU AI Act compliance or replace legal review.
+A hash or signature supports integrity verification under its threat model; it does not prove factual truth, source authority, completeness, legal currency, or correct interpretation. A digest is not anonymization. HTTP 202 alone does not prove that a shadow event was durably persisted. A small single-instance test is not a multi-instance or performance benchmark. Truvell does not certify EU AI Act compliance or replace legal review.
 
 ## Documentation
 
 - [README and quickstart](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/README.md)
 - [API reference](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/API_REFERENCE.md)
-- [Architecture](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/ARCHITECTURE.md)
+- [Architecture and trust boundaries](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/ARCHITECTURE.md)
+- [Proof of concept](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/PROOF_OF_CONCEPT.md)
+- [NotebookLM source brief](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/NOTEBOOKLM_SOURCE_BRIEF.md)
 - [Validation and benchmarks](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/VALIDATION_AND_BENCHMARKS.md)
-- [Turso validation record](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/TURSO_REMOTE_STORAGE_VALIDATION.md)
-- [Open release gates](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/issues/50)
+- [Security policy](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/SECURITY.md)
 
 ## Site map
 
-- [Project website](https://lucid-truth-audit.onrender.com/)
-- [Terminology glossary](https://lucid-truth-audit.onrender.com/glossary)
-- [LLM index](https://lucid-truth-audit.onrender.com/llms.txt)
-- [XML sitemap](https://lucid-truth-audit.onrender.com/sitemap.xml)
-
-See the full [sitemap](/sitemap.md) for all public pages and technical resources.
+- [Primary website](https://truvell.live/)
+- [API service](https://api.truvell.live/)
+- [Health](https://api.truvell.live/healthz)
+- [Readiness](https://api.truvell.live/readyz)
+- [AI-readable project index](https://api.truvell.live/llms.txt)
