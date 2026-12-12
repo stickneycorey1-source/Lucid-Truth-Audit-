@@ -1,5 +1,5 @@
 import concurrent.futures as cf, json, os, statistics, sys, time, urllib.error, urllib.request
-BASE = os.getenv("LTA_BASE_URL", "https://https://truvell.live/").rstrip("/")
+BASE = os.getenv("LTA_BASE_URL", "https://truvell.live/").rstrip("/")
 KEY = os.getenv("LTA_API_KEY", "").strip()
 SKEY = os.getenv("LTA_SHADOW_KEY", KEY).strip()
 W, N = int(os.getenv("STRESS_WORKERS", "8")), int(os.getenv("STRESS_REQUESTS", "40"))

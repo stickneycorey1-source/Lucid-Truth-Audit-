@@ -1,5 +1,5 @@
 # Truvell Brand & Nomenclature Standard
-* **Canonical Brand:** **Truvell** (`https://https://truvell.live/` · `https://api.https://truvell.live/`) — *Evidence before assurance.*
+* **Canonical Brand:** **Truvell** (`https://truvell.live/` · `https://api.truvell.live/`) — *Evidence before assurance.*
 * **External Surfaces:** Always use **Truvell** across docs, OpenAPI titles, HTTP headers (`X-Powered-By: Truvell`), and commercial collateral.
 * **Internal Code Stability:** Keep internal Python package paths (`lta/`), env var keys (`LTA_TENANTS_JSON`, `LTA_SHADOW_KEY`, `LTA_API_KEY`), and HMAC domain separators unchanged to prevent regressions.
 * **License Policy:** Proprietary (All Rights Reserved). Never use legacy `MIT` badges.

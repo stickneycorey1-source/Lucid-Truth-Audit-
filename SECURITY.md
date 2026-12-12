@@ -1,5 +1,5 @@
 # Truvell Security & Zero-Retention Architecture
-**Contact:** `security@https://truvell.live/`
+**Contact:** `security@truvell.live/`
 
 1. **Zero-Raw-PII Persistence:** Raw prompts, BOLs, driver IDs, SSNs, PHI, and PANs are evaluated strictly in volatile memory and immediately discarded. Only non-reversible SHA-256 digests, timestamps, rule IDs, and verdicts are written to the append-only Turso/libSQL hash chain (`GET /v1/audit/verify`), reconciling **EU AI Act Art. 12** logging with **GDPR Art. 17** erasure.
 2. **Fail-Closed Peppered HMAC RBAC:** Credentials use versioned HMAC-SHA256 verification with strict role isolation (`client` for `/api/v1/guard`, `shadow` for `/v1/shadow/ingest`, `admin` for `/v1/audit/verify` and `/metrics`). Missing peppers or keys fail closed (`403` / startup abort).
