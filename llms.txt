@@ -1,37 +1,42 @@
 # Truvell
 
-> Evidence-oriented AI security and governance gateway for applications using large language models. LTA provides authenticated request controls, policy evaluation, tenant-scoped governance records, and verifiable audit metadata.
+> Evidence-oriented AI security and governance gateway for applications using large language models. Truvell provides authenticated request controls, policy evaluation, tenant-scoped governance records, and verifiable audit metadata.
 
-Current evidence status (2026-12-09): production application version 2.4.0 includes the fail-closed policy-regex startup validation introduced in commit 1521b02. Direct production probes returned /healthz status ok and /readyz ready true with database, ledger, HMAC audit, and shared rate-limiter checks true. The homepage, glossary, /index.md, /llms.txt, and /llms-full.txt were fetched successfully. /openapi.json returns 404 by design. Render reports a Free plan and one instance. Turso preview checks verified 9 primary-ledger entries and 2 HMAC entries, including checkpoint creation and verification; five concurrent guard requests returned HTTP 200 on one preview instance only. Two-instance concurrency, controlled failure/recovery, restart/redeploy acceptance, backup recovery, and production Turso activation remain open. SQLite remains the production assumption. No CodSpeed performance baseline is published.
+## Current deployment observation
 
-The interactive OpenAPI schema endpoint remains disabled by design; use the maintained Markdown [API reference](https://github.com/stickneycorey1-source/Truvell/blob/main/docs/API_REFERENCE.md).
+Render control-plane metadata observed a live deployment for service `Lucid-Truth-Audit-` on branch `main`, commit `61003bffdb7d6a8460d5c702ba50f45fe52dfda5`. The service metadata showed one instance on the Free plan. This is deployment metadata only, not proof that every route, storage path, audit chain, or recovery procedure was independently verified at that commit.
 
-Important limit: a hash or signature can support integrity verification but cannot independently prove factual truth, source authority, completeness, legal currency, or correct interpretation. LTA does not certify EU AI Act compliance or replace legal review.
+## Agent-readability scan
+
+An Agent Readiness scan of https://api.truvell.live completed with 98/100 agent-readability, 100/100 llms.txt, and 100/100 accessibility. One site-level check did not find a public OpenAPI specification at a well-known location. Public OpenAPI discovery is intentionally disabled; use the maintained Markdown API reference. The scan also reported a duplicate trailing slash in canonical URL metadata.
+
+- [Full scan report](https://agent-ready.dev/scan/8IlI2PIGpV)
+
+## Important evidence limits
+
+A hash or signature can support integrity verification under its threat model; it does not prove factual truth, source authority, completeness, legal currency, or correct interpretation. A digest is not anonymization. HTTP 202 alone does not prove durable persistence. Preview checks do not prove production configuration. A single-instance request test is not multi-instance validation. No performance baseline should be claimed without reproducible measurements. Truvell does not certify EU AI Act compliance or replace legal review.
 
 ## Project documentation
 
-- [Project website](https://lucid-truth-audit.onrender.com/)
-- [Source repository](https://github.com/stickneycorey1-source/Truvell)
-- [README and quickstart](https://github.com/stickneycorey1-source/Truvell/blob/main/README.md)
-- [API reference](https://github.com/stickneycorey1-source/Truvell/blob/main/docs/API_REFERENCE.md)
-- [Architecture and trust boundaries](https://github.com/stickneycorey1-source/Truvell/blob/main/docs/ARCHITECTURE.md)
-- [Terminology glossary](https://lucid-truth-audit.onrender.com/glossary)
-- [Agent instructions](https://lucid-truth-audit.onrender.com/AGENTS.md)
-- [Expanded LLM context](https://lucid-truth-audit.onrender.com/llms-full.txt)
-
-## Validation and release evidence
-
-- [Validation and benchmark record](https://github.com/stickneycorey1-source/Truvell/blob/main/docs/VALIDATION_AND_BENCHMARKS.md)
-- [Turso remote-storage guide](https://github.com/stickneycorey1-source/Truvell/blob/main/docs/TURSO_REMOTE_STORAGE.md)
-- [Turso validation evidence](https://github.com/stickneycorey1-source/Truvell/blob/main/docs/TURSO_REMOTE_STORAGE_VALIDATION.md)
-- [GitHub Actions runs](https://github.com/stickneycorey1-source/Truvell/actions)
-- [Open release gates](https://github.com/stickneycorey1-source/Truvell/issues/50)
+- [Primary website](https://truvell.live/)
+- [API service](https://api.truvell.live/)
+- [Source repository](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-)
+- [README and quickstart](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/README.md)
+- [API reference](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/API_REFERENCE.md)
+- [Architecture and trust boundaries](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/ARCHITECTURE.md)
+- [Proof-of-concept procedure](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/PROOF_OF_CONCEPT.md)
+- [NotebookLM source brief](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/NOTEBOOKLM_SOURCE_BRIEF.md)
+- [Validation and benchmark record](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/VALIDATION_AND_BENCHMARKS.md)
+- [Turso setup and activation gate](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/TURSO_REMOTE_STORAGE.md)
+- [Turso validation evidence](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/TURSO_REMOTE_STORAGE_VALIDATION.md)
+- [Security policy](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/SECURITY.md)
+- [Pricing and commercial status](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/PRICING.md)
 
 ## Public machine-readable endpoints
 
-- [Health check](https://lucid-truth-audit.onrender.com/healthz)
-- [Readiness check](https://lucid-truth-audit.onrender.com/readyz)
-- [Robots policy](https://lucid-truth-audit.onrender.com/robots.txt)
-- [XML sitemap](https://lucid-truth-audit.onrender.com/sitemap.xml)
-- [Markdown sitemap](https://lucid-truth-audit.onrender.com/sitemap.md)
-- [Homepage Markdown mirror](https://lucid-truth-audit.onrender.com/index.md)
+- [Health check](https://api.truvell.live/healthz)
+- [Readiness check](https://api.truvell.live/readyz)
+- [Robots policy](https://api.truvell.live/robots.txt)
+- [XML sitemap](https://api.truvell.live/sitemap.xml)
+- [Markdown sitemap](https://api.truvell.live/sitemap.md)
+- [Homepage Markdown mirror](https://api.truvell.live/index.md)
