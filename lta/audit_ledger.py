@@ -19,7 +19,7 @@ def _clamp_latency(value: Any) -> float:
         return 0.0
     if not math.isfinite(val) or val < 0.0:
         return 0.0
-    return val
+    return round(val, 6)
 
 
 def _canonical_json(obj: Any) -> str:
@@ -597,6 +597,7 @@ class AuditLedger:
             if binding_version == 2:
                 provenance_digest = str(pj_sha)
 
+            stored_latency = float(row["latency_ms"])
             recomputed = _compute_entry_hash(
                 seq_id=int(row["seq_id"]),
                 audit_id=str(row["audit_id"]),
@@ -605,14 +606,38 @@ class AuditLedger:
                 endpoint=str(row["endpoint"]),
                 action=str(row["action"]),
                 provider=str(row["provider"]),
-                latency_ms=float(row["latency_ms"]),
+                latency_ms=stored_latency,
                 policy_version=str(row["policy_version"]),
                 payload=parsed_payload,
                 prev_hash=str(row["prev_hash"]),
                 provenance_json_sha256=provenance_digest,
             )
             if recomputed != row["entry_hash"]:
-                return False, idx, f"Hash mismatch at seq_id={row['seq_id']}"
+                # Tolerate strictly +/-1 IEEE-754 ULP on historical rows written before
+                # 6-decimal rounding (SQLite/Turso Hrana JSON float round-trip boundary).
+                ulp_matched = False
+                for adj_lat in (
+                    math.nextafter(stored_latency, math.inf),
+                    math.nextafter(stored_latency, -math.inf),
+                ):
+                    if _compute_entry_hash(
+                        seq_id=int(row["seq_id"]),
+                        audit_id=str(row["audit_id"]),
+                        timestamp=str(row["timestamp"]),
+                        tenant_id=str(row["tenant_id"]),
+                        endpoint=str(row["endpoint"]),
+                        action=str(row["action"]),
+                        provider=str(row["provider"]),
+                        latency_ms=adj_lat,
+                        policy_version=str(row["policy_version"]),
+                        payload=parsed_payload,
+                        prev_hash=str(row["prev_hash"]),
+                        provenance_json_sha256=provenance_digest,
+                    ) == row["entry_hash"]:
+                        ulp_matched = True
+                        break
+                if not ulp_matched:
+                    return False, idx, f"Hash mismatch at seq_id={row['seq_id']}"
             expected_prev = str(row["entry_hash"])
 
         return True, len(rows), None
