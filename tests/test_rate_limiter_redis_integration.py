@@ -14,7 +14,15 @@ import pytest
 
 from lta.rate_limiter import SlidingWindowRateLimiter
 
-REDIS_URL = os.getenv("LTA_TEST_REDIS_URL")
+def require_ci_redis_url() -> str:
+    url = (os.getenv("LTA_TEST_REDIS_URL") or "").strip()
+    ci_flag = (os.getenv("CI") or "").strip().lower() in ("1", "true", "yes")
+    if ci_flag and not url:
+        pytest.fail("CI is set but LTA_TEST_REDIS_URL is empty; Redis integration tests must fail closed in CI")
+    return url
+
+
+REDIS_URL = require_ci_redis_url()
 pytestmark = pytest.mark.skipif(not REDIS_URL, reason="LTA_TEST_REDIS_URL is not configured")
 
 

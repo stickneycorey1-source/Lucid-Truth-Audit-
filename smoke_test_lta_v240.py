@@ -23,6 +23,7 @@ BASE_URL = os.getenv("LTA_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
 API_KEY = os.getenv("LTA_API_KEY", "").strip()
 SHADOW_KEY = os.getenv("LTA_SHADOW_KEY", "").strip()
 TIMEOUT_S = float(os.getenv("LTA_SMOKE_TIMEOUT_S", "30.0"))
+EXPECTED_VERSION = os.getenv("LTA_EXPECTED_VERSION", "2.4.1").strip() or "2.4.1"
 
 
 @dataclass
@@ -59,7 +60,7 @@ def check_healthz() -> tuple[bool, Optional[int], str]:
         return False, r.status_code, r.text[:160]
     data = r.json()
     ok = (
-        data.get("version") == "2.4.0"
+        data.get("version") == EXPECTED_VERSION
         and int(data.get("policies_loaded", 0)) > 0
         and r.headers.get("x-content-type-options") == "nosniff"
         and r.headers.get("x-frame-options") == "DENY"
@@ -163,7 +164,13 @@ def check_oversized_payload_blocked() -> tuple[bool, Optional[int], str]:
 
 
 def check_shadow_ingest() -> tuple[bool, Optional[int], str]:
-    token = SHADOW_KEY or API_KEY
+    if not SHADOW_KEY:
+        return (
+            False,
+            None,
+            "LTA_SHADOW_KEY is required for /v1/shadow/ingest (never falls back to LTA_API_KEY)",
+        )
+    token = SHADOW_KEY
     ssn = "987-65-4321"
     r = requests.post(
         f"{BASE_URL}/v1/shadow/ingest",
@@ -218,8 +225,11 @@ def main() -> int:
                 ("11. Audit Ledger Verify (/v1/audit/verify)", check_audit_verify),
             ]
         )
+    elif SHADOW_KEY:
+        checks.append(("10. Shadow Ingest (/v1/shadow/ingest)", check_shadow_ingest))
+        print("WARNING: LTA_API_KEY not set — running shadow ingest check only (skipping inline/admin checks).\n")
     else:
-        print("WARNING: LTA_API_KEY not set — skipping authenticated checks (6–11).\n")
+        print("WARNING: LTA_API_KEY and LTA_SHADOW_KEY not set — skipping authenticated checks (6–11).\n")
 
     results: List[CheckResult] = [run_check(name, fn) for name, fn in checks]
 
