@@ -591,9 +591,29 @@ class StreamingBodyLimitMiddleware:
         await send({"type": "http.response.body", "body": payload, "more_body": False})
 
 
+
+def _lta_sanitize_validation_errors(raw_errors):
+    def _clean_val(val):
+        if isinstance(val, dict):
+            return {str(k): _clean_val(v) for k, v in val.items() if k not in ("input", "ctx")}
+        if isinstance(val, (list, tuple)):
+            return [_clean_val(v) for v in val]
+        return val
+
+    if not isinstance(raw_errors, list):
+        return _clean_val(raw_errors)
+    cleaned = []
+    for item in raw_errors:
+        if isinstance(item, dict):
+            cleaned.append({str(k): _clean_val(v) for k, v in item.items() if k not in ("input", "ctx")})
+        else:
+            cleaned.append(_clean_val(item))
+    return cleaned
+
 def create_app(settings: Optional[Settings] = None) -> FastAPI:
     cfg = settings or Settings.from_env()
     policy_engine = PolicyEngine(cfg.policy_dir)
+
     audit_ledger = AuditLedger(cfg.audit_db_url, auth_token=cfg.audit_db_auth_token)
     rate_limiter = SlidingWindowRateLimiter(redis_url=cfg.redis_url)
     auth_fail_limiter = SlidingWindowRateLimiter(redis_url=cfg.redis_url)
@@ -625,6 +645,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         logger.warning("LTA_ENABLE_TEST_HOOKS is ON: simulated-leak hooks are active. Do not use in production.")
 
     fastapi_app = FastAPI(
+
         title="Truvell Gateway",
         version=LTA_VERSION,
         docs_url=docs_url,
@@ -632,6 +653,17 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         openapi_url=openapi_url,
         lifespan=_app_lifespan,
     )
+
+    from fastapi.exceptions import RequestValidationError as _InnerReqValErr
+    from fastapi.responses import JSONResponse as _InnerJsonResp
+
+    @fastapi_app.exception_handler(_InnerReqValErr)
+    async def _inner_val_handler(request, exc):
+        return _InnerJsonResp(
+            status_code=422,
+            content={"detail": _lta_sanitize_validation_errors(exc.errors())},
+        )
+
 
     @fastapi_app.middleware("http")
     async def truvell_hdrs(req, call_next):
@@ -1557,7 +1589,6 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         hmac_backend = (
             "turso" if is_turso_url(cfg.hmac_audit_db_path) else
             ("sqlite" if cfg.hmac_audit_db_path else "unconfigured")
-        )
         hmac_connected = None
         hmac_valid = None
         hmac_entries = None
@@ -1684,7 +1715,16 @@ async def _lta_request_validation_handler(request, exc):
         if isinstance(o, dict): return {str(k): _clean(v) for k, v in o.items()}
         if isinstance(o, (list, tuple)): return [_clean(v) for v in o]
         return o
-    return _LtaJsonResp(status_code=422, content={"detail": _clean(exc.errors())})
+    # F-13: Strip 'input' and 'ctx' so caller prompts/PII/secrets are never echoed in 422 responses.
+    sanitized_errors = []
+    for err in exc.errors():
+        if isinstance(err, dict):
+            sanitized_errors.append(
+                {str(k): _clean(v) for k, v in err.items() if k not in ("input", "ctx")}
+            )
+        else:
+            sanitized_errors.append(_clean(err))
+    return _LtaJsonResp(status_code=422, content={"detail": sanitized_errors})
 
 
 @app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
