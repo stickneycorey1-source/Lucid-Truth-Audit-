@@ -1589,6 +1589,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         hmac_backend = (
             "turso" if is_turso_url(cfg.hmac_audit_db_path) else
             ("sqlite" if cfg.hmac_audit_db_path else "unconfigured")
+        )
         hmac_connected = None
         hmac_valid = None
         hmac_entries = None
