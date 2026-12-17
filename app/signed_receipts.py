@@ -34,7 +34,7 @@ BODY_FIELDS = {
 }
 RECEIPT_FIELDS = {"body", "signature"}
 KEY_FIELDS = {
-    "key_id", "public_key", "evaluator_id", "tenant_ids",
+    "key_id", "public_key", "issuer", "evaluator_id", "tenant_ids",
     "not_before", "not_after", "revoked_at",
 }
 
@@ -162,7 +162,7 @@ def verify_receipt(
     key = matches[0]
     if set(key) != KEY_FIELDS:
         raise ReceiptError("trust_key_schema_invalid")
-    if key["evaluator_id"] != body["evaluator_id"] or key["key_id"] != body["key_id"]:
+    if (key["evaluator_id"] != body["evaluator_id"] or key["key_id"] != body["key_id"]\n            or key["issuer"] != body["issuer"]):
         raise ReceiptError("trust_identity_mismatch")
     tenant_ids = key["tenant_ids"]
     if not isinstance(tenant_ids, list) or body["tenant_id"] not in tenant_ids:
@@ -172,7 +172,7 @@ def verify_receipt(
     current = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     not_before = _timestamp(key["not_before"], "key_not_before")
     not_after = _timestamp(key["not_after"], "key_not_after")
-    if issued < not_before or issued > not_after or current > not_after:
+    if issued < not_before or issued > not_after:
         raise ReceiptError("trust_key_outside_validity")
     revoked_at = key["revoked_at"]
     if revoked_at is not None and current >= _timestamp(revoked_at, "key_revoked_at"):
