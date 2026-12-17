@@ -28,7 +28,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 DOMAIN = b"LTA-SIGNED-EVALUATOR-RECEIPT\x00v1\x00"
 DIGEST_RE = re.compile(r"^[0-9a-f]{64}$")
 BASE64URL_RE = re.compile(r"^[A-Za-z0-9_-]+$")
-TIMESTAMP_RE = re.compile(r"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,6})?(?:Z|[+-]\\d{2}:\\d{2})$")
+TIMESTAMP_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$")
 BODY_FIELDS = {
     "schema_version", "algorithm", "issuer", "key_id", "evaluator_id",
     "evaluator_artifact_sha256", "evaluation_input_sha256",
