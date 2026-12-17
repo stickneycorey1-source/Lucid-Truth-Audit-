@@ -89,3 +89,31 @@ The following isolated changes have been committed on `remediation/issue-71-32-c
 - The 32 architecture cases remain open until each case has an implemented control, a directly mapped test, an executed result, and independent review.
 
 **Current disposition:** implementation foundation committed; integration, execution, remaining BD/GOV cases, independent review, and release authorization remain pending. Production remains untouched.
+
+## PR #72 signed-receipt verifier hardening addendum
+
+**Implementation branch:** `fix/issue-71-signed-receipt-hardening`  
+**Scope:** Standalone signed-evaluator-receipt verification only.  
+**Status:** Code changes proposed; execution evidence is pending CI and independent review.
+
+The verifier hardening adds the following controls:
+
+- Exact integer schema-version validation (booleans are rejected).
+- Bounded serialized input before JSON parsing, duplicate-key rejection, UTF-8/BOM handling, and bounded object depth/node/string counts before canonicalization.
+- Strict canonical unpadded Base64URL decoding for Ed25519 public keys and signatures.
+- Exact trust-bundle and trust-key schemas, bounded trust-key count, tenant-scope validation, and validity-interval checks.
+- UTF-8 byte comparisons for string evidence bindings, with controlled rejection of non-string values.
+- Timestamp comparisons at full precision and timezone-aware verification clocks.
+- Persistent SQLite nonce uniqueness, with empty and in-memory replay-store paths rejected.
+- Explicit revocation policy: a currently revoked key is rejected for all receipts; a receipt dated at or after its revocation time is also rejected. Historical acceptance after key expiry remains possible, but `issued_at` is a signer assertion and is not an independently trusted timestamp.
+- Explicit assurance output: signature attribution is verified; execution and claim truth are not.
+
+### Test evidence boundary
+
+The expanded focused test module exercises these verifier-specific controls. It does **not** close the 32 architecture cases. In particular, the verifier does not implement trusted timestamp authority quorum, evidence-bundle inventory enforcement, witness-receipt lifecycle, governance state transitions, independent reviewer quorum, or shared replay state across independent hosts.
+
+Do not mark any architecture case as passed solely because this verifier module or its focused tests pass. Require the corresponding case-specific test execution and retained CI evidence.
+
+### Release gate
+
+This branch is a remediation proposal. Merge, deployment, integration into evidence ingestion/export, trust-bundle provisioning, and security sign-off remain separate approval gates.
