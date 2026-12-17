@@ -70,3 +70,22 @@ Related existing tests include evidence-chain tamper/concurrency/source-manifest
 5. Request independent methodology and adversarial review before any merge decision.
 
 This artifact does not authorize a merge, production deployment, secret rotation, or security sign-off.
+
+## Remediation progress — signed evaluator receipt foundation
+
+The following isolated changes have been committed on `remediation/issue-71-32-case-crosswalk`:
+
+- `app/signed_receipts.py`: Ed25519 receipt verification, RFC 8785 JCS body serialization, externally provisioned trust-bundle lookup, issuer/evaluator/key identity binding, tenant scope, key validity at issuance, current revocation check, evidence digest binding, UUIDv4 nonce validation, and optional persistent SQLite replay ledger.
+- `requirements.txt`: declares maintained `cryptography` and `rfc8785` dependencies.
+- `tests/test_signed_receipts.py`: eight focused tests authored for valid verification, tenant-scope rejection, wrong trust key, revocation, expiry at issuance, persistent replay, unknown receipt fields, and historical receipt verification after key expiry.
+
+**Important limitations and current evidence state:**
+
+- These tests have been authored but have **not yet been executed**. No test is counted as passed.
+- The verifier is currently a standalone module; evidence-ingestion integration and offline export verification are not yet implemented.
+- The trust bundle is supplied by the caller of the verifier and must itself be provisioned through an authorized, integrity-protected channel. This module does not implement trust-bundle administration or key enrollment.
+- Replay protection is only as durable and globally authoritative as the configured SQLite ledger. Independent offline verifiers do not share replay state automatically.
+- A valid signature proves signing-key attribution to the signed statement, not actual artifact execution, workload integrity, evaluator correctness, or claim truth.
+- The 32 architecture cases remain open until each case has an implemented control, a directly mapped test, an executed result, and independent review.
+
+**Current disposition:** implementation foundation committed; integration, execution, remaining BD/GOV cases, independent review, and release authorization remain pending. Production remains untouched.
