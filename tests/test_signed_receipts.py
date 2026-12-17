@@ -297,3 +297,14 @@ def test_missing_binding_is_rejected(signed_case):
     del binding["evidence_id"]
     with pytest.raises(ReceiptError, match="evidence_binding_missing:evidence_id"):
         verify_receipt(receipt, trust, expected_binding=binding, now=NOW)
+
+@pytest.mark.parametrize(
+    "timestamp",
+    ["2026-12-17 11:59:00Z", "2026-12-17T11:59:00.1234567Z", "2026-12-17T11:59:00"],
+)
+def test_non_rfc3339_or_excess_precision_timestamp_is_rejected(signed_case, timestamp):
+    private, receipt, trust, binding = signed_case
+    receipt["body"]["issued_at"] = timestamp
+    resign(private, receipt)
+    with pytest.raises(ReceiptError, match="issued_at_invalid"):
+        verify_receipt(receipt, trust, expected_binding=binding, now=NOW)
