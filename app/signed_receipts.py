@@ -28,6 +28,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 DOMAIN = b"LTA-SIGNED-EVALUATOR-RECEIPT\x00v1\x00"
 DIGEST_RE = re.compile(r"^[0-9a-f]{64}$")
 BASE64URL_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+TIMESTAMP_RE = re.compile(r"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,6})?(?:Z|[+-]\\d{2}:\\d{2})$")
 BODY_FIELDS = {
     "schema_version", "algorithm", "issuer", "key_id", "evaluator_id",
     "evaluator_artifact_sha256", "evaluation_input_sha256",
@@ -93,11 +94,11 @@ class ReplayStore:
 
 
 def _timestamp(value: Any, field: str) -> datetime:
-    if not isinstance(value, str) or not value:
+    if not isinstance(value, str) or not TIMESTAMP_RE.fullmatch(value):
         raise ReceiptError(f"{field}_invalid")
     try:
-        # Accept RFC 3339 UTC Z or an explicit numeric offset. fromisoformat
-        # rejects malformed calendar values; naive values are never accepted.
+        # Accept RFC 3339 UTC Z or an explicit numeric offset. Naive values
+        # and sub-microsecond precision are rejected to avoid truncation.
         parsed = datetime.fromisoformat(value[:-1] + "+00:00" if value.endswith("Z") else value)
     except ValueError as exc:
         raise ReceiptError(f"{field}_invalid") from exc
