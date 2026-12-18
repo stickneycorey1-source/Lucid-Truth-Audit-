@@ -1,7 +1,35 @@
 # Validation and Benchmarks
 
-**Evidence date:** 2026-12-09  
-**Repository:** `stickneycorey1-source/Truvell`  
+## Current production verification — 2026-12-18
+
+**Production runtime version at verification:** 2.4.1  
+**Production commit:** 715f20e80f73b9f5253cc1c63c9aa3e1b927fdb9  
+**Render deployment:** dep-dciebjvb9u1s73d5il70  
+**Deployment status:** LIVE; build and deploy completed successfully.
+
+Read-only verification on both https://api.truvell.live and the Render service observed:
+
+- /healthz returned HTTP 200.
+- /readyz returned ready=true.
+- database_ok=true.
+- ledger_ok=true.
+- hmac_audit_ok=true.
+- rate_limiter_ok=true.
+- rate_limiter_shared=true.
+- policies_loaded=4.
+- /version returned commit 715f20e and environment production.
+
+These are point-in-time endpoint observations. They do not establish continuous availability, multi-instance write safety, backup restoration, disaster-recovery acceptance, or regulatory certification. The reported Render topology is one instance; no multi-instance claim is made.
+
+The v2.4.2 documentation/version PR is a separate release candidate. Do not report v2.4.2 as production until its checks pass, it is merged, Render deploys the exact merge commit, and production /version and /readyz are rechecked.
+
+---
+
+## Historical validation record — 2026-12-09
+
+
+**Historical evidence date:** 2026-12-09  
+**Repository:** `stickneycorey1-source/Lucid-Truth-Audit-`  
 **Latest main commit observed:** `eef01979168fbd790fee8ad37d3d6364dfc77dd9` (documentation-only). The application security fix included in this source tree was introduced in `1521b02d86c194d429a1358369baa571edf9ece8`.
 
 ## Executive summary
@@ -16,12 +44,12 @@ All six workflows completed successfully for deployed main commit `eef0197`:
 
 | Workflow | Run | Result |
 |---|---:|---|
-| Truvell CI | [run 48252676739](https://github.com/stickneycorey1-source/Truvell/actions/runs/48252676739) | Success |
-| pytest | [run 48252676434](https://github.com/stickneycorey1-source/Truvell/actions/runs/48252676434) | Success |
-| Security & Audit Test Suite | [run 48252676685](https://github.com/stickneycorey1-source/Truvell/actions/runs/48252676685) | Success |
-| CI — Pytest & Branch Coverage | [run 48252676426](https://github.com/stickneycorey1-source/Truvell/actions/runs/48252676426) | Success |
-| CodeQL Advanced | [run 48252676415](https://github.com/stickneycorey1-source/Truvell/actions/runs/48252676415) | Success |
-| GitHub Pages | [run 48252676449](https://github.com/stickneycorey1-source/Truvell/actions/runs/48252676449) | Success |
+| Truvell CI | [run 48252676739](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48252676739) | Success |
+| pytest | [run 48252676434](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48252676434) | Success |
+| Security & Audit Test Suite | [run 48252676685](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48252676685) | Success |
+| CI — Pytest & Branch Coverage | [run 48252676426](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48252676426) | Success |
+| CodeQL Advanced | [run 48252676415](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48252676415) | Success |
+| GitHub Pages | [run 48252676449](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/runs/48252676449) | Success |
 
 These results establish that the configured workflows passed for the identified commit. They do not establish that every test file, every live integration, every adversarial condition, or production configuration has been exercised.
 
@@ -83,7 +111,7 @@ Use an isolated staging environment. Never load-test production or disclose API 
 
 ## Open release gates
 
-Track and close the live integration gates in [issue #50](https://github.com/stickneycorey1-source/Truvell/issues/50):
+Track and close the live integration gates in [issue #50](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/issues/50):
 
 - Two independent application instances writing concurrently to the same primary and HMAC Turso stores, followed by complete sequence and chain verification.
 - Controlled database connectivity failure and recovery, with fail-closed behavior and no silent local fallback.
