@@ -512,3 +512,47 @@ def test_signed_evidence_rejects_deeply_nested_json(real_lta_client: TestClient)
     )
     assert response.status_code == 422
     assert response.json()["detail"] == "invalid_evidence_request"
+
+
+def test_signed_evidence_export_paginates_beyond_1000_records(
+    real_lta_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import json
+
+    app_module = importlib.import_module("lta.app")
+    ledger = real_lta_client.app.state.audit_ledger
+    cursors: list[int | None] = []
+
+    def list_events_page(*, tenant_id, endpoint, event_type, limit, before_seq_id=None):
+        assert tenant_id is None
+        assert endpoint == "/v1/evidence"
+        assert event_type == "evidence.signed_receipt.accepted"
+        assert limit == 1000
+        cursors.append(before_seq_id)
+        sequence_ids = range(1001, 1, -1) if before_seq_id is None else (1,)
+        return [
+            {
+                "seq_id": sequence_id,
+                "tenant_id": "default-tenant",
+                "entry_hash": f"{sequence_id:064x}",
+                "payload": {"evidence_id": f"evidence-{sequence_id}"},
+            }
+            for sequence_id in sequence_ids
+        ]
+
+    def verified_link(*_args):
+        return {"status": "verified", "covered": True}
+
+    monkeypatch.setattr(ledger, "list_events", list_events_page)
+    monkeypatch.setattr(app_module, "_evidence_hmac_link", verified_link)
+
+    response = real_lta_client.get("/v1/evidence/export", headers=AUTH_HEADERS)
+
+    assert response.status_code == 200
+    rows = [json.loads(line) for line in response.text.splitlines() if line]
+    assert len(rows) == 1001
+    assert rows[0]["seq_id"] == 1001
+    assert rows[-1]["seq_id"] == 1
+    assert all(row["hmac_linkage"]["covered"] is True for row in rows)
+    assert cursors == [None, 1]
