@@ -364,7 +364,7 @@ class PolicyEngine:
     ) -> PolicyDecision:
         ctx = context or {}
         cfg = pack_cfg or {}
-        norm = unicodedata.normalize("NFKC", text)
+        norm = canonicalize(text)
         extra_patterns = _compile_extra_patterns(cfg)
 
         matched_inj, from_encoded = self._detect_injection(norm, extra_patterns)
