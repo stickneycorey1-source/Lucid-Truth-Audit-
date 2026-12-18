@@ -6,6 +6,7 @@ import logging
 import math
 import os
 import re
+import sqlite3
 import uuid
 
 import rfc8785
@@ -17,7 +18,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from app.normalizer import normalize_text_for_inspection
 from app.security import TenantContext, authenticate_and_limit
@@ -54,6 +55,27 @@ def _parse_max_body_bytes() -> int:
     except ValueError:
         pass
     return 1_048_576
+
+
+def _reject_duplicate_json_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("json_duplicate_key")
+        result[key] = value
+    return result
+
+
+def _reject_nonstandard_json_constant(value: str) -> None:
+    raise ValueError("json_nonstandard_constant")
+
+
+def _strict_json_loads(raw: str) -> Any:
+    return json.loads(
+        raw,
+        object_pairs_hook=_reject_duplicate_json_pairs,
+        parse_constant=_reject_nonstandard_json_constant,
+    )
 
 
 def _sanitize_header_value(value: str, fallback: str) -> str:
@@ -546,24 +568,45 @@ async def guard_endpoint(
 
 @app.post("/api/v1/evidence", status_code=status.HTTP_201_CREATED)
 async def create_evidence_record(
-    payload: EvidenceRecordRequest,
+    request: Request,
     tenant: TenantContext = Depends(authenticate_and_limit),
 ):
+    # Parse the raw bytes here rather than relying on FastAPI's pre-parsed
+    # model body: ordinary JSON parsing discards duplicate object keys.
+    try:
+        raw_body = await request.body()
+        body_text = raw_body.decode("utf-8", errors="strict")
+        body_data = _strict_json_loads(body_text)
+        payload = EvidenceRecordRequest.model_validate(body_data)
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError, ValidationError) as exc:
+        raise HTTPException(status_code=422, detail="invalid_evidence_request") from exc
+
     store = _get_evidence_store()
     record_payload = payload.model_dump(exclude={"evidence_id"})
     receipt_nonce = None
     if payload.signed_receipt is not None:
         if not payload.evidence_id:
             raise HTTPException(status_code=422, detail="evidence_id_required_for_signed_receipt")
+        if payload.evidence_id != payload.evidence_id.strip():
+            raise HTTPException(status_code=422, detail="evidence_id_must_not_contain_outer_whitespace")
         if payload.evaluator_id is None or payload.evaluator_artifact_sha256 is None:
             raise HTTPException(status_code=422, detail="evaluator_provenance_required_for_signed_receipt")
+
         trust_raw = os.getenv("LTA_SIGNED_RECEIPT_TRUST_BUNDLE_JSON", "").strip()
         if not trust_raw:
             raise HTTPException(status_code=503, detail="signed_receipt_trust_bundle_unavailable")
         try:
-            trust_bundle = json.loads(trust_raw)
+            if len(trust_raw.encode("utf-8")) > 64 * 1024:
+                raise ValueError("trust_bundle_too_large")
+            trust_bundle = _strict_json_loads(trust_raw)
+        except (UnicodeEncodeError, json.JSONDecodeError, ValueError) as exc:
+            logger.error("signed_receipt_trust_bundle_invalid")
+            raise HTTPException(status_code=503, detail="signed_receipt_trust_bundle_invalid") from exc
+
+        try:
             def _receipt_digest(value: Any) -> str:
                 return hashlib.sha256(rfc8785.dumps(value)).hexdigest()
+
             expected_binding = {
                 "tenant_id": tenant.tenant_id,
                 "evidence_id": payload.evidence_id,
@@ -574,7 +617,8 @@ async def create_evidence_record(
                 "scoring_configuration_sha256": _receipt_digest(payload.scoring_configuration),
                 "source_sha256": payload.source_sha256.lower(),
                 "rule_definition_sha256": (
-                    _receipt_digest(payload.rule_definition) if payload.rule_definition is not None else None
+                    _receipt_digest(payload.rule_definition)
+                    if payload.rule_definition is not None else None
                 ),
             }
             verification = verify_receipt(
@@ -587,11 +631,14 @@ async def create_evidence_record(
                 payload.signed_receipt["body"]["nonce"],
             )
             record_payload["signed_receipt_verification"] = verification
-        except (ReceiptError, ValueError, TypeError, KeyError) as exc:
+        except ReceiptError as exc:
+            raise HTTPException(status_code=422, detail="signed_receipt_rejected") from exc
+        except (ValueError, TypeError, KeyError, OverflowError) as exc:
             raise HTTPException(status_code=422, detail="signed_receipt_rejected") from exc
         except Exception as exc:
-            logger.exception("signed_receipt_configuration_or_verification_failure")
+            logger.exception("signed_receipt_verification_unavailable")
             raise HTTPException(status_code=503, detail="signed_receipt_verification_unavailable") from exc
+
     try:
         record = store.add(
             tenant.tenant_id,
@@ -605,8 +652,10 @@ async def create_evidence_record(
         if str(exc) == "receipt_replay":
             raise HTTPException(status_code=422, detail="signed_receipt_replay") from exc
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except (OSError, sqlite3.Error) as exc:
+        logger.exception("evidence_persistence_unavailable")
+        raise HTTPException(status_code=503, detail="evidence_persistence_unavailable") from exc
     return record
-
 
 @app.get("/api/v1/evidence")
 async def list_evidence_records(
