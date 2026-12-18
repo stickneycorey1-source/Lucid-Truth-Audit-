@@ -550,20 +550,24 @@ class AuditLedger:
             self._ensure_schema()
 
             def _load_rows(conn: Any) -> Any:
-                if tenant_id:
-                    return conn.execute(
-                        "SELECT * FROM audit_events WHERE tenant_id = ? ORDER BY seq_id ASC",
-                        (tenant_id,),
-                    ).fetchall()
+                # The ledger is one globally hash-linked sequence. A tenant-only
+                # query omits interleaved rows and cannot establish prev_hash
+                # continuity. Always load the complete chain; tenant_id narrows
+                # the successful count, not the integrity boundary.
                 return conn.execute(
                     "SELECT * FROM audit_events ORDER BY seq_id ASC"
                 ).fetchall()
 
             rows = self._read_with_reconnect(_load_rows)
 
+        scoped_count = (
+            sum(1 for row in rows if str(row["tenant_id"]) == tenant_id)
+            if tenant_id is not None
+            else len(rows)
+        )
         expected_prev = self.GENESIS_HASH
         for idx, row in enumerate(rows):
-            if tenant_id is None and row["prev_hash"] != expected_prev:
+            if row["prev_hash"] != expected_prev:
                 return False, idx, f"Broken prev_hash link at seq_id={row['seq_id']}"
             try:
                 parsed_payload = json.loads(row["payload_json"])
@@ -640,7 +644,7 @@ class AuditLedger:
                     return False, idx, f"Hash mismatch at seq_id={row['seq_id']}"
             expected_prev = str(row["entry_hash"])
 
-        return True, len(rows), None
+        return True, scoped_count, None
 
     def export_jsonl(
         self,
