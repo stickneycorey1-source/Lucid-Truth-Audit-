@@ -89,7 +89,7 @@ Run the integration suite only with a disposable non-production Turso database. 
 pytest -q tests/test_signed_evidence_turso_integration.py
 ```
 
-The suite appends uniquely named test rows and does not clear or reset the database. Missing configuration causes the tests to skip; an incorrectly labeled or non-Turso target fails closed. Never point these variables at the production ledger. A passing run against this dedicated database is still required and must be recorded before release.
+The suite appends uniquely named test rows and does not clear or reset the database. In GitHub Actions, store the URL and auth token as repository secrets named `LTA_TEST_TURSO_AUDIT_DB_URL` and `LTA_TEST_TURSO_AUDIT_DB_AUTH_TOKEN`, and set the repository variable `LTA_TEST_TURSO_DATABASE_LABEL`. The CI workflow exposes these values only to the full test-suite step. If all three are absent, the integration tests skip; partial configuration or an incorrectly labeled/non-Turso target fails closed. Never point these variables at the production ledger. A passing run against this dedicated database is still required and must be recorded before release.
 
 ## Assurance boundary
 
