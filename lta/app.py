@@ -1936,7 +1936,6 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         ]
         return PlainTextResponse(content="\n".join(lines), media_type="application/x-ndjson")
 
-    @fastapi_app.get("/v1/audit/storage/diagnostics")
     @fastapi_app.post("/v1/evidence/hmac/reconcile")
     async def reconcile_signed_evidence_hmac_links(
         tenant_id: Optional[str] = Query(default=None),
@@ -2007,6 +2006,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             "claim_truth_verified": False,
         }
 
+    @fastapi_app.get("/v1/audit/storage/diagnostics")
     async def audit_storage_diagnostics(
         response: Response,
         _admin: TenantConfig = Depends(_require_admin),
