@@ -273,3 +273,38 @@ def test_failed_evidence_insert_rolls_back_receipt_nonce(tmp_path):
     created = store.add("tenant_a", payload(), evidence_id="new-evidence", receipt_nonce=nonce)
     assert created["evidence_id"] == "new-evidence"
     assert len(store.list_records("tenant_a", limit=10)) == 2
+
+
+def test_evidence_endpoint_rejects_duplicate_json_keys(tmp_path):
+    audit_ledger.reconfigure(str(tmp_path / "duplicate-json.db"))
+    import json
+    raw = json.dumps(payload())
+    raw = raw.replace('"claim": "The source supports the stated claim."', '"claim": "first", "claim": "second"')
+    response = client.post(
+        "/api/v1/evidence",
+        content=raw,
+        headers={**HEADERS, "Content-Type": "application/json"},
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"] == "invalid_evidence_request"
+    assert client.get("/api/v1/evidence", headers=HEADERS).json()["records"] == []
+
+
+def test_signed_evidence_fails_closed_when_trust_bundle_is_malformed(tmp_path, monkeypatch):
+    audit_ledger.reconfigure(str(tmp_path / "bad-trust.db"))
+    monkeypatch.setenv("LTA_SIGNED_RECEIPT_TRUST_BUNDLE_JSON", '{"schema_version":1,"schema_version":1}')
+    request_payload = {
+        **payload(),
+        "evidence_id": "signed-evidence-1",
+        "signed_receipt": {"body": {}, "signature": "invalid"},
+        "evaluator_id": "risk-evaluator",
+        "evaluator_version": "1.0.0",
+        "evaluator_artifact_sha256": hashlib.sha256(b"artifact").hexdigest(),
+        "evaluation_input": {"claim": "x"},
+        "evaluation_output": {"result": "y"},
+        "scoring_configuration": {"threshold": 0.5},
+    }
+    response = client.post("/api/v1/evidence", json=request_payload, headers=HEADERS)
+    assert response.status_code == 503
+    assert response.json()["detail"] == "signed_receipt_trust_bundle_invalid"
+    assert client.get("/api/v1/evidence", headers=HEADERS).json()["records"] == []
