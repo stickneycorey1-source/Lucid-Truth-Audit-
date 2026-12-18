@@ -142,3 +142,32 @@ def test_evidence_hmac_link_is_idempotent_and_checkpoint_pinned(tmp_path):
     verified = log.check_checkpoint(checkpoint, "tenant-evidence")
     assert verified["ok"] is True
     assert verified["verified_through"] == first["id"]
+
+
+
+def test_evidence_hmac_record_once_is_serialized_across_instances(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from lta.hmac_audit import HmacAuditLog
+
+    path = str(tmp_path / "shared-evidence-link.db")
+    first = HmacAuditLog(path, b"f" * 40)
+    second = HmacAuditLog(path, b"f" * 40)
+    barrier = Barrier(2)
+
+    def append(log):
+        barrier.wait(timeout=5)
+        return log.record_once(
+            "tenant-concurrent",
+            "evidence.signed_receipt.accepted",
+            "b" * 64,
+            detail="audit-record",
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(append, [first, second]))
+
+    assert sorted(item["created"] for item in results) == [False, True]
+    assert results[0]["id"] == results[1]["id"]
+    assert results[0]["mac"] == results[1]["mac"]
+    assert first.verify()["checked"] == 1
