@@ -37,7 +37,7 @@ except ImportError:
 from app.api.shadow import router as shadow_router
 from app.evidence_chain import DuplicateEvidenceError, EvidenceChainStore
 from app.ledger import audit_ledger
-from app.signed_receipts import ReceiptError, verify_receipt
+from app.signed_receipts import ReceiptError, validate_trust_bundle, verify_receipt
 from app.schemas.logistics_guard import router as logistics_router
 
 logger = logging.getLogger("lucid_truth_audit")
@@ -598,8 +598,8 @@ async def create_evidence_record(
         try:
             if len(trust_raw.encode("utf-8")) > 64 * 1024:
                 raise ValueError("trust_bundle_too_large")
-            trust_bundle = _strict_json_loads(trust_raw)
-        except (UnicodeEncodeError, json.JSONDecodeError, ValueError) as exc:
+            trust_bundle = validate_trust_bundle(_strict_json_loads(trust_raw))
+        except (UnicodeEncodeError, json.JSONDecodeError, ValueError, ReceiptError) as exc:
             logger.error("signed_receipt_trust_bundle_invalid")
             raise HTTPException(status_code=503, detail="signed_receipt_trust_bundle_invalid") from exc
 
