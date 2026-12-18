@@ -10,14 +10,14 @@ Important limit: a hash or signature can support integrity verification but cann
 
 ## Project documentation
 
-- [Project website](https://lucid-truth-audit.onrender.com/)
+- [Project website](https://truvell.live/)
 - [Source repository](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-)
 - [README and quickstart](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/README.md)
 - [API reference](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/API_REFERENCE.md)
 - [Architecture and trust boundaries](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/ARCHITECTURE.md)
-- [Terminology glossary](https://lucid-truth-audit.onrender.com/glossary)
-- [Agent instructions](https://lucid-truth-audit.onrender.com/AGENTS.md)
-- [Expanded LLM context](https://lucid-truth-audit.onrender.com/llms-full.txt)
+- [Terminology glossary](https://truvell.live/glossary)
+- [Agent instructions](https://truvell.live/AGENTS.md)
+- [Expanded LLM context](https://truvell.live/llms-full.txt)
 
 ## Validation and release evidence
 
@@ -29,9 +29,9 @@ Important limit: a hash or signature can support integrity verification but cann
 
 ## Public machine-readable endpoints
 
-- [Health check](https://lucid-truth-audit.onrender.com/healthz)
-- [Readiness check](https://lucid-truth-audit.onrender.com/readyz)
-- [Robots policy](https://lucid-truth-audit.onrender.com/robots.txt)
-- [XML sitemap](https://lucid-truth-audit.onrender.com/sitemap.xml)
-- [Markdown sitemap](https://lucid-truth-audit.onrender.com/sitemap.md)
-- [Homepage Markdown mirror](https://lucid-truth-audit.onrender.com/index.md)
+- [Health check](https://truvell.live/healthz)
+- [Readiness check](https://truvell.live/readyz)
+- [Robots policy](https://truvell.live/robots.txt)
+- [XML sitemap](https://truvell.live/sitemap.xml)
+- [Markdown sitemap](https://truvell.live/sitemap.md)
+- [Homepage Markdown mirror](https://truvell.live/index.md)
