@@ -2,8 +2,8 @@
 title: Truvell terminology glossary
 description: Definitions for LTA architecture, security, and audit evidence terms.
 permalink: /glossary/
-dateModified: 2026-12-08
-last_updated: 2026-12-08
+dateModified: 2026-12-18
+last_updated: 2026-12-18
 ---
 
 # Truvell glossary
@@ -25,6 +25,10 @@ An optional ingestion mode intended to retain request digests and risk metadata 
 
 ## Policy pack
 A named collection of configured policy rules or controls used by the gateway. Policy-pack availability and behavior depend on the deployment.
+
+## Unicode canonicalization
+
+Normalization and transformation of text into a consistent representation before security-sensitive inspection. Truvell uses selected Unicode normalization and handling for invisible/bidirectional formatting characters and selected homoglyph variants as defense in depth. Canonicalization does not guarantee detection of every prompt injection or adversarial encoding.
 
 ## Tenant isolation
 The separation of records and operations by authenticated tenant identity. Tenant identifiers supplied by callers are not proof of a real-world person's identity.
