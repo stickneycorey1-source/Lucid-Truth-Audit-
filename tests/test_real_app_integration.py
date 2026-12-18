@@ -385,3 +385,24 @@ def test_signed_evidence_rejects_duplicate_json_keys(
     assert response.status_code == 422
     assert response.json()["detail"] == "invalid_evidence_request"
 
+
+
+
+def test_signed_evidence_operational_config_is_documented() -> None:
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    render_yaml = (root / "render.yaml").read_text(encoding="utf-8")
+    documentation = (root / "docs" / "signed-evidence.md").read_text(encoding="utf-8")
+
+    assert "LTA_SIGNED_RECEIPT_TRUST_BUNDLE_JSON" in render_yaml
+    assert "LTA_SIGNED_RECEIPT_TRUST_BUNDLE_JSON" in documentation
+    for endpoint in (
+        "POST /v1/evidence",
+        "GET /v1/evidence?limit=100",
+        "GET /v1/evidence/verify",
+        "GET /v1/evidence/export",
+    ):
+        assert endpoint in documentation
+    assert "does not currently create a separate HMAC audit event" in documentation
+    assert "claim_truth_verified: false" in documentation
