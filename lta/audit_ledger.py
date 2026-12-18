@@ -611,6 +611,7 @@ class AuditLedger:
         endpoint: Optional[str] = None,
         event_type: Optional[str] = None,
         limit: int = 100,
+        before_seq_id: Optional[int] = None,
     ) -> list[dict[str, Any]]:
         """Return bounded audit events with decoded payloads."""
         safe_limit = max(1, min(int(limit), 1000))
@@ -625,6 +626,9 @@ class AuditLedger:
         if event_type is not None:
             clauses.append("event_type = ?")
             params.append(event_type)
+        if before_seq_id is not None:
+            clauses.append("seq_id < ?")
+            params.append(int(before_seq_id))
         query = "SELECT * FROM audit_events"
         if clauses:
             query += " WHERE " + " AND ".join(clauses)

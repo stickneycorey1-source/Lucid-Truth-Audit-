@@ -381,9 +381,22 @@ def test_signed_evidence_ingestion_binds_persists_and_rejects_replay(
     assert exported_rows[0]["hmac_linkage"]["event_mac"] == accepted_body["hmac_linkage"]["event_mac"]
     assert exported_rows[0]["hmac_linkage"]["checkpoint_verification"]["ok"] is True
 
-    # Reconciliation is safe to rerun and must not append a duplicate HMAC link.
+    # Reconciliation must refuse to attest to primary rows when the primary
+    # ledger integrity check fails.
     hmac_log = real_lta_client.app.state.hmac_audit
+    ledger = real_lta_client.app.state.audit_ledger
+    original_verify_chain = ledger.verify_chain
     before = hmac_log.verify()["checked"]
+    monkeypatch.setattr(ledger, "verify_chain", lambda: (False, 1, 1))
+    blocked_repair = real_lta_client.post(
+        "/v1/evidence/hmac/reconcile", headers=AUTH_HEADERS
+    )
+    assert blocked_repair.status_code == 503
+    assert blocked_repair.json()["detail"] == "primary_evidence_ledger_unverified"
+    assert hmac_log.verify()["checked"] == before
+    monkeypatch.setattr(ledger, "verify_chain", original_verify_chain)
+
+    # Reconciliation is safe to rerun and must not append a duplicate HMAC link.
     reconciled = real_lta_client.post("/v1/evidence/hmac/reconcile", headers=AUTH_HEADERS)
     assert reconciled.status_code == 200
     assert reconciled.json()["hmac_links_verified"] == 1

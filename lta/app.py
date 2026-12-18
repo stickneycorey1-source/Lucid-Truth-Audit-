@@ -1904,13 +1904,26 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         tenant_id: Optional[str] = Query(default=None),
         _admin: TenantConfig = Depends(_require_admin),
     ) -> PlainTextResponse:
-        events = await run_in_threadpool(
-            audit_ledger.list_events,
-            tenant_id=tenant_id,
-            endpoint="/v1/evidence",
-            event_type="evidence.signed_receipt.accepted",
-            limit=1000,
-        )
+        events = []
+        before_seq_id = None
+        while True:
+            page = await run_in_threadpool(
+                audit_ledger.list_events,
+                tenant_id=tenant_id,
+                endpoint="/v1/evidence",
+                event_type="evidence.signed_receipt.accepted",
+                limit=1000,
+                before_seq_id=before_seq_id,
+            )
+            if not page:
+                break
+            events.extend(page)
+            if len(page) < 1000:
+                break
+            next_cursor = min(int(event["seq_id"]) for event in page) - 1
+            if next_cursor <= 0:
+                break
+            before_seq_id = next_cursor
         exported = []
         hmac_chain_result = (
             await run_in_threadpool(hmac_audit.verify)
@@ -1947,6 +1960,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     async def reconcile_signed_evidence_hmac_links(
         tenant_id: Optional[str] = Query(default=None),
         limit: int = Query(default=500, ge=1, le=1000),
+        before_seq_id: Optional[int] = Query(default=None, ge=1),
         _admin: TenantConfig = Depends(_require_admin),
     ) -> Dict[str, Any]:
         """Repair missing secondary links without changing committed primary evidence."""
@@ -1955,12 +1969,25 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 status_code=503,
                 detail="hmac_audit_unavailable",
             )
+        primary_valid, _primary_checked, primary_broken = await run_in_threadpool(
+            audit_ledger.verify_chain
+        )
+        if not primary_valid:
+            logger.error(
+                "signed_evidence_reconcile_primary_chain_invalid: broken=%s",
+                primary_broken,
+            )
+            raise HTTPException(
+                status_code=503,
+                detail="primary_evidence_ledger_unverified",
+            )
         events = await run_in_threadpool(
             audit_ledger.list_events,
             tenant_id=tenant_id,
             endpoint="/v1/evidence",
             event_type="evidence.signed_receipt.accepted",
             limit=limit,
+            before_seq_id=before_seq_id,
         )
         failed_hashes = set()
         for event in events:
@@ -2005,10 +2032,17 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                     type(exc).__name__,
                 )
                 failed += 1
+        next_cursor = (
+            min(int(event["seq_id"]) for event in events) - 1
+            if len(events) == limit
+            else None
+        )
         return {
             "primary_records_scanned": len(events),
             "hmac_links_verified": linked,
             "hmac_links_pending": failed,
+            "next_before_seq_id": next_cursor,
+            "recovery_complete": next_cursor is None,
             "idempotent": True,
             "claim_truth_verified": False,
         }

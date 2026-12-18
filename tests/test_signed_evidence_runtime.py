@@ -121,3 +121,31 @@ def test_duplicate_evidence_id_is_tenant_scoped_and_rolls_back_nonce(tmp_path) -
     )
     assert other_tenant.seq_id == 3
     assert ledger.verify_chain()[0] is True
+
+
+def test_audit_ledger_list_events_supports_backward_pagination(tmp_path) -> None:
+    ledger = AuditLedger(_database_url(tmp_path / "evidence-pagination.sqlite"))
+    for index in range(3):
+        ledger.record(
+            tenant_id="tenant-a",
+            endpoint="/v1/evidence",
+            event_type="evidence.signed_receipt.accepted",
+            payload={"evidence_id": f"evidence-{index}"},
+        )
+
+    newest = ledger.list_events(
+        tenant_id="tenant-a",
+        endpoint="/v1/evidence",
+        event_type="evidence.signed_receipt.accepted",
+        limit=2,
+    )
+    assert [row["seq_id"] for row in newest] == [3, 2]
+
+    older = ledger.list_events(
+        tenant_id="tenant-a",
+        endpoint="/v1/evidence",
+        event_type="evidence.signed_receipt.accepted",
+        limit=2,
+        before_seq_id=min(row["seq_id"] for row in newest),
+    )
+    assert [row["seq_id"] for row in older] == [1]
