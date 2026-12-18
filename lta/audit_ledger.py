@@ -66,6 +66,10 @@ def _compute_entry_hash(
     return hashlib.sha256(material.encode("utf-8")).hexdigest()
 
 
+class ReceiptReplayError(Exception):
+    """Raised when a signed receipt nonce was already consumed in the shared ledger."""
+
+
 GENESIS_HASH: str = "0" * 64
 
 
@@ -246,6 +250,17 @@ class AuditLedger:
                 )
                 """
             )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS signed_receipt_nonces (
+                    issuer TEXT NOT NULL,
+                    key_id TEXT NOT NULL,
+                    nonce TEXT NOT NULL,
+                    consumed_at TEXT NOT NULL,
+                    PRIMARY KEY (issuer, key_id, nonce)
+                )
+                """
+            )
 
             cols = {
                 row[1]
@@ -417,6 +432,7 @@ class AuditLedger:
         payload: Optional[dict[str, Any]] = None,
         provenance_hash: str = "",
         prefix: str = "lta",
+        receipt_nonce: Optional[tuple[str, str, str]] = None,
         **extra_fields: Any,
     ) -> AuditRecord:
         clean_latency = _clamp_latency(latency_ms)
@@ -447,6 +463,24 @@ class AuditLedger:
                 # Sequence allocation, previous-hash read, and insert must be
                 # serialized across processes/instances, not just this object's lock.
                 conn = self._begin_write_transaction(conn)
+                if receipt_nonce is not None:
+                    if (
+                        not isinstance(receipt_nonce, tuple)
+                        or len(receipt_nonce) != 3
+                        or any(not isinstance(part, str) or not part for part in receipt_nonce)
+                    ):
+                        raise ValueError("receipt_nonce must contain issuer, key_id, and nonce")
+                    issuer, key_id, nonce = receipt_nonce
+                    existing_nonce = conn.execute(
+                        "SELECT 1 FROM signed_receipt_nonces WHERE issuer = ? AND key_id = ? AND nonce = ?",
+                        (issuer, key_id, nonce),
+                    ).fetchone()
+                    if existing_nonce is not None:
+                        raise ReceiptReplayError("signed_receipt_replay")
+                    conn.execute(
+                        "INSERT INTO signed_receipt_nonces (issuer, key_id, nonce, consumed_at) VALUES (?, ?, ?, ?)",
+                        (issuer, key_id, nonce, ts),
+                    )
                 row = conn.execute(
                     "SELECT seq_id, entry_hash FROM audit_events ORDER BY seq_id DESC LIMIT 1"
                 ).fetchone()
@@ -537,6 +571,47 @@ class AuditLedger:
             payload=payload,
             prefix=prefix,
         )
+
+    def list_events(
+        self,
+        *,
+        tenant_id: Optional[str] = None,
+        endpoint: Optional[str] = None,
+        event_type: Optional[str] = None,
+        limit: int = 100,
+    ) -> list[dict[str, Any]]:
+        """Return bounded audit events with decoded payloads."""
+        safe_limit = max(1, min(int(limit), 1000))
+        clauses: list[str] = []
+        params: list[Any] = []
+        if tenant_id is not None:
+            clauses.append("tenant_id = ?")
+            params.append(tenant_id)
+        if endpoint is not None:
+            clauses.append("endpoint = ?")
+            params.append(endpoint)
+        if event_type is not None:
+            clauses.append("event_type = ?")
+            params.append(event_type)
+        query = "SELECT * FROM audit_events"
+        if clauses:
+            query += " WHERE " + " AND ".join(clauses)
+        query += " ORDER BY seq_id DESC LIMIT ?"
+        params.append(safe_limit)
+
+        with self._lock:
+            self._check_open()
+            self._ensure_schema()
+            rows = self._read_with_reconnect(
+                lambda conn: conn.execute(query, tuple(params)).fetchall()
+            )
+
+        events: list[dict[str, Any]] = []
+        for row in rows:
+            item = dict(row)
+            item["payload"] = json.loads(item.pop("payload_json", "{}"))
+            events.append(item)
+        return events
 
     def verify_chain(self, tenant_id: Optional[str] = None) -> tuple[bool, int, Optional[str]]:
         """Verify the hash chain and provenance integrity.
