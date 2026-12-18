@@ -135,7 +135,7 @@ class GeminiReceiptSigner:
         try:
             parsed_nonce = uuid.UUID(nonce_value)
         except (ValueError, TypeError, AttributeError) as exc:
-            raise SigningError("nonce_invalid") from exc
+            raise SigningError("nonce_must_be_canonical_uuid4") from exc
         if parsed_nonce.version != 4 or str(parsed_nonce) != nonce_value:
             raise SigningError("nonce_must_be_canonical_uuid4")
 
