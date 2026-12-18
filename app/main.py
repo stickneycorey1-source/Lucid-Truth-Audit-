@@ -599,10 +599,8 @@ async def create_evidence_record(
             evidence_id=payload.evidence_id,
             receipt_nonce=receipt_nonce,
         )
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
     except DuplicateEvidenceError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="duplicate_evidence_id") from exc
     except ValueError as exc:
         if str(exc) == "receipt_replay":
             raise HTTPException(status_code=422, detail="signed_receipt_replay") from exc
