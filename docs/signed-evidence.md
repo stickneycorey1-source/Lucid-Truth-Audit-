@@ -56,7 +56,7 @@ The receipt body uses the receipt schema implemented in `app/signed_receipts.py`
 
 ## Persistence and replay protection
 
-The primary audit database stores the audit event, nonce reservation, and tenant-scoped evidence-ID reservation in one write transaction. The transaction uses the same serialized write path as the existing audit hash chain. With the production Turso primary database, separate application instances share nonce and evidence-ID state. A local SQLite configuration provides coordination only among processes sharing that same database file.
+The primary audit database stores the audit event, nonce reservation, and tenant-scoped evidence-ID reservation in one write transaction. The transaction uses the same serialized write path as the existing audit hash chain. When the primary database is the production Turso instance, separate application instances are designed to share nonce and evidence-ID state. The current automated concurrency tests exercise separate connections to one SQLite file; a production release still requires a deployment-like Turso integration test. A local SQLite configuration provides coordination only among processes sharing that same database file.
 
 Evidence records are tenant-scoped on read. Verification and bulk export are admin-only. Exported records include the complete signed receipt and should be handled as sensitive audit evidence.
 
