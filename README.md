@@ -153,7 +153,7 @@ Read [Governance & assurance](docs/GOVERNANCE_AND_ASSURANCE.md) for the evidence
 
 ## Pricing
 
-Commercial pricing is currently a **proposed launch structure**, not an active checkout, binding offer, or production entitlement schedule. The service does not currently publish verified usage metering or automated billing limits. See [Pricing proposal](docs/PRICING.md).
+Commercial pricing remains a **proposal**, not an active checkout or binding offer: Community $0 (self-hosted), a proposed $3,500 one-time Design Partner Pilot, Team target $499/month, Business target $1,499/month, and Enterprise planning target $30,000/year or custom scope. No self-service subscriptions or metered entitlements are represented as live. See [Pricing, Licensing, and Commercial Availability](docs/PRICING.md).
 
 ## Documentation
 
@@ -166,7 +166,8 @@ Commercial pricing is currently a **proposed launch structure**, not an active c
 | [Security & data handling](docs/SECURITY_AND_DATA_HANDLING.md) | Threat boundaries, secrets, audit, and retention cautions. |
 | [Governance & assurance](docs/GOVERNANCE_AND_ASSURANCE.md) | Evidence states and regulatory scope boundaries. |
 | [Operations runbook](docs/OPERATIONS.md) | Health, readiness, incident triage, and release checks. |
-| [Pricing proposal](docs/PRICING.md) | Proposed tiers and commercial assumptions. |
+| [Pricing proposal](docs/PRICING.md) | Proposed tiers, pilot scope, licensing, and commercial assumptions. |
+| [Inquiry privacy](docs/INQUIRY_PRIVACY.md) | Inquiry form data, access, and retention notice. |
 | [Contributing](CONTRIBUTING.md) | Change, test, and review requirements. |
 | [Security policy](SECURITY.md) | Vulnerability reporting and security notes. |
 | [Changelog](CHANGELOG.md) | Version history. |
