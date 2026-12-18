@@ -613,10 +613,12 @@ def _lta_sanitize_validation_errors(raw_errors):
 def create_app(settings: Optional[Settings] = None) -> FastAPI:
     cfg = settings or Settings.from_env()
     policy_engine = PolicyEngine(cfg.policy_dir, require_packs=True)
+    # Validate the exact selector used later by request handling. Do not
+    # silently skip blank names or validate a normalized value the runtime
+    # will not use.
     configured_policy_packs = {
-        str(tenant.policy_pack).strip()
+        str(tenant.policy_pack)
         for tenant in cfg.tenants.values()
-        if str(getattr(tenant, "policy_pack", "")).strip()
     }
     missing_policy_packs = sorted(
         pack_name for pack_name in configured_policy_packs
@@ -1218,6 +1220,12 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 if marker in joined_in:
                     _early_block(500, hook_vector, hook_msg)
 
+        # Bind write-ahead evidence to the exact sanitized messages dispatched
+        # to the provider, not the original pre-redaction request payload.
+        sanitized_payload_digest = hashlib.sha256(
+            "\n".join(m["content"] for m in sanitized_messages).encode("utf-8")
+        ).hexdigest()
+
         # Durable write-ahead audit marker: provider execution is forbidden
         # unless the intent to execute has first been committed to the audit ledger.
         try:
@@ -1231,7 +1239,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 http_status=102,
                 vector="audit.provider_execution_pending",
                 redactions=sorted(set(input_redactions)),
-                raw_payload_for_digest=payload_digest,
+                raw_payload_for_digest=sanitized_payload_digest,
                 latency_ms=round((time.perf_counter() - started) * 1000.0, 2),
                 policy_version=policy_version,
                 policy_sha256=policy_sha256,
