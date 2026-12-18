@@ -67,6 +67,9 @@ def test_api_routes_are_registered(real_lta_client: TestClient) -> None:
         "/v1/chat/completions",
         "/v1/shadow/ingest",
         "/v1/audit/verify",
+        "/v1/evidence",
+        "/v1/evidence/verify",
+        "/v1/evidence/export",
     }.issubset(paths)
 
 
@@ -78,6 +81,10 @@ def test_protected_routes_reject_unauthenticated_requests(real_lta_client: TestC
         real_lta_client.post("/v1/shadow/ingest", json={"prompt": "hello"}),
         real_lta_client.get("/v1/audit/verify"),
         real_lta_client.get("/v1/audit/export"),
+        real_lta_client.get("/v1/evidence"),
+        real_lta_client.get("/v1/evidence/verify"),
+        real_lta_client.get("/v1/evidence/export"),
+        real_lta_client.post("/v1/evidence", json={}),
     ]
     assert all(response.status_code in {401, 403} for response in responses)
 
@@ -228,3 +235,121 @@ def test_homepage_markdown_negotiation_and_glossary(real_lta_client: TestClient)
     assert "Terminology glossary" in glossary.text
     assert glossary_markdown.status_code == 200
     assert "# Truvell glossary" in glossary_markdown.text
+
+
+
+def test_signed_evidence_ingestion_binds_persists_and_rejects_replay(
+    real_lta_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import base64
+    import hashlib
+    import json
+    import uuid
+    from datetime import datetime, timezone
+
+    import rfc8785
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    from app.signed_receipts import DOMAIN
+
+    private_key = Ed25519PrivateKey.generate()
+    public_key = private_key.public_key().public_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PublicFormat.Raw,
+    )
+    encode = lambda value: base64.urlsafe_b64encode(value).decode("ascii").rstrip("=")
+    submission = {
+        "evidence_id": "integration-signed-evidence-001",
+        "claim": "The evaluated claim is supported by the submitted source.",
+        "source_uri": "https://example.invalid/evidence/001",
+        "source_sha256": hashlib.sha256(b"source-bytes").hexdigest(),
+        "evidence_summary": "Synthetic integration evidence.",
+        "evidence_type": "document",
+        "rule_id": "test-rule",
+        "rule_version": "1.0.0",
+        "rule_definition": {"threshold": 0.8},
+        "evaluator_id": "integration-evaluator",
+        "evaluator_version": "1.0.0",
+        "evaluator_artifact_sha256": hashlib.sha256(b"evaluator-artifact").hexdigest(),
+        "evaluation_input": {"claim": "test"},
+        "evaluation_output": {"decision": "review", "score": 0.91},
+        "scoring_configuration": {"threshold": 0.8},
+    }
+    digest = lambda value: hashlib.sha256(rfc8785.dumps(value)).hexdigest()
+    issued_at = datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
+    receipt_body = {
+        "schema_version": 1,
+        "algorithm": "Ed25519",
+        "issuer": "integration-test-issuer",
+        "key_id": "integration-test-key",
+        "evaluator_id": submission["evaluator_id"],
+        "evaluator_artifact_sha256": submission["evaluator_artifact_sha256"],
+        "evaluation_input_sha256": digest(submission["evaluation_input"]),
+        "evaluation_output_sha256": digest(submission["evaluation_output"]),
+        "scoring_configuration_sha256": digest(submission["scoring_configuration"]),
+        "tenant_id": "default-tenant",
+        "evidence_id": submission["evidence_id"],
+        "source_sha256": submission["source_sha256"],
+        "rule_definition_sha256": digest(submission["rule_definition"]),
+        "run_id": "integration-run-001",
+        "issued_at": issued_at,
+        "nonce": str(uuid.uuid4()),
+        "workload_identity": {"subject": "integration-test"},
+    }
+    receipt = {
+        "body": receipt_body,
+        "signature": encode(private_key.sign(DOMAIN + rfc8785.dumps(receipt_body))),
+    }
+    trust_bundle = {
+        "schema_version": 1,
+        "bundle_id": "integration-test-trust-bundle",
+        "keys": [{
+            "key_id": receipt_body["key_id"],
+            "public_key": encode(public_key),
+            "issuer": receipt_body["issuer"],
+            "evaluator_id": receipt_body["evaluator_id"],
+            "tenant_ids": ["default-tenant"],
+            "not_before": "2026-01-01T00:00:00Z",
+            "not_after": "2027-12-31T23:59:59Z",
+            "revoked_at": None,
+        }],
+    }
+    monkeypatch.setenv("LTA_SIGNED_RECEIPT_TRUST_BUNDLE_JSON", json.dumps(trust_bundle))
+    request_body = {**submission, "signed_receipt": receipt}
+
+    accepted = real_lta_client.post("/v1/evidence", json=request_body, headers=AUTH_HEADERS)
+    assert accepted.status_code == 201, accepted.text
+    accepted_body = accepted.json()
+    assert accepted_body["evidence_id"] == submission["evidence_id"]
+    assert accepted_body["signed_receipt_verification"]["signature_valid"] is True
+    assert accepted_body["signed_receipt_verification"]["claim_truth_verified"] is False
+    assert accepted_body["signed_receipt_verification"]["replay_protection"] == "shared_primary_audit_ledger"
+
+    replay = real_lta_client.post("/v1/evidence", json=request_body, headers=AUTH_HEADERS)
+    assert replay.status_code == 409
+    assert replay.json()["detail"] == "signed_receipt_replay"
+
+    listed = real_lta_client.get("/v1/evidence", headers=AUTH_HEADERS)
+    assert listed.status_code == 200
+    assert len(listed.json()["records"]) == 1
+    assert listed.json()["records"][0]["payload"]["signed_receipt"] == receipt
+
+    verified = real_lta_client.get("/v1/evidence/verify", headers=AUTH_HEADERS)
+    assert verified.status_code == 200
+    assert verified.json()["chain_valid"] is True
+    assert verified.json()["claim_truth_verified"] is False
+
+
+def test_signed_evidence_rejects_duplicate_json_keys(
+    real_lta_client: TestClient,
+) -> None:
+    response = real_lta_client.post(
+        "/v1/evidence",
+        content='{"evidence_id":"first","evidence_id":"second"}',
+        headers={**AUTH_HEADERS, "Content-Type": "application/json"},
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"] == "invalid_evidence_request"
+
