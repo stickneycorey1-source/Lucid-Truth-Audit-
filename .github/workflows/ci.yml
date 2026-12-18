@@ -26,6 +26,10 @@ jobs:
           --health-retries 15
     env:
       LTA_TEST_REDIS_URL: redis://127.0.0.1:6379/0
+      LTA_TEST_TURSO_AUDIT_DB_URL: ${{ secrets.LTA_TEST_TURSO_AUDIT_DB_URL }}
+      LTA_TEST_TURSO_AUDIT_DB_AUTH_TOKEN: ${{ secrets.LTA_TEST_TURSO_AUDIT_DB_AUTH_TOKEN }}
+      LTA_TEST_TURSO_DATABASE_LABEL: ${{ vars.LTA_TEST_TURSO_DATABASE_LABEL }}
+      LTA_TEST_TURSO_NONPROD_CONFIRM: "YES"
     steps:
     - name: Checkout repository
       uses: actions/checkout@v7
