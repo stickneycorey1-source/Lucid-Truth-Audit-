@@ -716,6 +716,8 @@ def _ensure_evidence_hmac_link(
     return {
         "status": "pending_reconciliation",
         "covered": False,
+        "primary_entry_hash": entry_hash,
+        "event_ref": event["ref"],
         "event_id": int(event["id"]),
         "event_mac": event["mac"],
     }
