@@ -50,6 +50,18 @@ def _request(client: TestClient, prompt: str) -> Any:
     )
 
 
+@pytest.mark.parametrize("policy_pack", ["", " ", " general_enterprise "])
+def test_create_app_rejects_tenant_policy_names_not_used_by_runtime(
+    tmp_path: Path, policy_pack: str
+) -> None:
+    cfg = _build_settings(tmp_path / "invalid-policy-name.db")
+    tenant = next(iter(cfg.tenants.values()))
+    tenant.policy_pack = policy_pack
+
+    with pytest.raises(ValueError, match="Configured tenant policy packs are missing"):
+        lta_app_mod.create_app(cfg)
+
+
 def test_p1_input_policy_block_prevents_upstream_execution(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
