@@ -308,3 +308,23 @@ def test_signed_evidence_fails_closed_when_trust_bundle_is_malformed(tmp_path, m
     assert response.status_code == 503
     assert response.json()["detail"] == "signed_receipt_trust_bundle_invalid"
     assert client.get("/api/v1/evidence", headers=HEADERS).json()["records"] == []
+
+
+def test_signed_evidence_fails_closed_when_trust_bundle_schema_is_invalid(tmp_path, monkeypatch):
+    audit_ledger.reconfigure(str(tmp_path / "bad-trust-schema.db"))
+    monkeypatch.setenv("LTA_SIGNED_RECEIPT_TRUST_BUNDLE_JSON", '{"schema_version":1,"bundle_id":"broken","keys":[]}')
+    request_payload = {
+        **payload(),
+        "evidence_id": "signed-evidence-invalid-trust",
+        "signed_receipt": {"body": {}, "signature": "invalid"},
+        "evaluator_id": "risk-evaluator",
+        "evaluator_version": "1.0.0",
+        "evaluator_artifact_sha256": hashlib.sha256(b"artifact").hexdigest(),
+        "evaluation_input": {"claim": "x"},
+        "evaluation_output": {"result": "y"},
+        "scoring_configuration": {"threshold": 0.5},
+    }
+    response = client.post("/api/v1/evidence", json=request_payload, headers=HEADERS)
+    assert response.status_code == 503
+    assert response.json()["detail"] == "signed_receipt_trust_bundle_invalid"
+    assert client.get("/api/v1/evidence", headers=HEADERS).json()["records"] == []
