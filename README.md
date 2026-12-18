@@ -12,6 +12,8 @@
 [![Production](https://img.shields.io/badge/production-v2.4.1-0f766e?style=flat-square)](https://api.truvell.live/version)
 [![Next release](https://img.shields.io/badge/next_release-v2.4.2-64748b?style=flat-square)](docs/RELEASE_NOTES_v2.4.2.md)
 [![License](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
+[![Security Policy](https://img.shields.io/badge/security-policy-informational?style=flat-square)](SECURITY.md)
+[![Pricing](https://img.shields.io/badge/pricing-proposal_only-lightgrey?style=flat-square)](docs/PRICING.md)
 [![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/API-FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 
