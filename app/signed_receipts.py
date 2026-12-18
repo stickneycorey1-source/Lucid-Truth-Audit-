@@ -109,7 +109,8 @@ def _validate_body(body: Any) -> None:
     for field in (
         "issuer", "key_id", "evaluator_id", "tenant_id", "evidence_id", "run_id"
     ):
-        if not isinstance(body[field], str) or not body[field].strip():
+        if (not isinstance(body[field], str) or not body[field].strip()
+                or len(body[field]) > MAX_IDENTIFIER_LENGTH):
             raise ReceiptError(f"{field}_invalid")
     for field in (
         "evaluator_artifact_sha256", "evaluation_input_sha256",
@@ -183,6 +184,10 @@ def verify_receipt(
     for candidate in keys:
         if not isinstance(candidate, dict):
             raise ReceiptError("trust_key_schema_invalid")
+        for field in ("key_id", "issuer", "evaluator_id", "public_key", "not_before", "not_after"):
+            value = candidate.get(field)
+            if not isinstance(value, str) or not value.strip() or len(value) > MAX_IDENTIFIER_LENGTH:
+                raise ReceiptError("trust_key_schema_invalid")
         tenants = candidate.get("tenant_ids")
         if not isinstance(tenants, list) or len(tenants) > MAX_TENANTS_PER_KEY:
             raise ReceiptError("trust_key_tenant_scope_invalid")
