@@ -41,6 +41,16 @@ Trust bundle shape:
 
 Each key is scoped to an issuer, evaluator, and explicit tenant list. Key validity timestamps must include a timezone. A currently revoked key is rejected. The verifier checks the key's validity at the receipt's asserted issuance time; `issued_at` is signer-provided and is not an independent trusted timestamp.
 
+### Key rotation, revocation, and rollback
+
+1. Generate the replacement Ed25519 key in the evaluator's approved external KMS/HSM or isolated signer environment. Export only its public key; never export or upload the private key to Truvell, GitHub, or Render.
+2. Prepare a new versioned trust bundle with a unique `bundle_id`, unique `key_id`, the exact issuer/evaluator identity, minimal `tenant_ids`, and timezone-qualified validity bounds. During a planned rotation, keep the old public key enrolled while the new key is validated.
+3. Update `LTA_SIGNED_RECEIPT_TRUST_BUNDLE_JSON` through the approved Render secret-management path. Review the effective service and linked environment-group configuration so an inherited value cannot shadow the intended bundle. Restart/deploy only through the normal approved release process, then verify a synthetic signed receipt for the intended tenant.
+4. After the new key is confirmed in use, revoke the old key by publishing a new trust-bundle version with its `revoked_at` set. The verifier currently rejects a revoked key even for a historically issued receipt; preserve the old bundle as a protected audit artifact if historical reconstruction is needed.
+5. For a non-compromise configuration error, rollback by restoring the last known-good public trust-bundle version and re-verifying a synthetic receipt. Never restore a key suspected of compromise. For compromise, revoke the key and issue a replacement instead of rolling back to it.
+
+Bundle changes must be reviewed and recorded with the bundle ID, key IDs, tenant scope, activation time, approver, and rollback reference. Do not put private-key material, API tokens, or signing credentials in the bundle.
+
 ## Receipt-to-evidence binding
 
 The Ed25519 receipt binds:
