@@ -240,3 +240,36 @@ def test_evaluator_provenance_request_creates_bound_manifest(tmp_path):
     assert manifest["evaluation_output_sha256"] == hashlib.sha256(
         b'{"decision":"review","score":0.82}'
     ).hexdigest()
+
+
+def test_signed_receipt_nonce_and_evidence_append_are_atomic(tmp_path):
+    from app.evidence_chain import EvidenceChainStore
+
+    store = EvidenceChainStore(str(tmp_path / "atomic-receipt.db"))
+    nonce = ("key-atomic", "00000000-0000-4000-8000-000000000001")
+    first = store.add("tenant_a", payload(), evidence_id="evidence-atomic", receipt_nonce=nonce)
+    assert first["evidence_id"] == "evidence-atomic"
+
+    import pytest
+    with pytest.raises(ValueError, match="receipt_replay"):
+        store.add("tenant_a", payload(), evidence_id="evidence-replay", receipt_nonce=nonce)
+    records = store.list_records("tenant_a", limit=10)
+    assert [item["evidence_id"] for item in records] == ["evidence-atomic"]
+    assert store.verify("tenant_a")["chain_valid"] is True
+
+
+def test_failed_evidence_insert_rolls_back_receipt_nonce(tmp_path):
+    from app.evidence_chain import EvidenceChainStore
+    import pytest
+
+    store = EvidenceChainStore(str(tmp_path / "atomic-rollback.db"))
+    store.add("tenant_a", payload(), evidence_id="already-used")
+    nonce = ("key-rollback", "00000000-0000-4000-8000-000000000002")
+    with pytest.raises(Exception):
+        store.add("tenant_a", payload(), evidence_id="already-used", receipt_nonce=nonce)
+
+    # The failed evidence append must not burn the nonce; a later valid append
+    # can consume it in the same transaction as the evidence record.
+    created = store.add("tenant_a", payload(), evidence_id="new-evidence", receipt_nonce=nonce)
+    assert created["evidence_id"] == "new-evidence"
+    assert len(store.list_records("tenant_a", limit=10)) == 2
