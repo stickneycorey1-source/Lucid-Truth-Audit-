@@ -581,7 +581,6 @@ async def create_evidence_record(
     except (UnicodeDecodeError, json.JSONDecodeError, ValueError, ValidationError) as exc:
         raise HTTPException(status_code=422, detail="invalid_evidence_request") from exc
 
-    store = _get_evidence_store()
     record_payload = payload.model_dump(exclude={"evidence_id"})
     receipt_nonce = None
     if payload.signed_receipt is not None:
@@ -640,6 +639,9 @@ async def create_evidence_record(
             raise HTTPException(status_code=503, detail="signed_receipt_verification_unavailable") from exc
 
     try:
+        # Store initialization also touches persistent storage, so it belongs
+        # inside the controlled failure boundary with the append itself.
+        store = _get_evidence_store()
         record = store.add(
             tenant.tenant_id,
             record_payload,
