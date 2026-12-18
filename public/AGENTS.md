@@ -15,7 +15,7 @@ Truvell (LTA) is a Python/FastAPI gateway and governance evidence service for ap
 
 - Configure `LTA_API_KEY`, `AUDIT_HMAC_KEY`, storage URLs, and provider credentials through a local untracked environment file or a managed secret store.
 - Never put real secret values in examples, documentation, source code, issue comments, or CI logs.
-- SQLite is the default and current production assumption. Remote Turso is opt-in and must not be enabled in production without explicit authorization and a reviewed migration/rollback plan.
+- The effective production storage backend is deployment-configured and must be verified from the active environment. Do not infer SQLite or Turso mode from a source blueprint, and do not switch production storage without explicit authorization and a reviewed migration/rollback plan. /readyz reports dependency health; it does not prove multi-instance durability or backup recovery.
 - Use mock providers for local tests unless a test explicitly requires a separately approved staging provider.
 
 ## Usage and examples
