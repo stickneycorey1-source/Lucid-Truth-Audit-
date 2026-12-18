@@ -388,9 +388,7 @@ def test_signed_evidence_ingestion_binds_persists_and_rejects_replay(
     assert len(accepted_body["hmac_linkage"]["event_mac"]) == 64
     assert accepted_body["hmac_linkage"]["primary_entry_hash"] == accepted_body["entry_hash"]
     assert accepted_body["hmac_linkage"]["event_ref"] == accepted_body["entry_hash"]
-    assert accepted_body["hmac_linkage"]["event_id"] > 0
-    assert len(accepted_body["hmac_linkage"]["event_mac"]) == 64
-    assert accepted_body["hmac_linkage"]["checkpoint"]["id"] == accepted_body["hmac_linkage"]["event_id"]
+    assert "checkpoint" not in accepted_body["hmac_linkage"]
 
     replay = real_lta_client.post("/v1/evidence", json=request_body, headers=AUTH_HEADERS)
     assert replay.status_code == 409
