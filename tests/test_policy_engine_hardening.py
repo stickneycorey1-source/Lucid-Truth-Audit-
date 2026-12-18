@@ -247,8 +247,8 @@ def test_strict_policy_engine_rejects_unknown_configured_pack(tmp_path: Path) ->
     [
         ("empty.yaml", "", "empty or does not contain a mapping"),
         ("malformed.yaml", "name: [unterminated", "not valid YAML/JSON"),
-        ("nameless.yaml", "version: '1.0.0'\\n", "missing policy pack name"),
-        ("list.yaml", "- not\\n- a\\n- mapping\\n", "empty or does not contain a mapping"),
+        ("nameless.yaml", "version: '1.0.0'\n", "missing policy pack name"),
+        ("list.yaml", "- not\n- a\n- mapping\n", "empty or does not contain a mapping"),
     ],
 )
 def test_strict_policy_engine_rejects_invalid_policy_files(
