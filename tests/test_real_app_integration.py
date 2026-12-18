@@ -324,6 +324,12 @@ def test_signed_evidence_ingestion_binds_persists_and_rejects_replay(
     monkeypatch.setenv("LTA_SIGNED_RECEIPT_TRUST_BUNDLE_JSON", json.dumps(trust_bundle))
     request_body = {**submission, "signed_receipt": receipt}
 
+    monkeypatch.setenv("LTA_SIGNED_RECEIPT_TRUST_BUNDLE_JSON", '{"schema_version":1,"schema_version":1}')
+    bad_trust = real_lta_client.post("/v1/evidence", json=request_body, headers=AUTH_HEADERS)
+    assert bad_trust.status_code == 503
+    assert bad_trust.json()["detail"] == "signed_receipt_trust_bundle_invalid"
+    monkeypatch.setenv("LTA_SIGNED_RECEIPT_TRUST_BUNDLE_JSON", json.dumps(trust_bundle))
+
     changed_claim = {**request_body, "claim": "A different claim not evaluated by the signer."}
     claim_rejected = real_lta_client.post("/v1/evidence", json=changed_claim, headers=AUTH_HEADERS)
     assert claim_rejected.status_code == 422
