@@ -337,15 +337,35 @@ class HmacAuditLog:
         )
         if not signature_matches:
             return result(False, "bad_signature")
-        with closing(self._connect()) as conn:
-            row = conn.execute("SELECT tenant_id, mac FROM audit_events WHERE id=?", (row_id,)).fetchone()
-        if row is None:
-            return result(False, "event_missing")
-        if row["tenant_id"] != tenant_id or not hmac.compare_digest(row["mac"], mac):
-            return result(False, "event_changed")
         chain = chain_result if chain_result is not None else self.verify(upto_id=row_id)
         if not chain.get("ok"):
             return result(False, "chain_broken", broken_at=chain.get("broken_at"))
         if int(chain.get("checked", 0)) < row_id:
             return result(False, "chain_incomplete", verified_through=int(chain.get("checked", 0)))
+        # A batch verification result can predate a concurrent or unauthorized
+        # database edit. Re-authenticate the current event row before allowing
+        # its checkpoint to cover a reference; the event MAC binds every field,
+        # including ref, prev_mac, and detail.
+        with closing(self._connect()) as conn:
+            row = conn.execute(
+                "SELECT id, ts, tenant_id, event, ref, detail, prev_mac, mac "
+                "FROM audit_events WHERE id=?",
+                (row_id,),
+            ).fetchone()
+        if row is None:
+            return result(False, "event_missing")
+        if row["tenant_id"] != tenant_id or not hmac.compare_digest(row["mac"], mac):
+            return result(False, "event_changed")
+        event_mac_matches = any(
+            hmac.compare_digest(
+                self._mac(
+                    row["id"], row["prev_mac"], row["ts"], row["tenant_id"],
+                    row["event"], row["ref"], row["detail"], key=candidate,
+                ),
+                row["mac"],
+            )
+            for candidate in self._verification_keys
+        )
+        if not event_mac_matches:
+            return result(False, "event_changed")
         return result(True, None, verified_through=row_id)
