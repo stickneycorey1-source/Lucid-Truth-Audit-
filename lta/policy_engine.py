@@ -154,10 +154,23 @@ class PolicyDecision:
                 self.action = "ALLOW"
 
 
-def _parse_simple_yaml_dict(raw_text: str) -> dict[str, Any] | None:
+def _parse_simple_yaml_dict(
+    raw_text: str, *, strict: bool = False
+) -> dict[str, Any] | None:
     stripped = raw_text.strip()
     if not stripped or stripped.startswith("-"):
+        if strict:
+            raise ValueError("Policy file is empty or does not contain a mapping")
         return None
+    if strict:
+        try:
+            import yaml  # type: ignore[import-not-found]
+            parsed = yaml.safe_load(stripped)
+        except Exception as exc:
+            raise ValueError("Policy file is not valid YAML/JSON") from exc
+        if not isinstance(parsed, dict):
+            raise ValueError("Policy file must contain a mapping")
+        return parsed
     try:
         parsed = _json_or_yaml_load(stripped)
     except Exception:
@@ -296,12 +309,32 @@ class PolicyEngine:
         for p in sorted(self.policy_dir.iterdir()):
             if not p.is_file() or p.suffix.lower() not in {".yaml", ".yml", ".json"}:
                 continue
-            data = _parse_simple_yaml_dict(p.read_text(encoding="utf-8"))
+            try:
+                raw_text = p.read_text(encoding="utf-8")
+                data = _parse_simple_yaml_dict(raw_text, strict=self.require_packs)
+            except (OSError, UnicodeError, ValueError) as exc:
+                if self.require_packs:
+                    raise ValueError(
+                        f"Invalid security policy file '{p.name}': {exc}"
+                    ) from exc
+                continue
             if not data:
+                if self.require_packs:
+                    raise ValueError(
+                        f"Invalid security policy file '{p.name}': empty policy mapping"
+                    )
                 continue
             name = str(data.get("name") or "").strip()
             if not name:
+                if self.require_packs:
+                    raise ValueError(
+                        f"Invalid security policy file '{p.name}': missing policy pack name"
+                    )
                 continue
+            if name in self._packs:
+                raise ValueError(
+                    f"Duplicate security policy pack name '{name}' in '{p.name}'"
+                )
             pack_entry = dict(data)
             pack_entry["name"] = name
             pack_entry["version"] = str(data.get("version") or "2.4.0")
