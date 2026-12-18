@@ -468,3 +468,15 @@ def test_signed_evidence_operational_config_is_documented() -> None:
     assert "Primary-to-HMAC audit linkage" in documentation
     assert "Key rotation, revocation, and rollback" in documentation
     assert "claim_truth_verified: false" in documentation
+
+
+def test_signed_evidence_rejects_deeply_nested_json(real_lta_client: TestClient) -> None:
+    nested = "[" * 1200 + "0" + "]" * 1200
+    body = '{"evidence_id":' + nested + "}"
+    response = real_lta_client.post(
+        "/v1/evidence",
+        content=body,
+        headers={**AUTH_HEADERS, "Content-Type": "application/json"},
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"] == "invalid_evidence_request"

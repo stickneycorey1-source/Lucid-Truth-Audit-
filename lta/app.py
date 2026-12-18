@@ -866,8 +866,9 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     fastapi_app.state.ledger = audit_ledger
     fastapi_app.state.rate_limiter = rate_limiter
     fastapi_app.state.auth_fail_limiter = auth_fail_limiter
+    hmac_configured = bool(cfg.audit_hmac_key)
     hmac_audit = None
-    if cfg.audit_hmac_key:
+    if hmac_configured:
         try:
             hmac_audit = HmacAuditLog(
                 cfg.hmac_audit_db_path,
@@ -1689,7 +1690,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             body = SignedEvidenceRequest.model_validate(body_data)
         except HTTPException:
             raise
-        except (UnicodeDecodeError, json.JSONDecodeError, ValueError, ValidationError) as exc:
+        except (UnicodeDecodeError, json.JSONDecodeError, ValueError, ValidationError, RecursionError) as exc:
             raise HTTPException(status_code=422, detail="invalid_evidence_request") from exc
 
         if body.evidence_id != body.evidence_id.strip():
@@ -1869,7 +1870,11 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         hmac_result = None
         if hmac_audit is not None:
             hmac_result = await run_in_threadpool(hmac_audit.verify)
-        hmac_valid = None if hmac_result is None else bool(hmac_result.get("ok"))
+        hmac_valid = (
+            bool(hmac_result.get("ok"))
+            if hmac_result is not None
+            else (False if hmac_configured else None)
+        )
         overall_ok = bool(valid and (hmac_valid is not False))
         if not overall_ok:
             response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
@@ -1884,11 +1889,11 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 "first_broken_record": broken,
             },
             "secondary_hmac_chain": {
-                "configured": hmac_result is not None,
+                "configured": hmac_configured,
                 "valid": hmac_valid,
                 "records_checked": None if hmac_result is None else int(hmac_result.get("checked", 0)),
                 "first_broken_record": None if hmac_result is None else hmac_result.get("broken_at"),
-                "reason": None if hmac_result is None else hmac_result.get("reason"),
+                "reason": ("initialization_failed" if hmac_configured and hmac_result is None else (None if hmac_result is None else hmac_result.get("reason"))),
             },
             "verification_scope": "independent_primary_and_secondary_chain_integrity",
             "claim_truth_verified": False,
