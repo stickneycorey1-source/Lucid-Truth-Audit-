@@ -423,6 +423,7 @@ def test_signed_evidence_operational_config_is_documented() -> None:
         "GET /v1/evidence?limit=100",
         "GET /v1/evidence/verify",
         "GET /v1/evidence/export",
+        "POST /v1/evidence/hmac/reconcile",
     ):
         assert endpoint in documentation
     assert "does not currently create a separate HMAC audit event" in documentation
