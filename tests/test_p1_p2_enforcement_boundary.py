@@ -5,6 +5,7 @@ production credentials, external providers, and remote audit stores.
 """
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -138,6 +139,7 @@ def test_p2_success_audit_append_failure_does_not_return_success(
     app = lta_app_mod.create_app(_build_settings(tmp_path / "p2-final-audit.db"))
     upstream_calls: list[dict[str, Any]] = []
     recorded_actions: list[str] = []
+    pending_events: list[dict[str, Any]] = []
 
     async def fake_upstream(**kwargs: Any) -> Any:
         upstream_calls.append(kwargs)
@@ -153,6 +155,8 @@ def test_p2_success_audit_append_failure_does_not_return_success(
     def fail_final_audit(*args: Any, **kwargs: Any) -> Any:
         action = str(kwargs.get("action", ""))
         recorded_actions.append(action)
+        if action == "EXECUTE_PENDING":
+            pending_events.append(dict(kwargs))
         if action in {"ALLOW", "ALLOW_REDACTED"}:
             raise RuntimeError("simulated final audit append failure")
         return original_record(*args, **kwargs)
@@ -161,7 +165,7 @@ def test_p2_success_audit_append_failure_does_not_return_success(
     monkeypatch.setattr(app.state.audit_ledger, "record", fail_final_audit)
 
     with TestClient(app, raise_server_exceptions=False) as client:
-        response = _request(client, "Routine dispatch status")
+        response = _request(client, "Contact alice@example.com")
 
     # The durable intent exists before provider execution. If the final outcome
     # append fails, the request still cannot be reported as successful.
@@ -169,3 +173,11 @@ def test_p2_success_audit_append_failure_does_not_return_success(
     assert len(upstream_calls) == 1
     assert recorded_actions[0] == "EXECUTE_PENDING"
     assert recorded_actions[-1] == "ALLOW"
+
+    dispatched_messages = upstream_calls[0]["messages"]
+    assert "[REDACTED_EMAIL]" in dispatched_messages[0]["content"]
+    expected_digest = hashlib.sha256(
+        "\n".join(message["content"] for message in dispatched_messages).encode("utf-8")
+    ).hexdigest()
+    assert len(pending_events) == 1
+    assert pending_events[0]["raw_payload_for_digest"] == expected_digest
