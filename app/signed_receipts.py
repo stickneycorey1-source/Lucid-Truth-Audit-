@@ -136,10 +136,11 @@ def _validate_body(body: Any) -> None:
         raise ReceiptError("workload_identity_invalid")
     if workload_identity is not None:
         try:
-            if len(rfc8785.dumps(workload_identity)) > MAX_WORKLOAD_IDENTITY_BYTES:
-                raise ReceiptError("workload_identity_too_large")
+            workload_bytes = rfc8785.dumps(workload_identity)
         except (TypeError, ValueError) as exc:
             raise ReceiptError("workload_identity_invalid") from exc
+        if len(workload_bytes) > MAX_WORKLOAD_IDENTITY_BYTES:
+            raise ReceiptError("workload_identity_too_large")
     try:
         rfc8785.dumps(body)
     except (TypeError, ValueError) as exc:
@@ -168,10 +169,11 @@ def verify_receipt(
     if not isinstance(receipt["signature"], str) or len(receipt["signature"]) > 128:
         raise ReceiptError("receipt_signature_invalid")
     try:
-        if len(rfc8785.dumps(receipt)) > MAX_RECEIPT_BYTES:
-            raise ReceiptError("receipt_too_large")
+        receipt_bytes = rfc8785.dumps(receipt)
     except (TypeError, ValueError) as exc:
         raise ReceiptError("receipt_schema_invalid") from exc
+    if len(receipt_bytes) > MAX_RECEIPT_BYTES:
+        raise ReceiptError("receipt_too_large")
     if (not isinstance(trust_bundle, Mapping)
             or type(trust_bundle.get("schema_version")) is not int
             or trust_bundle.get("schema_version") != 1):
@@ -194,10 +196,11 @@ def verify_receipt(
         if any(not isinstance(tenant, str) or not tenant.strip() or len(tenant) > MAX_IDENTIFIER_LENGTH for tenant in tenants):
             raise ReceiptError("trust_key_tenant_scope_invalid")
     try:
-        if len(rfc8785.dumps(trust_bundle)) > MAX_TRUST_BUNDLE_BYTES:
-            raise ReceiptError("trust_bundle_too_large")
+        trust_bundle_bytes = rfc8785.dumps(trust_bundle)
     except (TypeError, ValueError) as exc:
         raise ReceiptError("trust_bundle_invalid") from exc
+    if len(trust_bundle_bytes) > MAX_TRUST_BUNDLE_BYTES:
+        raise ReceiptError("trust_bundle_too_large")
     matches = [item for item in keys if item.get("key_id") == body["key_id"]]
     if len(matches) != 1:
         raise ReceiptError("trust_key_missing_or_ambiguous")
