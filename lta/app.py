@@ -136,8 +136,8 @@ class SignedEvidenceRequest(BaseModel):
     source_sha256: str = Field(..., pattern=r"^[0-9a-fA-F]{64}$")
     evidence_summary: str = Field(..., min_length=1, max_length=4000)
     evidence_type: str = Field(..., min_length=1, max_length=100)
-    rule_id: str = Field(..., min_length=1, max_length=128)
-    rule_version: str = Field(..., min_length=1, max_length=64)
+    rule_id: Optional[str] = Field(default=None, max_length=128)
+    rule_version: Optional[str] = Field(default=None, max_length=64)
     rule_definition: Optional[Dict[str, Any]] = None
     evaluator_id: str = Field(..., min_length=1, max_length=128)
     evaluator_version: str = Field(..., min_length=1, max_length=64)
@@ -1635,6 +1635,18 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 
         if body.evidence_id != body.evidence_id.strip():
             raise HTTPException(status_code=422, detail="evidence_id_must_not_contain_outer_whitespace")
+        if body.evaluation_input.get("claim") != body.claim:
+            raise HTTPException(status_code=422, detail="claim_not_bound_to_evaluation_input")
+        if body.rule_definition is None:
+            if body.rule_id is not None or body.rule_version is not None:
+                raise HTTPException(status_code=422, detail="rule_metadata_requires_signed_rule_definition")
+        elif (
+            body.rule_id is None
+            or body.rule_version is None
+            or body.rule_definition.get("rule_id") != body.rule_id
+            or body.rule_definition.get("rule_version") != body.rule_version
+        ):
+            raise HTTPException(status_code=422, detail="rule_metadata_not_bound_to_rule_definition")
 
         trust_raw = os.getenv("LTA_SIGNED_RECEIPT_TRUST_BUNDLE_JSON", "").strip()
         if not trust_raw:
