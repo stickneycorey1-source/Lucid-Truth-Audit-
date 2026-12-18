@@ -20,21 +20,18 @@ Capabilities depend on endpoint and deployment configuration. They do not guaran
 
 ## Storage
 
-SQLite is the default and current production assumption. An opt-in Turso backend supports separate primary-ledger and HMAC databases. The preview integration has passed limited authenticated checks, but two-instance concurrency, controlled outage/recovery, and formal restart/redeploy acceptance remain open. Production Turso activation is not verified.
+Production storage mode and durability must be verified from the active hosting and database configuration. The /readyz response reports dependency health; it does not disclose backend topology, multi-instance write safety, backup restoration, or disaster-recovery acceptance. Do not infer the effective production database solely from a source blueprint or historical preview test.
 
-## Latest evidence summary — 2026-12-09
+## Latest production evidence — 2026-12-18
 
-- Production application version 2.4.0 includes the fail-closed policy-regex startup validation introduced in commit `1521b02d86c194d429a1358369baa571edf9ece8`.
-- Direct production probes on 2026-12-09 returned `/healthz` `status: ok` and `/readyz` `ready: true`, with database, ledger, HMAC audit, and shared rate-limiter checks true.
-- Production homepage, glossary, `/index.md`, `/llms.txt`, and `/llms-full.txt` were fetched successfully.
-- Public `/openapi.json` returns HTTP 404 by design; the Markdown API reference is published.
-- Render reports a Free plan with one instance; this is not a high-availability or multi-instance deployment.
-- Preview primary ledger: 9 entries checked, chain valid.
-- Preview HMAC store: 2 entries checked, chain valid; checkpoint creation and verification succeeded.
-- Five concurrent benign guard requests returned HTTP 200 on one preview application instance.
-- Two-instance concurrency, controlled outage/recovery, formal restart/redeploy acceptance, backup recovery, and production Turso activation remain open.
-- Production Turso activation is not verified; SQLite remains the production assumption.
-- CodSpeed has no connected repository or run for this project. No performance baseline is published.
+- Render deployment dep-dciebjvb9u1s73d5il70 completed successfully and is live on commit 715f20e80f73b9f5253cc1c63c9aa3e1b927fdb9.
+- The production /version endpoint reported commit 715f20e and environment production.
+- Read-only checks on api.truvell.live and the Render service returned /healthz HTTP 200.
+- /readyz returned ready=true, database_ok=true, ledger_ok=true, hmac_audit_ok=true, rate_limiter_ok=true, rate_limiter_shared=true, and policies_loaded=4.
+- These are point-in-time observations, not a service-level availability guarantee.
+- One running Render instance has been reported; this check does not establish multi-instance availability, disaster recovery, or backup restoration.
+- Public /openapi.json returns HTTP 404 by design; use the maintained Markdown API reference.
+- No independent security certification or regulatory conformity assessment is claimed.
 
 ## What the evidence does not establish
 
@@ -46,12 +43,12 @@ SQLite is the default and current production assumption. An opt-in Turso backend
 
 ## Primary links
 
-- Website: https://lucid-truth-audit.onrender.com/
-- Repository: https://github.com/stickneycorey1-source/Truvell
-- README: https://github.com/stickneycorey1-source/Truvell/blob/main/README.md
-- API reference: https://github.com/stickneycorey1-source/Truvell/blob/main/docs/API_REFERENCE.md
-- Architecture: https://github.com/stickneycorey1-source/Truvell/blob/main/docs/ARCHITECTURE.md
-- Validation and benchmarks: https://github.com/stickneycorey1-source/Truvell/blob/main/docs/VALIDATION_AND_BENCHMARKS.md
-- Turso guide: https://github.com/stickneycorey1-source/Truvell/blob/main/docs/TURSO_REMOTE_STORAGE.md
-- Turso validation: https://github.com/stickneycorey1-source/Truvell/blob/main/docs/TURSO_REMOTE_STORAGE_VALIDATION.md
-- Release gates: https://github.com/stickneycorey1-source/Truvell/issues/50
+- Website: https://truvell.live/
+- Repository: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-
+- README: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/README.md
+- API reference: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/API_REFERENCE.md
+- Architecture: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/ARCHITECTURE.md
+- Validation and benchmarks: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/VALIDATION_AND_BENCHMARKS.md
+- Turso guide: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/TURSO_REMOTE_STORAGE.md
+- Turso validation: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/TURSO_REMOTE_STORAGE_VALIDATION.md
+- Release gates: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/issues/50
