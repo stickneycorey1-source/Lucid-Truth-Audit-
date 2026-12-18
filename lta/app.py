@@ -30,6 +30,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from lta.audit_ledger import (
     AuditLedger,
     AuditRecord,
+    DuplicateEvidenceIdError,
     ReceiptReplayError,
     compute_config_fingerprint,
     compute_policy_digest,
@@ -1675,7 +1676,11 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             logger.exception("signed_receipt_verification_unavailable")
             raise HTTPException(status_code=503, detail="signed_receipt_verification_unavailable") from exc
 
-        verification["replay_protection"] = "shared_primary_audit_ledger"
+        verification["replay_protection"] = (
+            "shared_turso_primary_ledger"
+            if is_turso_url(cfg.audit_db_url)
+            else "single_configured_audit_database"
+        )
         record_payload = {
             "evidence_id": body.evidence_id,
             "claim": body.claim,
@@ -1707,7 +1712,10 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 payload=record_payload,
                 prefix="lta-evidence",
                 receipt_nonce=receipt_nonce,
+                evidence_id=body.evidence_id,
             )
+        except DuplicateEvidenceIdError as exc:
+            raise HTTPException(status_code=409, detail="duplicate_evidence_id") from exc
         except ReceiptReplayError as exc:
             raise HTTPException(status_code=409, detail="signed_receipt_replay") from exc
         except Exception as exc:
