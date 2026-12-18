@@ -325,7 +325,7 @@ def test_signed_evidence_ingestion_binds_persists_and_rejects_replay(
     assert accepted_body["evidence_id"] == submission["evidence_id"]
     assert accepted_body["signed_receipt_verification"]["signature_valid"] is True
     assert accepted_body["signed_receipt_verification"]["claim_truth_verified"] is False
-    assert accepted_body["signed_receipt_verification"]["replay_protection"] == "shared_primary_audit_ledger"
+    assert accepted_body["signed_receipt_verification"]["replay_protection"] == "single_configured_audit_database"
 
     replay = real_lta_client.post("/v1/evidence", json=request_body, headers=AUTH_HEADERS)
     assert replay.status_code == 409
