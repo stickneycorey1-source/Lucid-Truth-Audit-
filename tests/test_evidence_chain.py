@@ -328,3 +328,86 @@ def test_signed_evidence_fails_closed_when_trust_bundle_schema_is_invalid(tmp_pa
     assert response.status_code == 503
     assert response.json()["detail"] == "signed_receipt_trust_bundle_invalid"
     assert client.get("/api/v1/evidence", headers=HEADERS).json()["records"] == []
+
+
+def test_signed_receipt_ingestion_verifies_binds_persists_and_rejects_replay(tmp_path, monkeypatch):
+    import base64
+    import json
+    import uuid
+    from datetime import datetime, timezone
+    import rfc8785
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from app.signed_receipts import DOMAIN
+
+    audit_ledger.reconfigure(str(tmp_path / "signed-ingestion.db"))
+    private_key = Ed25519PrivateKey.generate()
+    public_key = private_key.public_key().public_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PublicFormat.Raw,
+    )
+    encode = lambda value: base64.urlsafe_b64encode(value).decode("ascii").rstrip("=")
+    request_payload = {
+        **payload(),
+        "evidence_id": "signed-evidence-001",
+        "evaluator_id": "risk-evaluator",
+        "evaluator_version": "1.0.0",
+        "evaluator_artifact_sha256": hashlib.sha256(b"evaluator-artifact").hexdigest(),
+        "evaluation_input": {"claim": "test claim"},
+        "evaluation_output": {"decision": "review", "score": 0.91},
+        "scoring_configuration": {"threshold": 0.8},
+    }
+    digest = lambda value: hashlib.sha256(rfc8785.dumps(value)).hexdigest()
+    issued_at = datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
+    body = {
+        "schema_version": 1,
+        "algorithm": "Ed25519",
+        "issuer": "test-evaluator-issuer",
+        "key_id": "test-evaluator-key",
+        "evaluator_id": request_payload["evaluator_id"],
+        "evaluator_artifact_sha256": request_payload["evaluator_artifact_sha256"],
+        "evaluation_input_sha256": digest(request_payload["evaluation_input"]),
+        "evaluation_output_sha256": digest(request_payload["evaluation_output"]),
+        "scoring_configuration_sha256": digest(request_payload["scoring_configuration"]),
+        "tenant_id": "evidence_tenant",
+        "evidence_id": request_payload["evidence_id"],
+        "source_sha256": request_payload["source_sha256"],
+        "rule_definition_sha256": None,
+        "run_id": "integration-test-run",
+        "issued_at": issued_at,
+        "nonce": str(uuid.uuid4()),
+        "workload_identity": {"subject": "integration-test"},
+    }
+    receipt = {
+        "body": body,
+        "signature": encode(private_key.sign(DOMAIN + rfc8785.dumps(body))),
+    }
+    trust_bundle = {
+        "schema_version": 1,
+        "bundle_id": "integration-test-bundle",
+        "keys": [{
+            "key_id": body["key_id"],
+            "public_key": encode(public_key),
+            "issuer": body["issuer"],
+            "evaluator_id": body["evaluator_id"],
+            "tenant_ids": ["evidence_tenant"],
+            "not_before": "2026-01-01T00:00:00Z",
+            "not_after": "2027-12-31T23:59:59Z",
+            "revoked_at": None,
+        }],
+    }
+    monkeypatch.setenv("LTA_SIGNED_RECEIPT_TRUST_BUNDLE_JSON", json.dumps(trust_bundle))
+    submission = {**request_payload, "signed_receipt": receipt}
+
+    accepted = client.post("/api/v1/evidence", json=submission, headers=HEADERS)
+    assert accepted.status_code == 201, accepted.text
+    stored = accepted.json()["payload"]
+    assert stored["signed_receipt"] == receipt
+    assert stored["signed_receipt_verification"]["signature_valid"] is True
+    assert stored["signed_receipt_verification"]["claim_truth_verified"] is False
+
+    replay = client.post("/api/v1/evidence", json=submission, headers=HEADERS)
+    assert replay.status_code == 422
+    assert replay.json()["detail"] == "signed_receipt_replay"
+    records = client.get("/api/v1/evidence", headers=HEADERS).json()["records"]
+    assert len(records) == 1
