@@ -362,6 +362,12 @@ def test_signed_evidence_ingestion_binds_persists_and_rejects_replay(
     assert len(listed.json()["records"]) == 1
     assert listed.json()["records"][0]["payload"]["signed_receipt"] == receipt
 
+    exported = real_lta_client.get("/v1/evidence/export", headers=AUTH_HEADERS)
+    assert exported.status_code == 200
+    exported_rows = [json.loads(line) for line in exported.text.splitlines() if line]
+    assert len(exported_rows) == 1
+    assert exported_rows[0]["payload"]["signed_receipt"] == receipt
+
     verified = real_lta_client.get("/v1/evidence/verify", headers=AUTH_HEADERS)
     assert verified.status_code == 200
     assert verified.json()["chain_valid"] is True
