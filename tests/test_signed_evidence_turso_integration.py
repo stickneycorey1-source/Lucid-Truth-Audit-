@@ -10,6 +10,7 @@ import os
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 import uuid
+from urllib.parse import urlparse
 
 import pytest
 
@@ -30,6 +31,10 @@ def _test_database_config():
         pytest.fail("Turso integration configuration is incomplete; set URL, token, nonprod label, and explicit confirmation")
     if not is_turso_url(url):
         pytest.fail("Turso integration URL must use the supported libsql:// or turso:// scheme")
+    hostname = (urlparse(url).hostname or "").lower()
+    database_name = hostname.split(".", 1)[0]
+    if not hostname.endswith(".turso.io") or not database_name.startswith("nonprod-"):
+        pytest.fail("Turso integration URL host must identify a nonprod-* database on turso.io")
     if not label.lower().startswith("nonprod-"):
         pytest.fail("LTA_TEST_TURSO_DATABASE_LABEL must begin with 'nonprod-'")
     return url, token, label
