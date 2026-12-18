@@ -15,7 +15,7 @@ Truvell (LTA) is a Python/FastAPI gateway and governance evidence service for ap
 
 - Configure `LTA_API_KEY`, `AUDIT_HMAC_KEY`, storage URLs, and provider credentials through a local untracked environment file or a managed secret store.
 - Never put real secret values in examples, documentation, source code, issue comments, or CI logs.
-- SQLite is the default and current production assumption. Remote Turso is opt-in and must not be enabled in production without explicit authorization and a reviewed migration/rollback plan.
+- The effective production storage backend is deployment-configured and must be verified from the active environment. Do not infer SQLite or Turso mode from a source blueprint, and do not switch production storage without explicit authorization and a reviewed migration/rollback plan. /readyz reports dependency health; it does not prove multi-instance durability or backup recovery.
 - Use mock providers for local tests unless a test explicitly requires a separately approved staging provider.
 
 ## Usage and examples
@@ -31,7 +31,7 @@ Truvell (LTA) is a Python/FastAPI gateway and governance evidence service for ap
 - Distinguish local tests, CI tests, staging integration checks, and production observations.
 - Never convert a staging result into a production claim.
 - Never claim legal conformity, certification, or guaranteed AI safety. LTA is technical infrastructure, not a legal opinion or conformity assessment.
-- Review the [README](https://github.com/stickneycorey1-source/Truvell/blob/main/README.md), [architecture](https://github.com/stickneycorey1-source/Truvell/blob/main/docs/ARCHITECTURE.md), [API reference](https://github.com/stickneycorey1-source/Truvell/blob/main/docs/API_REFERENCE.md), and relevant validation record before changing behavior.
+- Review the [README](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/README.md), [architecture](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/ARCHITECTURE.md), [API reference](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/API_REFERENCE.md), and relevant validation record before changing behavior.
 
 ## Security rules
 

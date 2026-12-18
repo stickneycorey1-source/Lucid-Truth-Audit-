@@ -2,7 +2,7 @@
 
 > Evidence-oriented AI security and governance gateway for applications using large language models. LTA provides authenticated request controls, policy evaluation, tenant-scoped governance records, and verifiable audit metadata.
 
-Current evidence status (2026-12-09): Render reports latest deployment dep-dccg7euk1f9s73ad9aq0 live on main commit eef01979168fbd790fee8ad37d3d6364dfc77dd9. This documentation-only commit includes the application security fix from 1521b02d86c194d429a1358369baa571edf9ece8. All six GitHub Actions workflows passed on eef0197 (pytest, LTA CI, CodeQL, Pages, Security & Audit, and branch coverage). Production homepage, glossary, /index.md, /llms.txt, and /llms-full.txt fetched successfully. /healthz returned status ok; /readyz returned ready true with database, ledger, HMAC audit, and shared rate-limiter checks true; /openapi.json returns 404 by design. Render reports a Free plan and one instance. Turso preview evidence remains separate: 9 primary-ledger entries and 2 HMAC entries verified, including checkpoint creation and verification; five concurrent guard requests returned HTTP 200 on one preview instance only. Two-instance concurrency, controlled failure/recovery, formal restart/redeploy acceptance, and backup recovery remain open. Production Turso activation is not verified; SQLite remains the production assumption. No CodSpeed performance baseline is published.
+Current production evidence (2026-12-18): Truvell is live on commit 715f20e80f73b9f5253cc1c63c9aa3e1b927fdb9, runtime version 2.4.1. Render deployment dep-dciebjvb9u1s73d5il70 completed successfully. Read-only checks on api.truvell.live and the Render service returned /healthz HTTP 200 and /readyz ready=true with database, ledger, HMAC audit, and rate limiter checks true, shared rate limiting true, and four policy packs loaded. This is point-in-time evidence only; it does not establish multi-instance resilience, backup recovery, or certification. Public /openapi.json returns 404 by design; use the maintained Markdown API reference.
 
 The interactive OpenAPI schema endpoint remains disabled by design; use the maintained Markdown [API reference](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/API_REFERENCE.md).
 
@@ -10,14 +10,14 @@ Important limit: a hash or signature can support integrity verification but cann
 
 ## Project documentation
 
-- [Project website](https://lucid-truth-audit.onrender.com/)
+- [Project website](https://truvell.live/)
 - [Source repository](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-)
 - [README and quickstart](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/README.md)
 - [API reference](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/API_REFERENCE.md)
 - [Architecture and trust boundaries](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/ARCHITECTURE.md)
-- [Terminology glossary](https://lucid-truth-audit.onrender.com/glossary)
-- [Agent instructions](https://lucid-truth-audit.onrender.com/AGENTS.md)
-- [Expanded LLM context](https://lucid-truth-audit.onrender.com/llms-full.txt)
+- [Terminology glossary](https://truvell.live/glossary)
+- [Agent instructions](https://truvell.live/AGENTS.md)
+- [Expanded LLM context](https://truvell.live/llms-full.txt)
 
 ## Validation and release evidence
 
@@ -29,9 +29,18 @@ Important limit: a hash or signature can support integrity verification but cann
 
 ## Public machine-readable endpoints
 
-- [Health check](https://lucid-truth-audit.onrender.com/healthz)
-- [Readiness check](https://lucid-truth-audit.onrender.com/readyz)
-- [Robots policy](https://lucid-truth-audit.onrender.com/robots.txt)
-- [XML sitemap](https://lucid-truth-audit.onrender.com/sitemap.xml)
-- [Markdown sitemap](https://lucid-truth-audit.onrender.com/sitemap.md)
-- [Homepage Markdown mirror](https://lucid-truth-audit.onrender.com/index.md)
+- [Health check](https://api.truvell.live/healthz)
+- [Readiness check](https://api.truvell.live/readyz)
+- [Robots policy](https://truvell.live/robots.txt)
+- [XML sitemap](https://truvell.live/sitemap.xml)
+- [Markdown sitemap](https://truvell.live/sitemap.md)
+- [Homepage Markdown mirror](https://truvell.live/index.md)
+
+
+## Current production endpoints
+
+- Website: https://truvell.live/
+- API: https://api.truvell.live/
+- Health: https://api.truvell.live/healthz
+- Readiness: https://api.truvell.live/readyz
+- Version: https://api.truvell.live/version

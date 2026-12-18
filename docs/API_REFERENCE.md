@@ -1,6 +1,6 @@
-# API Reference — LTA v2.4.0
+# API Reference — Truvell / LTA v2.4.2 candidate
 
-Base URL: `https://lucid-truth-audit.onrender.com`
+Base URL: `https://api.truvell.live`
 
 Production interactive OpenAPI/Swagger documentation is disabled by default. This file is the repository-maintained route summary. Request schemas should be checked against the source at the exact release/commit being deployed.
 
@@ -69,6 +69,6 @@ Validation failures generally return 422; missing resources return 404; conflict
 
 Use `/healthz` for liveness and `/readyz` for readiness. Neither endpoint is a security certification. The live endpoints are:
 
-- [Health](https://lucid-truth-audit.onrender.com/healthz)
-- [Readiness](https://lucid-truth-audit.onrender.com/readyz)
-- [Governance console](https://lucid-truth-audit.onrender.com/dashboard)
+- [Health](https://api.truvell.live/healthz)
+- [Readiness](https://api.truvell.live/readyz)
+- [Governance console](https://truvell.live/dashboard)
