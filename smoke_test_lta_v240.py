@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Truvell (LTA) v2.4.0 — End-to-End Framework Smoke Test Script.
+Truvell (LTA) v2.4.2 — End-to-End Framework Smoke Test Script.
 
 Usage:
   LTA_BASE_URL="https://truvell.live/" \
@@ -23,7 +23,7 @@ BASE_URL = os.getenv("LTA_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
 API_KEY = os.getenv("LTA_API_KEY", "").strip()
 SHADOW_KEY = os.getenv("LTA_SHADOW_KEY", "").strip()
 TIMEOUT_S = float(os.getenv("LTA_SMOKE_TIMEOUT_S", "30.0"))
-EXPECTED_VERSION = os.getenv("LTA_EXPECTED_VERSION", "2.4.1").strip() or "2.4.1"
+EXPECTED_VERSION = os.getenv("LTA_EXPECTED_VERSION", "2.4.2").strip() or "2.4.2"
 
 
 @dataclass
@@ -203,7 +203,7 @@ def check_audit_verify() -> tuple[bool, Optional[int], str]:
 
 
 def main() -> int:
-    print(f"\n=== Truvell (LTA) v2.4.0 Smoke Test ===")
+    print(f"\n=== Truvell (LTA) v2.4.2 Smoke Test ===")
     print(f"Target: {BASE_URL}\n")
 
     checks: List[tuple[str, Callable[[], tuple[bool, Optional[int], str]]]] = [
