@@ -71,7 +71,15 @@ The primary append is the commit point. If the secondary write or checkpoint ver
 
 A checkpoint is generated for the exact HMAC event ID rather than a later tenant tail. This makes the exported checkpoint reference directly auditable and prevents the export from implying coverage based only on a checkpoint that may not include the linked event. The HMAC checkpoint is a secondary integrity attestation; it does not alter the immutable primary evidence record.
 
-The application-level tests use isolated SQLite databases. They do not establish cross-host serialization or replay guarantees for production Turso. Release still requires a dedicated non-production Turso test with two independent ledger instances/connections, concurrent same-nonce submissions (exactly one accepted), tenant-scoped evidence-ID uniqueness, rollback of nonce/evidence reservations on failed appends, and reconnect/recreation behavior.
+The application-level tests use isolated SQLite databases. The opt-in `tests/test_signed_evidence_turso_integration.py` suite exercises the same invariants against a dedicated non-production Turso database using two independent `AuditLedger` instances/connections: concurrent same-nonce submissions (exactly one accepted), tenant-scoped evidence-ID uniqueness, rollback of nonce/evidence reservations on failed appends, and reconnect/recreation behavior.
+
+Run the integration suite only with a disposable non-production Turso database. Configure `LTA_TEST_TURSO_AUDIT_DB_URL`, `LTA_TEST_TURSO_AUDIT_DB_AUTH_TOKEN`, `LTA_TEST_TURSO_DATABASE_LABEL` (must start with `nonprod-`), and `LTA_TEST_TURSO_NONPROD_CONFIRM=YES` in the test runner's secret environment, then run:
+
+```bash
+pytest -q tests/test_signed_evidence_turso_integration.py
+```
+
+The suite appends uniquely named test rows and does not clear or reset the database. Missing configuration causes the tests to skip; an incorrectly labeled or non-Turso target fails closed. Never point these variables at the production ledger. A passing run against this dedicated database is still required and must be recorded before release.
 
 ## Assurance boundary
 
