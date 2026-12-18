@@ -217,3 +217,40 @@ def test_hmac_find_event_uses_exact_tenant_identity(tmp_path):
             "evidence.signed_receipt.accepted",
             "b" * 64,
         )
+
+
+def test_checkpoint_rejects_event_reference_mutated_after_batch_verification(tmp_path):
+    import sqlite3
+    from lta.hmac_audit import HmacAuditLog
+
+    db_path = str(tmp_path / "mutated-checkpoint.db")
+    log = HmacAuditLog(db_path, b"m" * 40)
+    event = log.record_once(
+        "tenant-checkpoint",
+        "evidence.signed_receipt.accepted",
+        "a" * 64,
+        detail="primary-audit-record",
+    )
+    checkpoint = log.checkpoint_for_event("tenant-checkpoint", event["id"])
+    assert checkpoint is not None
+
+    # Simulate a database writer changing the reference without the HMAC key.
+    previously_verified_chain = log.verify()
+    assert previously_verified_chain["ok"] is True
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(
+            "UPDATE audit_events SET ref=? WHERE id=?",
+            ("b" * 64, event["id"]),
+        )
+
+    # A stale batch result must not let the modified reference inherit coverage.
+    stale_result = log.check_checkpoint(
+        checkpoint, "tenant-checkpoint", chain_result=previously_verified_chain
+    )
+    assert stale_result["ok"] is False
+    assert stale_result["reason"] == "event_changed"
+
+    # A fresh verification independently detects the broken event MAC.
+    fresh_result = log.check_checkpoint(checkpoint, "tenant-checkpoint")
+    assert fresh_result["ok"] is False
+    assert fresh_result["reason"] == "chain_broken"
