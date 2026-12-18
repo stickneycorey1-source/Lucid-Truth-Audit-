@@ -133,3 +133,70 @@ def test_historical_receipt_remains_valid_after_key_expiry(signed_case):
     later = datetime(2028, 1, 1, tzinfo=timezone.utc)
     result = verify_receipt(receipt, trust, expected_binding=binding, now=later)
     assert result["signature_valid"] is True
+
+
+def test_boolean_receipt_schema_version_is_rejected(signed_case):
+    receipt, trust, binding = signed_case
+    receipt["body"]["schema_version"] = True
+    with pytest.raises(ReceiptError, match="receipt_profile_unsupported"):
+        verify_receipt(receipt, trust, expected_binding=binding, now=NOW)
+
+
+def test_boolean_trust_bundle_schema_version_is_rejected(signed_case):
+    receipt, trust, binding = signed_case
+    trust["schema_version"] = True
+    with pytest.raises(ReceiptError, match="trust_bundle_invalid"):
+        verify_receipt(receipt, trust, expected_binding=binding, now=NOW)
+
+
+def test_empty_replay_store_path_is_rejected():
+    with pytest.raises(ReceiptError, match="non-empty persistent"):
+        ReplayStore("").consume("key-1", str(uuid.uuid4()))
+
+
+def test_whitespace_replay_store_path_is_rejected():
+    with pytest.raises(ReceiptError, match="non-empty persistent"):
+        ReplayStore("   ").consume("key-1", str(uuid.uuid4()))
+
+
+def test_unicode_binding_mismatch_is_controlled(signed_case):
+    receipt, trust, binding = signed_case
+    binding["tenant_id"] = "ténant-a"
+    with pytest.raises(ReceiptError, match="evidence_binding_mismatch:tenant_id"):
+        verify_receipt(receipt, trust, expected_binding=binding, now=NOW)
+
+
+def test_timestamp_precision_is_not_truncated(signed_case):
+    receipt, trust, binding = signed_case
+    receipt["body"]["issued_at"] = "2026-12-17T12:00:00.100000Z"
+    later_in_same_second = datetime(2026, 12, 17, 12, 0, 0, 900000, tzinfo=timezone.utc)
+    with pytest.raises(ReceiptError, match="receipt_signature_invalid"):
+        verify_receipt(receipt, trust, expected_binding=binding, now=later_in_same_second)
+
+
+def test_noncanonical_base64url_is_rejected(signed_case):
+    receipt, trust, binding = signed_case
+    trust["keys"][0]["public_key"] = trust["keys"][0]["public_key"] + "%"
+    with pytest.raises(ReceiptError, match="trust_public_key_invalid"):
+        verify_receipt(receipt, trust, expected_binding=binding, now=NOW)
+
+
+def test_oversized_workload_identity_is_rejected(signed_case):
+    receipt, trust, binding = signed_case
+    receipt["body"]["workload_identity"] = {"payload": "x" * (9 * 1024)}
+    with pytest.raises(ReceiptError, match="workload_identity_too_large"):
+        verify_receipt(receipt, trust, expected_binding=binding, now=NOW)
+
+
+def test_oversized_trust_key_collection_is_rejected(signed_case):
+    receipt, trust, binding = signed_case
+    trust["keys"] = trust["keys"] * 129
+    with pytest.raises(ReceiptError, match="trust_bundle_keys_invalid"):
+        verify_receipt(receipt, trust, expected_binding=binding, now=NOW)
+
+
+def test_receipt_serialized_size_is_bounded(signed_case):
+    receipt, trust, binding = signed_case
+    receipt["body"]["workload_identity"] = {"payload": "x" * (60 * 1024)}
+    with pytest.raises(ReceiptError, match="workload_identity_too_large"):
+        verify_receipt(receipt, trust, expected_binding=binding, now=NOW)
