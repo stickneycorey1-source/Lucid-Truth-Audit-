@@ -464,4 +464,5 @@ def test_signed_evidence_operational_config_is_documented() -> None:
     ):
         assert endpoint in documentation
     assert "Primary-to-HMAC audit linkage" in documentation
+    assert "Key rotation, revocation, and rollback" in documentation
     assert "claim_truth_verified: false" in documentation
