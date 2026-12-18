@@ -269,11 +269,11 @@ def test_signed_evidence_ingestion_binds_persists_and_rejects_replay(
         "evidence_type": "document",
         "rule_id": "test-rule",
         "rule_version": "1.0.0",
-        "rule_definition": {"threshold": 0.8},
+        "rule_definition": {"rule_id": "test-rule", "rule_version": "1.0.0", "threshold": 0.8},
         "evaluator_id": "integration-evaluator",
         "evaluator_version": "1.0.0",
         "evaluator_artifact_sha256": hashlib.sha256(b"evaluator-artifact").hexdigest(),
-        "evaluation_input": {"claim": "test"},
+        "evaluation_input": {"claim": "The evaluated claim is supported by the submitted source."},
         "evaluation_output": {"decision": "review", "score": 0.91},
         "scoring_configuration": {"threshold": 0.8},
     }
