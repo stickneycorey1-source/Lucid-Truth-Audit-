@@ -1,12 +1,22 @@
-# LTA System Architecture — v2.4.0
+# Truvell architecture — v2.4.2 candidate
 
 ## System purpose
 
-Truvell is a FastAPI service that provides configurable request security controls, an LLM gateway path, audit evidence handling, and tenant-scoped governance records. It is an application-layer control and evidence component; it is not a model, identity provider, legal decision-maker, or conformity-assessment body.
+Truvell is a FastAPI service providing configurable request-security controls, an LLM gateway path, audit-evidence handling, and tenant-scoped governance records. It is an application-layer control and evidence component; it is not a model, identity provider, legal decision-maker, or conformity-assessment body.
+
+## Active production entry point
+
+The Render service is configured to start the application using:
+
+~~~bash
+uvicorn lta.app:app --host 0.0.0.0 --port $PORT
+~~~
+
+The deployed environment and backing services are configured outside the repository. Do not infer production topology, storage durability, or provider retention from a local configuration file alone.
 
 ## Logical request path
 
-```text
+~~~text
 Client application
   |
   v
@@ -31,57 +41,62 @@ Configured provider path (guard/chat) OR shadow evaluation
 Output-boundary evaluation and configured redaction
   v
 Audit record, provenance metadata, metrics, response
-```
+~~~
 
 This is a logical overview, not a promise that every endpoint traverses every stage. The shadow endpoint has a distinct path and does not call an upstream model.
+
+## Major components
+
+- **FastAPI application (lta.app):** route registration, request lifecycle, authentication integration, readiness, and response handling.
+- **Configuration (lta.config):** environment-driven settings and tenant configuration.
+- **Policy engine (lta.policy_engine):** policy-pack loading, canonicalization, prompt-injection detection, domain rules, and supported redaction.
+- **Provider adapters (lta.providers):** upstream model-provider mediation.
+- **Audit ledger (lta.audit_ledger):** append-oriented event storage and chain verification.
+- **HMAC audit (lta.hmac_audit):** HMAC-backed audit event/checkpoint functionality when configured.
+- **Rate limiter (lta.rate_limiter):** tenant rate-limit enforcement and shared backend integration when configured.
+- **Shadow intake:** a separate route for shadow event submission; it is not the active request enforcement path.
 
 ## Security and trust boundaries
 
 ### Authentication boundary
+
 The main API uses configured API-key principals and role checks. Tenant identity is derived from the authenticated credential. A key principal identifier is not a verified human identity, and API-key authentication is not enterprise SSO.
 
 ### Policy boundary
+
 Normalization and policy rules are deterministic software checks over configured patterns and metadata. They can reduce known classes of risk but cannot guarantee detection of all prompt injections, evasion techniques, sensitive data, or unsafe model outputs.
 
 ### Provider boundary
+
 Provider requests and responses cross into separately operated systems. Their retention, training, regional processing, access controls, and logging are governed by provider configuration and contracts, not solely by LTA.
 
 ### Persistence boundary
-The audit ledger and governance store use SQLite in the current implementation. The audit ledger explicitly rejects PostgreSQL connection URLs. Persistent deployments therefore require a durable mounted volume, backup and restore controls, file permissions, and migration testing.
 
-The audit ledger records structured metadata and cryptographic digests. The shadow-ingestion route computes a digest of the submitted prompt and passes the digest—not raw prompt text—to the ledger. This does not establish zero retention across reverse proxies, app logs, providers, tracing, crash reports, backups, or client systems.
+The application supports configured audit/database backends. The actual production backend, credentials, durability, backup, and restore posture must be verified from the current hosting and database configuration. The Render blueprint is not a complete representation of all production environment settings.
+
+Audit records include structured event metadata and cryptographic integrity material. The shadow-ingestion route is a separate interface and must not be conflated with active request enforcement. Do not infer a zero-retention guarantee across reverse proxies, app logs, providers, tracing, crash reports, backups, or client systems.
 
 ## Audit integrity model
 
-Audit entries are linked through SHA-256 entry hashes and previous-entry hashes. Version-2 entries also bind the SHA-256 digest of the exact canonical provenance JSON into the entry-hash material. Verification checks the stored provenance digest and recomputes the entry hash.
+Audit entries are linked through SHA-256 entry hashes and previous-entry hashes. HMAC audit functionality supports tenant-scoped events and checkpoints when configured with an appropriate secret and backing store.
 
-An optional HMAC audit log supports tenant-scoped events and checkpoints when configured with a sufficiently long secret. HMAC key protection and independent checkpoint retention are operational responsibilities.
+Cryptographic integrity is narrower than truth or legal sufficiency. It cannot independently establish that a source is authoritative, the evidence is complete, the event occurred as described, or the legal interpretation is correct. A privileged attacker who can alter both the data and verification environment may exceed the protection offered by a locally operated hash chain.
 
-Cryptographic integrity is narrower than truth or legal sufficiency. It cannot independently establish that a source is authoritative, the evidence is complete, the event occurred as described, or the legal interpretation is correct. A privileged attacker who can alter the database and the verification environment may exceed the protection offered by a local hash chain.
+## Governance data model and user interfaces
 
-## Governance data model
+The application includes governance and evidence-oriented interfaces. The exact catalogue, system records, assessments, and UI operations should be checked against the deployed release and configuration. A catalogue API or dashboard does not establish that a regulatory catalogue is complete or legally current.
 
-- **AI systems:** tenant-owned records describing an AI system.
-- **System versions:** versioned snapshots associated with a tenant-owned system.
-- **Catalogue releases:** versioned collections of shared requirement records.
-- **Requirements:** immutable reference records within a catalogue release.
-- **Assessments:** tenant-scoped applicability records linked to a system, system version, and requirement release.
-- **Supersession:** a new assessment can supersede a previous assessment with a recorded reason; assessment history is append-only.
+## Agent-discovery surfaces
 
-The current browser console is read-only. Authorized administrators can create/update governance records through the API. Catalogue contents must be sourced, version-pinned, and reviewed; the presence of a catalogue API does not establish completeness or legal currency.
-
-## Deployment posture
-
-The repository's Render blueprint configures a Docker web service, persistent disk at `/var/data`, health check at `/healthz`, SQLite audit/governance paths, a mock provider default, and secret environment variables. Review [render.yaml](../render.yaml) and [SECURITY.md](../SECURITY.md) before deploying elsewhere.
-
-Production interactive API documentation is disabled by default. The supported public checks are [health](https://lucid-truth-audit.onrender.com/healthz) and [readiness](https://lucid-truth-audit.onrender.com/readyz).
+The application integration tests cover public discovery resources including /llms.txt, /llms-full.txt, /AGENTS.md, sitemap resources, and Markdown representations of selected pages. These surfaces improve discoverability; they are not security controls or certifications.
 
 ## Operational responsibilities
 
 Operators remain responsible for:
+
 - TLS, network policy, secrets, key rotation, and access review.
 - Provider contracts, data residency, and provider-side retention.
 - Application/proxy/observability log configuration.
-- Durable backups, restore tests, migrations, and disk monitoring.
+- Durable backups, restore tests, migrations, and storage monitoring.
 - Threat modelling, penetration testing, incident response, and vulnerability management.
 - Legal applicability analysis, human oversight, and any required conformity assessment.
