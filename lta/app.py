@@ -612,7 +612,23 @@ def _lta_sanitize_validation_errors(raw_errors):
 
 def create_app(settings: Optional[Settings] = None) -> FastAPI:
     cfg = settings or Settings.from_env()
-    policy_engine = PolicyEngine(cfg.policy_dir)
+    policy_engine = PolicyEngine(cfg.policy_dir, require_packs=True)
+    # Validate the exact selector used later by request handling. Do not
+    # silently skip blank names or validate a normalized value the runtime
+    # will not use.
+    configured_policy_packs = {
+        str(tenant.policy_pack)
+        for tenant in cfg.tenants.values()
+    }
+    missing_policy_packs = sorted(
+        pack_name for pack_name in configured_policy_packs
+        if pack_name not in policy_engine.packs
+    )
+    if missing_policy_packs:
+        raise ValueError(
+            "Configured tenant policy packs are missing: "
+            + ", ".join(missing_policy_packs)
+        )
 
     audit_ledger = AuditLedger(cfg.audit_db_url, auth_token=cfg.audit_db_auth_token)
     rate_limiter = SlidingWindowRateLimiter(redis_url=cfg.redis_url)
@@ -1203,6 +1219,47 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             ):
                 if marker in joined_in:
                     _early_block(500, hook_vector, hook_msg)
+
+        # Bind write-ahead evidence to the exact sanitized messages dispatched
+        # to the provider, not the original pre-redaction request payload.
+        sanitized_payload_digest = hashlib.sha256(
+            "\n".join(m["content"] for m in sanitized_messages).encode("utf-8")
+        ).hexdigest()
+
+        # Durable write-ahead audit marker: provider execution is forbidden
+        # unless the intent to execute has first been committed to the audit ledger.
+        try:
+            audit_ledger.record(
+                tenant_id=tenant.tenant_id,
+                endpoint=endpoint,
+                event_type="gateway.provider_execution",
+                policy_pack=policy_name,
+                provider=provider_name,
+                action="EXECUTE_PENDING",
+                http_status=102,
+                vector="audit.provider_execution_pending",
+                redactions=sorted(set(input_redactions)),
+                raw_payload_for_digest=sanitized_payload_digest,
+                latency_ms=round((time.perf_counter() - started) * 1000.0, 2),
+                policy_version=policy_version,
+                policy_sha256=policy_sha256,
+                config_fingerprint=config_fp,
+                request_id=request.state.request_id,
+            )
+        except Exception as exc:
+            # Do not disclose database details or permit a provider side effect
+            # when the required pre-execution audit record cannot be committed.
+            logger.error(
+                "Pre-execution audit write failed; provider call denied (%s)",
+                type(exc).__name__,
+            )
+            raise HTTPException(
+                status_code=503,
+                detail=_blocked_detail(
+                    "audit.pre_execution_unavailable",
+                    "Required audit persistence is unavailable; provider execution was denied",
+                ),
+            ) from exc
 
         try:
             upstream_resp = await call_upstream(
