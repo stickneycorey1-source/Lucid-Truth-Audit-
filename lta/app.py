@@ -1956,16 +1956,38 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             event_type="evidence.signed_receipt.accepted",
             limit=limit,
         )
-        linked = 0
-        failed = 0
+        failed_hashes = set()
         for event in events:
             try:
+                await run_in_threadpool(
+                    hmac_audit.record_once,
+                    str(event["tenant_id"]),
+                    "evidence.signed_receipt.accepted",
+                    str(event["entry_hash"]),
+                    detail=str(event["audit_id"]),
+                )
+            except Exception as exc:
+                logger.warning(
+                    "signed_evidence_hmac_reconcile_write_failed: %s",
+                    type(exc).__name__,
+                )
+                failed_hashes.add(str(event["entry_hash"]))
+
+        # One full-chain verification is shared across the batch. Re-verifying
+        # the entire prefix separately for every exported record is quadratic.
+        chain_result = await run_in_threadpool(hmac_audit.verify)
+        linked = 0
+        failed = len(failed_hashes)
+        for event in events:
+            if str(event["entry_hash"]) in failed_hashes:
+                continue
+            try:
                 result = await run_in_threadpool(
-                    _ensure_evidence_hmac_link,
+                    _evidence_hmac_link,
                     hmac_audit,
                     str(event["tenant_id"]),
                     str(event["entry_hash"]),
-                    str(event["audit_id"]),
+                    chain_result,
                 )
                 if result.get("covered"):
                     linked += 1
@@ -1973,7 +1995,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                     failed += 1
             except Exception as exc:
                 logger.warning(
-                    "signed_evidence_hmac_reconcile_failed: %s",
+                    "signed_evidence_hmac_reconcile_verify_failed: %s",
                     type(exc).__name__,
                 )
                 failed += 1
