@@ -273,7 +273,12 @@ def test_signed_evidence_ingestion_binds_persists_and_rejects_replay(
         "evaluator_id": "integration-evaluator",
         "evaluator_version": "1.0.0",
         "evaluator_artifact_sha256": hashlib.sha256(b"evaluator-artifact").hexdigest(),
-        "evaluation_input": {"claim": "The evaluated claim is supported by the submitted source."},
+        "evaluation_input": {
+            "claim": "The evaluated claim is supported by the submitted source.",
+            "source_uri": "https://example.invalid/evidence/001",
+            "evidence_summary": "Synthetic integration evidence.",
+            "evidence_type": "document",
+        },
         "evaluation_output": {"decision": "review", "score": 0.91},
         "scoring_configuration": {"threshold": 0.8},
     }
@@ -323,6 +328,11 @@ def test_signed_evidence_ingestion_binds_persists_and_rejects_replay(
     claim_rejected = real_lta_client.post("/v1/evidence", json=changed_claim, headers=AUTH_HEADERS)
     assert claim_rejected.status_code == 422
     assert claim_rejected.json()["detail"] == "claim_not_bound_to_evaluation_input"
+
+    changed_summary = {**request_body, "evidence_summary": "Tampered summary."}
+    summary_rejected = real_lta_client.post("/v1/evidence", json=changed_summary, headers=AUTH_HEADERS)
+    assert summary_rejected.status_code == 422
+    assert summary_rejected.json()["detail"] == "evidence_summary_not_bound_to_evaluation_input"
 
     changed_rule = {**request_body, "rule_version": "9.9.9"}
     rule_rejected = real_lta_client.post("/v1/evidence", json=changed_rule, headers=AUTH_HEADERS)
