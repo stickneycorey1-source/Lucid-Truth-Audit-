@@ -101,3 +101,44 @@ def test_hmac_verification_keyring_rejects_short_keys(tmp_path):
 
     with pytest.raises(ValueError, match="verification key"):
         HmacAuditLog(str(tmp_path / "short-key.db"), b"n" * 32, verification_keys=[b"short"])
+
+
+
+def test_evidence_hmac_link_is_idempotent_and_checkpoint_pinned(tmp_path):
+    from lta.hmac_audit import HmacAuditLog
+
+    log = HmacAuditLog(str(tmp_path / "evidence-link.db"), b"e" * 40)
+    entry_hash = "a" * 64
+    first = log.record_once(
+        "tenant-evidence",
+        "evidence.signed_receipt.accepted",
+        entry_hash,
+        detail="lta-evidence-1",
+    )
+    retry = log.record_once(
+        "tenant-evidence",
+        "evidence.signed_receipt.accepted",
+        entry_hash,
+        detail="lta-evidence-1",
+    )
+
+    assert first["created"] is True
+    assert retry["created"] is False
+    assert retry["id"] == first["id"]
+    assert retry["mac"] == first["mac"]
+
+    found = log.find_event(
+        "tenant-evidence",
+        "evidence.signed_receipt.accepted",
+        entry_hash,
+    )
+    assert found is not None
+    assert found["id"] == first["id"]
+    assert found["mac"] == first["mac"]
+
+    checkpoint = log.checkpoint_for_event("tenant-evidence", first["id"])
+    assert checkpoint is not None
+    assert checkpoint["id"] == first["id"]
+    verified = log.check_checkpoint(checkpoint, "tenant-evidence")
+    assert verified["ok"] is True
+    assert verified["verified_through"] == first["id"]
