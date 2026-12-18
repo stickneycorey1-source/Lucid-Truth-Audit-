@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 import lta.audit_ledger as audit_ledger_module
-from lta.audit_ledger import AuditLedger, ReceiptReplayError
+from lta.audit_ledger import AuditLedger, DuplicateEvidenceIdError, ReceiptReplayError
 
 
 def _database_url(path) -> str:
@@ -77,8 +77,6 @@ def test_failed_audit_append_rolls_back_receipt_nonce(tmp_path, monkeypatch) -> 
 
 
 def test_duplicate_evidence_id_is_tenant_scoped_and_rolls_back_nonce(tmp_path) -> None:
-    from lta.audit_ledger import DuplicateEvidenceIdError
-
     ledger = AuditLedger(_database_url(tmp_path / "evidence-ids.sqlite"))
     first_nonce = ("trusted-issuer", "evaluator-key", "00000000-0000-4000-8000-000000000011")
     second_nonce = ("trusted-issuer", "evaluator-key", "00000000-0000-4000-8000-000000000012")
