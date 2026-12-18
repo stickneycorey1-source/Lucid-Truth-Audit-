@@ -197,6 +197,6 @@ def test_oversized_trust_key_collection_is_rejected(signed_case):
 
 def test_receipt_serialized_size_is_bounded(signed_case):
     receipt, trust, binding = signed_case
-    receipt["body"]["workload_identity"] = {"payload": "x" * (60 * 1024)}
-    with pytest.raises(ReceiptError, match="workload_identity_too_large"):
+    receipt["body"]["run_id"] = "r" * (65 * 1024)
+    with pytest.raises(ReceiptError, match="receipt_too_large"):
         verify_receipt(receipt, trust, expected_binding=binding, now=NOW)
