@@ -9,7 +9,7 @@ AUTH_HEADERS = {"X-API-Key": "test-guard-key"}
 
 
 @pytest.fixture()
-def real_lta_client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
+def real_lta_client(monkeypatch: pytest.MonkeyPatch, tmp_path) -> TestClient:
     import hashlib, json, sys
     key = "test-guard-key"
     from lta.config import hash_api_key
@@ -20,6 +20,8 @@ def real_lta_client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
     monkeypatch.setenv("LTA_TENANTS_JSON", json.dumps([{"tenant_id": "default-tenant", "key_hash": key_hash, "key_hash_version": "hmac-sha256-v1", "role": "admin", "policy_pack": "general_enterprise", "provider": "mock", "rate_limit_rpm": 120}]))
     monkeypatch.setenv("LTA_SHADOW_KEY", "test-guard-key")
     monkeypatch.setenv("LTA_AUTH_FAIL_LIMIT_RPM", "120")
+    monkeypatch.setenv("AUDIT_HMAC_KEY", "integration-test-hmac-key-material-0001")
+    monkeypatch.setenv("LTA_HMAC_AUDIT_DB_PATH", str(tmp_path / "hmac-audit.db"))
     for mod_name in list(sys.modules):
         if mod_name == "lta_app" or mod_name.startswith("lta."):
             del sys.modules[mod_name]
@@ -70,6 +72,7 @@ def test_api_routes_are_registered(real_lta_client: TestClient) -> None:
         "/v1/evidence",
         "/v1/evidence/verify",
         "/v1/evidence/export",
+        "/v1/evidence/hmac/reconcile",
     }.issubset(paths)
 
 
@@ -352,6 +355,11 @@ def test_signed_evidence_ingestion_binds_persists_and_rejects_replay(
     assert accepted_body["signed_receipt_verification"]["signature_valid"] is True
     assert accepted_body["signed_receipt_verification"]["claim_truth_verified"] is False
     assert accepted_body["signed_receipt_verification"]["replay_protection"] == "single_configured_audit_database"
+    assert accepted_body["hmac_linkage"]["status"] == "verified"
+    assert accepted_body["hmac_linkage"]["covered"] is True
+    assert accepted_body["hmac_linkage"]["event_id"] > 0
+    assert len(accepted_body["hmac_linkage"]["event_mac"]) == 64
+    assert accepted_body["hmac_linkage"]["checkpoint"]["id"] == accepted_body["hmac_linkage"]["event_id"]
 
     replay = real_lta_client.post("/v1/evidence", json=request_body, headers=AUTH_HEADERS)
     assert replay.status_code == 409
@@ -367,10 +375,23 @@ def test_signed_evidence_ingestion_binds_persists_and_rejects_replay(
     exported_rows = [json.loads(line) for line in exported.text.splitlines() if line]
     assert len(exported_rows) == 1
     assert exported_rows[0]["payload"]["signed_receipt"] == receipt
+    assert exported_rows[0]["hmac_linkage"]["covered"] is True
+    assert exported_rows[0]["hmac_linkage"]["event_mac"] == accepted_body["hmac_linkage"]["event_mac"]
+    assert exported_rows[0]["hmac_linkage"]["checkpoint_verification"]["ok"] is True
+
+    # Reconciliation is safe to rerun and must not append a duplicate HMAC link.
+    hmac_log = real_lta_client.app.state.hmac_audit
+    before = hmac_log.verify()["checked"]
+    reconciled = real_lta_client.post("/v1/evidence/hmac/reconcile", headers=AUTH_HEADERS)
+    assert reconciled.status_code == 200
+    assert reconciled.json()["hmac_links_verified"] == 1
+    assert reconciled.json()["hmac_links_pending"] == 0
+    assert hmac_log.verify()["checked"] == before
 
     verified = real_lta_client.get("/v1/evidence/verify", headers=AUTH_HEADERS)
     assert verified.status_code == 200
     assert verified.json()["chain_valid"] is True
+    assert verified.json()["secondary_hmac_chain"]["valid"] is True
     assert verified.json()["claim_truth_verified"] is False
 
 
