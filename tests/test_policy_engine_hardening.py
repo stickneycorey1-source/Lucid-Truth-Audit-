@@ -248,7 +248,7 @@ def test_strict_policy_engine_rejects_unknown_configured_pack(tmp_path: Path) ->
         ("empty.yaml", "", "empty or does not contain a mapping"),
         ("malformed.yaml", "name: [unterminated", "not valid YAML/JSON"),
         ("nameless.yaml", "version: '1.0.0'\n", "missing policy pack name"),
-        ("list.yaml", "- not\n- a\n- mapping\n", "empty or does not contain a mapping"),
+        ("list.yaml", "- not\n- a\n- mapping\n", "must contain a mapping"),
     ],
 )
 def test_strict_policy_engine_rejects_invalid_policy_files(
@@ -266,3 +266,12 @@ def test_strict_policy_engine_rejects_duplicate_policy_pack_names(
     _write_pack(tmp_path, "second.yaml", {"name": "general_enterprise", "version": "2.0.0"})
     with pytest.raises(ValueError, match="Duplicate security policy pack name"):
         PolicyEngine(tmp_path, require_packs=True)
+
+
+def test_strict_policy_engine_accepts_yaml_document_marker(tmp_path: Path) -> None:
+    (tmp_path / "document_marker.yaml").write_text(
+        "---\nname: document_marker_pack\nversion: '1.0.0'\n",
+        encoding="utf-8",
+    )
+    engine = PolicyEngine(tmp_path, require_packs=True)
+    assert engine.get_pack("document_marker_pack").version == "1.0.0"
