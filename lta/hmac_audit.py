@@ -156,6 +156,54 @@ class HmacAuditLog:
                 raise
         return {"id": new_id, "ts": ts, "tenant_id": tenant_id, "event": event, "ref": ref, "detail": detail, "mac": mac}
 
+    def record_once(self, tenant_id: str, event: str, ref: str, detail: str = "") -> Dict[str, Any]:
+        """Append one event per tenant/event/reference, safely retryable across instances."""
+        if not _EVENT_RE.match(event):
+            raise ValueError("event must match [a-z0-9_.:-]{1,64}")
+        tenant_id, ref, detail = _clean(tenant_id, 64), _clean(ref, 64), _clean(detail, 300)
+        if not tenant_id or not ref:
+            raise ValueError("tenant_id and ref are required")
+        with self._lock, closing(self._connect()) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                existing = conn.execute(
+                    "SELECT id, ts, tenant_id, event, ref, detail, mac FROM audit_events "
+                    "WHERE tenant_id=? AND event=? AND ref=? ORDER BY id LIMIT 1",
+                    (tenant_id, event, ref),
+                ).fetchone()
+                if existing is not None:
+                    conn.execute("COMMIT")
+                    return {**dict(existing), "created": False}
+                ts = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+                last = conn.execute("SELECT id, mac FROM audit_events ORDER BY id DESC LIMIT 1").fetchone()
+                new_id = last["id"] + 1 if last else 1
+                prev = last["mac"] if last else GENESIS
+                mac = self._mac(new_id, prev, ts, tenant_id, event, ref, detail)
+                conn.execute(
+                    "INSERT INTO audit_events (id, ts, tenant_id, event, ref, detail, prev_mac, mac) "
+                    "VALUES (?,?,?,?,?,?,?,?)",
+                    (new_id, ts, tenant_id, event, ref, detail, prev, mac),
+                )
+                conn.execute("COMMIT")
+            except Exception:
+                try:
+                    conn.execute("ROLLBACK")
+                except Exception:
+                    pass
+                raise
+        return {"id": new_id, "ts": ts, "tenant_id": tenant_id, "event": event,
+                "ref": ref, "detail": detail, "mac": mac, "created": True}
+
+    def find_event(self, tenant_id: str, event: str, ref: str) -> Optional[Dict[str, Any]]:
+        """Find the exact tenant-scoped HMAC event that cross-links a primary hash."""
+        with closing(self._connect()) as conn:
+            row = conn.execute(
+                "SELECT id, ts, tenant_id, event, ref, detail, mac FROM audit_events "
+                "WHERE tenant_id=? AND event=? AND ref=? ORDER BY id LIMIT 1",
+                (_clean(tenant_id, 64), event, _clean(ref, 64)),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
     def list_events(self, tenant_id: str, limit: int = 100) -> List[Dict[str, Any]]:
         limit = max(1, min(int(limit), 500))
         with closing(self._connect()) as conn:
@@ -220,6 +268,24 @@ class HmacAuditLog:
     def verify_cached(self, ttl_sec: float = 30.0) -> Dict[str, Any]:
         result = self.verify()
         return result
+
+    def checkpoint_for_event(self, tenant_id: str, event_id: int) -> Optional[Dict[str, Any]]:
+        """Issue a signed checkpoint pinned to one exact event, not a later tenant tail."""
+        with closing(self._connect()) as conn:
+            row = conn.execute(
+                "SELECT id, tenant_id, mac FROM audit_events WHERE id=?",
+                (int(event_id),),
+            ).fetchone()
+        if row is None or row["tenant_id"] != tenant_id:
+            return None
+        issued_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        return {
+            "id": row["id"],
+            "tenant_id": tenant_id,
+            "mac": row["mac"],
+            "issued_at": issued_at,
+            "sig": self._sign_checkpoint(row["id"], tenant_id, row["mac"], issued_at),
+        }
 
     def checkpoint(self, tenant_id: str) -> Optional[Dict[str, Any]]:
         with closing(self._connect()) as conn:
