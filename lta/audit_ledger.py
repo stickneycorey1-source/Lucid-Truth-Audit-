@@ -70,6 +70,10 @@ class ReceiptReplayError(Exception):
     """Raised when a signed receipt nonce was already consumed in the shared ledger."""
 
 
+class DuplicateEvidenceIdError(Exception):
+    """Raised when a tenant attempts to reuse an existing evidence identifier."""
+
+
 GENESIS_HASH: str = "0" * 64
 
 
@@ -261,6 +265,16 @@ class AuditLedger:
                 )
                 """
             )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS signed_evidence_ids (
+                    tenant_id TEXT NOT NULL,
+                    evidence_id TEXT NOT NULL,
+                    audit_id TEXT NOT NULL,
+                    PRIMARY KEY (tenant_id, evidence_id)
+                )
+                """
+            )
 
             cols = {
                 row[1]
@@ -433,6 +447,7 @@ class AuditLedger:
         provenance_hash: str = "",
         prefix: str = "lta",
         receipt_nonce: Optional[tuple[str, str, str]] = None,
+        evidence_id: Optional[str] = None,
         **extra_fields: Any,
     ) -> AuditRecord:
         clean_latency = _clamp_latency(latency_ms)
@@ -463,6 +478,15 @@ class AuditLedger:
                 # Sequence allocation, previous-hash read, and insert must be
                 # serialized across processes/instances, not just this object's lock.
                 conn = self._begin_write_transaction(conn)
+                if evidence_id is not None:
+                    if not isinstance(evidence_id, str) or not evidence_id:
+                        raise ValueError("evidence_id must be a non-empty string")
+                    existing_evidence = conn.execute(
+                        "SELECT 1 FROM signed_evidence_ids WHERE tenant_id = ? AND evidence_id = ?",
+                        (tenant_id, evidence_id),
+                    ).fetchone()
+                    if existing_evidence is not None:
+                        raise DuplicateEvidenceIdError("duplicate_evidence_id")
                 if receipt_nonce is not None:
                     if (
                         not isinstance(receipt_nonce, tuple)
@@ -515,6 +539,11 @@ class AuditLedger:
                     provenance_json_sha256=prov_json_sha,
                 )
                 prov_hash = provenance_hash or entry_hash
+                if evidence_id is not None:
+                    conn.execute(
+                        "INSERT INTO signed_evidence_ids (tenant_id, evidence_id, audit_id) VALUES (?, ?, ?)",
+                        (tenant_id, evidence_id, audit_id),
+                    )
                 conn.execute(
                     """
                     INSERT INTO audit_events (
