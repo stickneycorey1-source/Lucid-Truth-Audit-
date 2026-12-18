@@ -478,15 +478,6 @@ class AuditLedger:
                 # Sequence allocation, previous-hash read, and insert must be
                 # serialized across processes/instances, not just this object's lock.
                 conn = self._begin_write_transaction(conn)
-                if evidence_id is not None:
-                    if not isinstance(evidence_id, str) or not evidence_id:
-                        raise ValueError("evidence_id must be a non-empty string")
-                    existing_evidence = conn.execute(
-                        "SELECT 1 FROM signed_evidence_ids WHERE tenant_id = ? AND evidence_id = ?",
-                        (tenant_id, evidence_id),
-                    ).fetchone()
-                    if existing_evidence is not None:
-                        raise DuplicateEvidenceIdError("duplicate_evidence_id")
                 if receipt_nonce is not None:
                     if (
                         not isinstance(receipt_nonce, tuple)
@@ -505,6 +496,15 @@ class AuditLedger:
                         "INSERT INTO signed_receipt_nonces (issuer, key_id, nonce, consumed_at) VALUES (?, ?, ?, ?)",
                         (issuer, key_id, nonce, ts),
                     )
+                if evidence_id is not None:
+                    if not isinstance(evidence_id, str) or not evidence_id:
+                        raise ValueError("evidence_id must be a non-empty string")
+                    existing_evidence = conn.execute(
+                        "SELECT 1 FROM signed_evidence_ids WHERE tenant_id = ? AND evidence_id = ?",
+                        (tenant_id, evidence_id),
+                    ).fetchone()
+                    if existing_evidence is not None:
+                        raise DuplicateEvidenceIdError("duplicate_evidence_id")
                 row = conn.execute(
                     "SELECT seq_id, entry_hash FROM audit_events ORDER BY seq_id DESC LIMIT 1"
                 ).fetchone()
