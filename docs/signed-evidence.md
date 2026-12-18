@@ -60,6 +60,8 @@ The primary audit database stores the audit event, nonce reservation, and tenant
 
 Evidence records are tenant-scoped on read. Verification and bulk export are admin-only. Exported records include the complete signed receipt and should be handled as sensitive audit evidence.
 
+This endpoint stores the receipt in the primary audit hash chain. It does not currently create a separate HMAC audit event or claim that an HMAC checkpoint covers the receipt. A verifiable cross-reference to the secondary HMAC chain is a separate integration item.
+
 ## Assurance boundary
 
 A valid receipt establishes that a trusted enrolled Ed25519 key signed a statement whose declared bindings match the submitted evidence. It does not independently prove that the evaluator executed, that the source bytes were fetched or authenticated by Truvell, or that the evaluated claim is true. The API explicitly returns `claim_truth_verified: false` where applicable.
