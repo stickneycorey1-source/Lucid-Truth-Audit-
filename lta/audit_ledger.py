@@ -452,6 +452,11 @@ class AuditLedger:
     ) -> AuditRecord:
         clean_latency = _clamp_latency(latency_ms)
         safe_payload = dict(payload or {})
+        if evidence_id is not None:
+            if not isinstance(evidence_id, str) or not evidence_id:
+                raise ValueError("evidence_id must be a non-empty string")
+            if safe_payload.get("evidence_id") != evidence_id:
+                raise ValueError("evidence_id must match the audit payload")
         effective_policy_version = str(policy_version or policy_pack or "1.0.0")
         if policy_pack is not None and "policy_pack" not in safe_payload:
             safe_payload["policy_pack"] = str(policy_pack)
@@ -497,8 +502,6 @@ class AuditLedger:
                         (issuer, key_id, nonce, ts),
                     )
                 if evidence_id is not None:
-                    if not isinstance(evidence_id, str) or not evidence_id:
-                        raise ValueError("evidence_id must be a non-empty string")
                     existing_evidence = conn.execute(
                         "SELECT 1 FROM signed_evidence_ids WHERE tenant_id = ? AND evidence_id = ?",
                         (tenant_id, evidence_id),
