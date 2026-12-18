@@ -371,6 +371,7 @@ def test_signed_evidence_ingestion_binds_persists_and_rejects_replay(
     assert listed.status_code == 200
     assert len(listed.json()["records"]) == 1
     assert listed.json()["records"][0]["payload"]["signed_receipt"] == receipt
+    assert listed.json()["records"][0]["payload"]["evaluator_version_assurance"] == "caller_supplied_unverified"
 
     exported = real_lta_client.get("/v1/evidence/export", headers=AUTH_HEADERS)
     assert exported.status_code == 200
@@ -386,6 +387,24 @@ def test_signed_evidence_ingestion_binds_persists_and_rejects_replay(
     hmac_log = real_lta_client.app.state.hmac_audit
     ledger = real_lta_client.app.state.audit_ledger
     original_verify_chain = ledger.verify_chain
+    original_hmac_verify = hmac_log.verify
+
+    def fail_hmac_verify():
+        raise RuntimeError("forced_hmac_verify_failure")
+
+    monkeypatch.setattr(hmac_log, "verify", fail_hmac_verify)
+    unavailable_export = real_lta_client.get("/v1/evidence/export", headers=AUTH_HEADERS)
+    assert unavailable_export.status_code == 200
+    unavailable_rows = [json.loads(line) for line in unavailable_export.text.splitlines() if line]
+    assert unavailable_rows[0]["hmac_linkage"]["status"] == "verification_unavailable"
+    unavailable_reconcile = real_lta_client.post(
+        "/v1/evidence/hmac/reconcile", headers=AUTH_HEADERS
+    )
+    assert unavailable_reconcile.status_code == 200
+    assert unavailable_reconcile.json()["verification_unavailable"] is True
+    assert unavailable_reconcile.json()["hmac_links_pending"] == 1
+    monkeypatch.setattr(hmac_log, "verify", original_hmac_verify)
+
     before = hmac_log.verify()["checked"]
     monkeypatch.setattr(ledger, "verify_chain", lambda: (False, 1, 1))
     blocked_repair = real_lta_client.post(

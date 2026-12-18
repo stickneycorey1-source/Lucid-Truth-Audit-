@@ -161,7 +161,7 @@ class AuditLedger:
         self.auth_token = auth_token
         self._remote = is_turso_url(self.db_url)
         self._pool = pool
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._schema_initialized = False
         self._closed = False
         self._connection: Any = None

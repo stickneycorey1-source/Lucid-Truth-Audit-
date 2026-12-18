@@ -1779,6 +1779,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             "rule_definition": body.rule_definition,
             "evaluator_id": body.evaluator_id,
             "evaluator_version": body.evaluator_version,
+            "evaluator_version_assurance": "caller_supplied_unverified",
             "evaluator_artifact_sha256": body.evaluator_artifact_sha256.lower(),
             "evaluation_input": body.evaluation_input,
             "evaluation_output": body.evaluation_output,
@@ -1925,13 +1926,26 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 break
             before_seq_id = next_cursor
         exported = []
-        hmac_chain_result = (
-            await run_in_threadpool(hmac_audit.verify)
-            if hmac_audit is not None
-            else None
-        )
+        hmac_chain_result = None
+        hmac_verification_unavailable = False
+        if hmac_audit is not None:
+            try:
+                hmac_chain_result = await run_in_threadpool(hmac_audit.verify)
+            except Exception as exc:
+                hmac_verification_unavailable = True
+                logger.warning(
+                    "signed_evidence_hmac_export_chain_verification_failed: %s",
+                    type(exc).__name__,
+                )
         for event in events:
             item = dict(event)
+            if hmac_verification_unavailable:
+                item["hmac_linkage"] = {
+                    "status": "verification_unavailable",
+                    "covered": False,
+                }
+                exported.append(item)
+                continue
             try:
                 item["hmac_linkage"] = await run_in_threadpool(
                     _evidence_hmac_link,
@@ -2008,7 +2022,28 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 
         # One full-chain verification is shared across the batch. Re-verifying
         # the entire prefix separately for every exported record is quadratic.
-        chain_result = await run_in_threadpool(hmac_audit.verify)
+        try:
+            chain_result = await run_in_threadpool(hmac_audit.verify)
+        except Exception as exc:
+            logger.warning(
+                "signed_evidence_hmac_reconcile_chain_verification_failed: %s",
+                type(exc).__name__,
+            )
+            next_cursor = (
+                min(int(event["seq_id"]) for event in events) - 1
+                if len(events) == limit
+                else None
+            )
+            return {
+                "primary_records_scanned": len(events),
+                "hmac_links_verified": 0,
+                "hmac_links_pending": len(events),
+                "next_before_seq_id": next_cursor,
+                "recovery_complete": next_cursor is None,
+                "verification_unavailable": True,
+                "idempotent": True,
+                "claim_truth_verified": False,
+            }
         linked = 0
         failed = len(failed_hashes)
         for event in events:
