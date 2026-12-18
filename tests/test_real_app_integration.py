@@ -388,6 +388,43 @@ def test_signed_evidence_ingestion_binds_persists_and_rejects_replay(
     assert reconciled.json()["hmac_links_pending"] == 0
     assert hmac_log.verify()["checked"] == before
 
+    # A secondary write failure must not undo the primary commit or invite
+    # resubmission of a receipt whose nonce has already been consumed.
+    second_evidence_id = "integration-signed-evidence-002"
+    second_body = {**receipt_body, "evidence_id": second_evidence_id, "nonce": str(uuid.uuid4())}
+    second_receipt = {
+        "body": second_body,
+        "signature": encode(private_key.sign(DOMAIN + rfc8785.dumps(second_body))),
+    }
+    second_request = {
+        **request_body,
+        "evidence_id": second_evidence_id,
+        "signed_receipt": second_receipt,
+    }
+    original_record_once = hmac_log.record_once
+
+    def fail_secondary_write(*_args, **_kwargs):
+        raise RuntimeError("forced_hmac_link_failure")
+
+    monkeypatch.setattr(hmac_log, "record_once", fail_secondary_write)
+    accepted_without_link = real_lta_client.post(
+        "/v1/evidence", json=second_request, headers=AUTH_HEADERS
+    )
+    assert accepted_without_link.status_code == 201
+    assert accepted_without_link.json()["hmac_linkage"]["status"] == "pending_reconciliation"
+    assert accepted_without_link.json()["hmac_linkage"]["covered"] is False
+    monkeypatch.setattr(hmac_log, "record_once", original_record_once)
+
+    repaired = real_lta_client.post("/v1/evidence/hmac/reconcile", headers=AUTH_HEADERS)
+    assert repaired.status_code == 200
+    assert repaired.json()["hmac_links_verified"] == 2
+    assert repaired.json()["hmac_links_pending"] == 0
+    duplicate_after_repair = real_lta_client.post(
+        "/v1/evidence", json=second_request, headers=AUTH_HEADERS
+    )
+    assert duplicate_after_repair.status_code == 409
+    assert duplicate_after_repair.json()["detail"] == "signed_receipt_replay"
+
     verified = real_lta_client.get("/v1/evidence/verify", headers=AUTH_HEADERS)
     assert verified.status_code == 200
     assert verified.json()["chain_valid"] is True
