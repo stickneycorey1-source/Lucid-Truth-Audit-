@@ -1,10 +1,14 @@
 import csv
+import hashlib
 import io
+import json
 import logging
 import math
 import os
 import re
 import uuid
+
+import rfc8785
 from pathlib import Path
 from typing import Any, List, Literal, Optional
 
@@ -32,6 +36,7 @@ except ImportError:
 from app.api.shadow import router as shadow_router
 from app.evidence_chain import DuplicateEvidenceError, EvidenceChainStore
 from app.ledger import audit_ledger
+from app.signed_receipts import ReceiptError, verify_receipt
 from app.schemas.logistics_guard import router as logistics_router
 
 logger = logging.getLogger("lucid_truth_audit")
@@ -409,6 +414,8 @@ class EvidenceConclusion(BaseModel):
 
 class EvidenceRecordRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    evidence_id: Optional[str] = Field(default=None, min_length=1, max_length=128)
+    signed_receipt: Optional[dict[str, Any]] = None
     claim: str = Field(..., min_length=1, max_length=4000)
     source_uri: str = Field(..., min_length=1, max_length=2000)
     source_sha256: str = Field(..., pattern=r"^[0-9a-fA-F]{64}$")
@@ -543,12 +550,63 @@ async def create_evidence_record(
     tenant: TenantContext = Depends(authenticate_and_limit),
 ):
     store = _get_evidence_store()
+    record_payload = payload.model_dump(exclude={"evidence_id"})
+    receipt_nonce = None
+    if payload.signed_receipt is not None:
+        if not payload.evidence_id:
+            raise HTTPException(status_code=422, detail="evidence_id_required_for_signed_receipt")
+        if payload.evaluator_id is None or payload.evaluator_artifact_sha256 is None:
+            raise HTTPException(status_code=422, detail="evaluator_provenance_required_for_signed_receipt")
+        trust_raw = os.getenv("LTA_SIGNED_RECEIPT_TRUST_BUNDLE_JSON", "").strip()
+        if not trust_raw:
+            raise HTTPException(status_code=503, detail="signed_receipt_trust_bundle_unavailable")
+        try:
+            trust_bundle = json.loads(trust_raw)
+            def _receipt_digest(value: Any) -> str:
+                return hashlib.sha256(rfc8785.dumps(value)).hexdigest()
+            expected_binding = {
+                "tenant_id": tenant.tenant_id,
+                "evidence_id": payload.evidence_id,
+                "evaluator_id": payload.evaluator_id,
+                "evaluator_artifact_sha256": payload.evaluator_artifact_sha256.lower(),
+                "evaluation_input_sha256": _receipt_digest(payload.evaluation_input),
+                "evaluation_output_sha256": _receipt_digest(payload.evaluation_output),
+                "scoring_configuration_sha256": _receipt_digest(payload.scoring_configuration),
+                "source_sha256": payload.source_sha256.lower(),
+                "rule_definition_sha256": (
+                    _receipt_digest(payload.rule_definition) if payload.rule_definition is not None else None
+                ),
+            }
+            verification = verify_receipt(
+                payload.signed_receipt,
+                trust_bundle,
+                expected_binding=expected_binding,
+            )
+            receipt_nonce = (
+                payload.signed_receipt["body"]["key_id"],
+                payload.signed_receipt["body"]["nonce"],
+            )
+            record_payload["signed_receipt_verification"] = verification
+        except (ReceiptError, ValueError, TypeError, KeyError) as exc:
+            raise HTTPException(status_code=422, detail="signed_receipt_rejected") from exc
+        except Exception as exc:
+            logger.exception("signed_receipt_configuration_or_verification_failure")
+            raise HTTPException(status_code=503, detail="signed_receipt_verification_unavailable") from exc
     try:
-        record = store.add(tenant.tenant_id, payload.model_dump())
+        record = store.add(
+            tenant.tenant_id,
+            record_payload,
+            evidence_id=payload.evidence_id,
+            receipt_nonce=receipt_nonce,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
     except DuplicateEvidenceError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except ValueError as exc:
+        if str(exc) == "receipt_replay":
+            raise HTTPException(status_code=422, detail="signed_receipt_replay") from exc
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     return record
 
 
