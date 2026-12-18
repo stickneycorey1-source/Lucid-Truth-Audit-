@@ -426,5 +426,5 @@ def test_signed_evidence_operational_config_is_documented() -> None:
         "POST /v1/evidence/hmac/reconcile",
     ):
         assert endpoint in documentation
-    assert "does not currently create a separate HMAC audit event" in documentation
+    assert "Primary-to-HMAC audit linkage" in documentation
     assert "claim_truth_verified: false" in documentation
