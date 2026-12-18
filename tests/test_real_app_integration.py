@@ -362,7 +362,15 @@ def test_signed_evidence_ingestion_binds_persists_and_rejects_replay(
     assert rule_rejected.status_code == 422
     assert rule_rejected.json()["detail"] == "rule_metadata_not_bound_to_rule_definition"
 
+    hmac_log = real_lta_client.app.state.hmac_audit
+    original_hmac_verify = hmac_log.verify
+
+    def reject_intake_chain_scan():
+        raise AssertionError("evidence intake must not scan the full HMAC chain")
+
+    monkeypatch.setattr(hmac_log, "verify", reject_intake_chain_scan)
     accepted = real_lta_client.post("/v1/evidence", json=request_body, headers=AUTH_HEADERS)
+    monkeypatch.setattr(hmac_log, "verify", original_hmac_verify)
     assert accepted.status_code == 201, accepted.text
     accepted_body = accepted.json()
     assert accepted_body["evidence_id"] == submission["evidence_id"]
@@ -480,6 +488,37 @@ def test_signed_evidence_ingestion_binds_persists_and_rejects_replay(
     assert verified.json()["chain_valid"] is True
     assert verified.json()["secondary_hmac_chain"]["valid"] is True
     assert verified.json()["claim_truth_verified"] is False
+
+
+def test_strict_json_rejects_duplicate_keys_in_valid_evidence_shape() -> None:
+    import json
+    from lta.app import SignedEvidenceRequest, _strict_json_loads
+
+    valid_body = {
+        "evidence_id": "valid-evidence",
+        "claim": "synthetic claim",
+        "source_uri": "https://example.invalid/source",
+        "source_sha256": "a" * 64,
+        "evidence_summary": "synthetic summary",
+        "evidence_type": "document",
+        "evaluator_id": "test-evaluator",
+        "evaluator_version": "1.0.0",
+        "evaluator_artifact_sha256": "b" * 64,
+        "evaluation_input": {},
+        "evaluation_output": {},
+        "scoring_configuration": {},
+        "signed_receipt": {},
+    }
+    valid_json = json.dumps(valid_body)
+    duplicate_json = valid_json.replace(
+        '"evidence_id": "valid-evidence"',
+        '"evidence_id": "first", "evidence_id": "valid-evidence"',
+        1,
+    )
+
+    assert SignedEvidenceRequest.model_validate(_strict_json_loads(valid_json))
+    with pytest.raises(ValueError, match="json_duplicate_key"):
+        _strict_json_loads(duplicate_json)
 
 
 def test_signed_evidence_rejects_duplicate_json_keys(
