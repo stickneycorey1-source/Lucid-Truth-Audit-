@@ -77,7 +77,7 @@ The following isolated changes have been committed on `remediation/issue-71-32-c
 
 - `app/signed_receipts.py`: Ed25519 receipt verification, RFC 8785 JCS body serialization, externally provisioned trust-bundle lookup, issuer/evaluator/key identity binding, tenant scope, key validity at issuance, current revocation check, evidence digest binding, UUIDv4 nonce validation, and optional persistent SQLite replay ledger.
 - `requirements.txt`: declares maintained `cryptography` and `rfc8785` dependencies.
-- `tests/test_signed_receipts.py`: eight focused tests authored for valid verification, tenant-scope rejection, wrong trust key, revocation, expiry at issuance, persistent replay, unknown receipt fields, and historical receipt verification after key expiry.
+- `tests/test_signed_receipts.py`: 18 focused tests authored, including valid verification, tenant scope, wrong trust key, revocation, key expiry, persistent replay, unknown fields, historical receipts, and regression coverage for CodeRabbit findings (strict schema versions, empty replay paths, Unicode bindings, timestamp precision, strict Base64URL, and input-size bounds). These tests remain unexecuted until CI evidence is available.
 
 **Important limitations and current evidence state:**
 
@@ -89,3 +89,8 @@ The following isolated changes have been committed on `remediation/issue-71-32-c
 - The 32 architecture cases remain open until each case has an implemented control, a directly mapped test, an executed result, and independent review.
 
 **Current disposition:** implementation foundation committed; integration, execution, remaining BD/GOV cases, independent review, and release authorization remain pending. Production remains untouched.
+
+
+## CodeRabbit remediation branch — 2026-12-18
+
+A follow-up hardening branch addresses the seven CodeRabbit review findings on the signed-receipt implementation: invalid Python syntax, strict integer schema versions, timestamp precision, UTF-8-safe constant-time binding comparisons, non-empty durable replay-store paths, canonical Base64URL decoding, bounded receipt/trust-bundle/workload-identity inputs, and a patched cryptography dependency range. Regression tests were added. This is a remediation record only: tests and dependency resolution are pending CI, CodeRabbit must re-review the new commit, and the 32 architecture cases remain open until individually implemented and verified.
