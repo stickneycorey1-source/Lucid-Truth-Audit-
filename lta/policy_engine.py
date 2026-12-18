@@ -266,11 +266,23 @@ def _compile_extra_patterns(cfg: dict[str, Any]) -> tuple[re.Pattern[str], ...]:
 
 
 class PolicyEngine:
-    def __init__(self, policy_dir: str | Path = "./policy_packs") -> None:
+    def __init__(
+        self,
+        policy_dir: str | Path = "./policy_packs",
+        *,
+        require_packs: bool = False,
+    ) -> None:
         self.policy_dir = Path(policy_dir)
+        self.require_packs = require_packs
         self._packs: dict[str, PolicyPack] = {}
         self._load_packs_from_dir()
-        if not self._packs:
+        if not self._packs and self.require_packs:
+            raise ValueError(
+                f"No valid security policy packs loaded from '{self.policy_dir}'"
+            )
+        if not self._packs and not self.require_packs:
+            # Compatibility for isolated callers that supply pack_cfg directly.
+            # Production create_app() always enables require_packs.
             self._packs["default"] = PolicyPack({
                 "name": "default",
                 "version": "2.4.0",
@@ -328,7 +340,7 @@ class PolicyEngine:
     def get_pack(self, policy_name: str) -> PolicyPack:
         if policy_name in self._packs:
             return self._packs[policy_name]
-        if policy_name == "default":
+        if policy_name == "default" and not self.require_packs:
             self._packs["default"] = PolicyPack({
                 "name": "default",
                 "version": "2.4.0",
@@ -336,7 +348,7 @@ class PolicyEngine:
                 "rules": [],
             })
             return self._packs["default"]
-        if policy_name == "general_enterprise":
+        if policy_name == "general_enterprise" and not self.require_packs:
             self._packs["general_enterprise"] = PolicyPack({"name": "general_enterprise", "version": "2.0", "rules": [], "compliance_frameworks": [], "blocked_phrases": [], "social_engineering_phrases": [], "benign_allow_phrases": [], "output_block_phrases": [], "pii_redaction": ["SSN", "PAN", "API_SECRET", "EMAIL", "PHONE"], "block_on_pii_output": ["SSN", "API_SECRET"], "flood_limits": {}, "domain_block_patterns": ()})
             return self._packs["general_enterprise"]
         raise KeyError(f"Unknown policy pack: {policy_name}")
