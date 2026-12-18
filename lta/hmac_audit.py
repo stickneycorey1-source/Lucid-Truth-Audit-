@@ -300,7 +300,13 @@ class HmacAuditLog:
             "sig": self._sign_checkpoint(row["id"], tenant_id, row["mac"], issued_at),
         }
 
-    def check_checkpoint(self, cp: Dict[str, Any], tenant_id: str) -> Dict[str, Any]:
+    def check_checkpoint(
+        self,
+        cp: Dict[str, Any],
+        tenant_id: str,
+        *,
+        chain_result: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
         def result(ok: bool, reason: Optional[str], **extra):
             return {"ok": ok, "reason": reason, **extra}
 
@@ -325,7 +331,9 @@ class HmacAuditLog:
             return result(False, "event_missing")
         if row["tenant_id"] != tenant_id or not hmac.compare_digest(row["mac"], mac):
             return result(False, "event_changed")
-        chain = self.verify(upto_id=row_id)
-        if not chain["ok"]:
-            return result(False, "chain_broken", broken_at=chain["broken_at"])
+        chain = chain_result if chain_result is not None else self.verify(upto_id=row_id)
+        if not chain.get("ok"):
+            return result(False, "chain_broken", broken_at=chain.get("broken_at"))
+        if int(chain.get("checked", 0)) < row_id:
+            return result(False, "chain_incomplete", verified_through=int(chain.get("checked", 0)))
         return result(True, None, verified_through=row_id)
