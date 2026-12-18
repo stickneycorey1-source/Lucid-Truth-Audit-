@@ -657,7 +657,12 @@ def _lta_sanitize_validation_errors(raw_errors):
             cleaned.append(_clean_val(item))
     return cleaned
 
-def _evidence_hmac_link(hmac_log: Any, tenant_id: str, entry_hash: str) -> Dict[str, Any]:
+def _evidence_hmac_link(
+    hmac_log: Any,
+    tenant_id: str,
+    entry_hash: str,
+    chain_result: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
     """Return only a verified cross-link; absence never implies HMAC coverage."""
     if hmac_log is None:
         return {"status": "unavailable", "covered": False}
@@ -674,7 +679,9 @@ def _evidence_hmac_link(hmac_log: Any, tenant_id: str, entry_hash: str) -> Dict[
             "event_id": int(event["id"]),
             "event_mac": event["mac"],
         }
-    verification = hmac_log.check_checkpoint(checkpoint, tenant_id)
+    verification = hmac_log.check_checkpoint(
+        checkpoint, tenant_id, chain_result=chain_result
+    )
     covered = bool(
         verification.get("ok")
         and int(verification.get("verified_through", 0)) >= int(event["id"])
@@ -1898,6 +1905,11 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             limit=1000,
         )
         exported = []
+        hmac_chain_result = (
+            await run_in_threadpool(hmac_audit.verify)
+            if hmac_audit is not None
+            else None
+        )
         for event in events:
             item = dict(event)
             try:
@@ -1906,6 +1918,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                     hmac_audit,
                     str(event["tenant_id"]),
                     str(event["entry_hash"]),
+                    hmac_chain_result,
                 )
             except Exception as exc:
                 logger.warning(
