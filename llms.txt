@@ -29,9 +29,18 @@ Important limit: a hash or signature can support integrity verification but cann
 
 ## Public machine-readable endpoints
 
-- [Health check](https://truvell.live/healthz)
-- [Readiness check](https://truvell.live/readyz)
+- [Health check](https://api.truvell.live/healthz)
+- [Readiness check](https://api.truvell.live/readyz)
 - [Robots policy](https://truvell.live/robots.txt)
 - [XML sitemap](https://truvell.live/sitemap.xml)
 - [Markdown sitemap](https://truvell.live/sitemap.md)
 - [Homepage Markdown mirror](https://truvell.live/index.md)
+
+
+## Current production endpoints
+
+- Website: https://truvell.live/
+- API: https://api.truvell.live/
+- Health: https://api.truvell.live/healthz
+- Readiness: https://api.truvell.live/readyz
+- Version: https://api.truvell.live/version
