@@ -612,7 +612,21 @@ def _lta_sanitize_validation_errors(raw_errors):
 
 def create_app(settings: Optional[Settings] = None) -> FastAPI:
     cfg = settings or Settings.from_env()
-    policy_engine = PolicyEngine(cfg.policy_dir)
+    policy_engine = PolicyEngine(cfg.policy_dir, require_packs=True)
+    configured_policy_packs = {
+        str(tenant.policy_pack).strip()
+        for tenant in cfg.tenants.values()
+        if str(getattr(tenant, "policy_pack", "")).strip()
+    }
+    missing_policy_packs = sorted(
+        pack_name for pack_name in configured_policy_packs
+        if pack_name not in policy_engine.packs
+    )
+    if missing_policy_packs:
+        raise ValueError(
+            "Configured tenant policy packs are missing: "
+            + ", ".join(missing_policy_packs)
+        )
 
     audit_ledger = AuditLedger(cfg.audit_db_url, auth_token=cfg.audit_db_auth_token)
     rate_limiter = SlidingWindowRateLimiter(redis_url=cfg.redis_url)
