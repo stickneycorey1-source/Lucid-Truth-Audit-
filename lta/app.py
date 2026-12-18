@@ -689,6 +689,8 @@ def _evidence_hmac_link(
     return {
         "status": "verified" if covered else "verification_failed",
         "covered": covered,
+        "primary_entry_hash": entry_hash,
+        "event_ref": event["ref"],
         "event_id": int(event["id"]),
         "event_mac": event["mac"],
         "checkpoint": checkpoint,
