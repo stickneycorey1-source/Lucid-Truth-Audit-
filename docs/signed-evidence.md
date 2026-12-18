@@ -83,7 +83,7 @@ A checkpoint is generated for the exact HMAC event ID rather than a later tenant
 
 The application-level tests use isolated SQLite databases. The opt-in `tests/test_signed_evidence_turso_integration.py` suite exercises the same invariants against a dedicated non-production Turso database using two independent `AuditLedger` instances/connections: concurrent same-nonce submissions (exactly one accepted), tenant-scoped evidence-ID uniqueness, rollback of nonce/evidence reservations on failed appends, and reconnect/recreation behavior.
 
-Run the integration suite only with a disposable non-production Turso database. Configure `LTA_TEST_TURSO_AUDIT_DB_URL`, `LTA_TEST_TURSO_AUDIT_DB_AUTH_TOKEN`, `LTA_TEST_TURSO_DATABASE_LABEL` (must start with `nonprod-`), and `LTA_TEST_TURSO_NONPROD_CONFIRM=YES` in the test runner's secret environment, then run:
+Run the integration suite only with a disposable non-production Turso database. Configure `LTA_TEST_TURSO_AUDIT_DB_URL`, `LTA_TEST_TURSO_AUDIT_DB_AUTH_TOKEN`, `LTA_TEST_TURSO_DATABASE_LABEL` (must start with `nonprod-`, and the database hostname must also start with `nonprod-` under `turso.io`), and `LTA_TEST_TURSO_NONPROD_CONFIRM=YES` in the test runner's secret environment, then run:
 
 ```bash
 pytest -q tests/test_signed_evidence_turso_integration.py
