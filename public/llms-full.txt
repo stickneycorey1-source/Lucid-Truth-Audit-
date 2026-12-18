@@ -43,6 +43,11 @@ Production storage mode and durability must be verified from the active hosting 
 
 ## Primary links
 
+- Production API: https://api.truvell.live/
+- Health: https://api.truvell.live/healthz
+- Readiness: https://api.truvell.live/readyz
+- Version: https://api.truvell.live/version
+
 - Website: https://truvell.live/
 - Repository: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-
 - README: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/README.md
