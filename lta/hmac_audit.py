@@ -37,6 +37,18 @@ def _clean(text: str, limit: int) -> str:
     return _CONTROL_RE.sub(" ", str(text))[:limit]
 
 
+def _tenant_identity(tenant_id: str) -> str:
+    """Reject lossy tenant normalization before writing or looking up audit events."""
+    if (
+        not isinstance(tenant_id, str)
+        or not tenant_id
+        or len(tenant_id) > 64
+        or _CONTROL_RE.search(tenant_id)
+    ):
+        raise ValueError("tenant_id must be 1-64 characters without control characters")
+    return tenant_id
+
+
 class HmacAuditLog:
     def __init__(
         self, db_path: str, key: bytes, *, auth_token: Optional[str] = None,
@@ -130,7 +142,7 @@ class HmacAuditLog:
     def record(self, tenant_id: str, event: str, ref: str = "", detail: str = "") -> Dict[str, Any]:
         if not _EVENT_RE.match(event):
             raise ValueError("event must match [a-z0-9_.:-]{1,64}")
-        tenant_id, ref, detail = _clean(tenant_id, 64), _clean(ref, 64), _clean(detail, 300)
+        tenant_id, ref, detail = _tenant_identity(tenant_id), _clean(ref, 64), _clean(detail, 300)
         ts = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
         with self._lock, closing(self._connect()) as conn:
             conn.execute("BEGIN IMMEDIATE")
@@ -160,7 +172,7 @@ class HmacAuditLog:
         """Append one event per tenant/event/reference, safely retryable across instances."""
         if not _EVENT_RE.match(event):
             raise ValueError("event must match [a-z0-9_.:-]{1,64}")
-        tenant_id, ref, detail = _clean(tenant_id, 64), _clean(ref, 64), _clean(detail, 300)
+        tenant_id, ref, detail = _tenant_identity(tenant_id), _clean(ref, 64), _clean(detail, 300)
         if not tenant_id or not ref:
             raise ValueError("tenant_id and ref are required")
         with self._lock, closing(self._connect()) as conn:
@@ -200,7 +212,7 @@ class HmacAuditLog:
             row = conn.execute(
                 "SELECT id, ts, tenant_id, event, ref, detail, mac FROM audit_events "
                 "WHERE tenant_id=? AND event=? AND ref=? ORDER BY id LIMIT 1",
-                (_clean(tenant_id, 64), event, _clean(ref, 64)),
+                (_tenant_identity(tenant_id), event, _clean(ref, 64)),
             ).fetchone()
         return dict(row) if row is not None else None
 

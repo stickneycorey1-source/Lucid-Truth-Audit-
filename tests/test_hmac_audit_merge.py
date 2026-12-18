@@ -171,3 +171,49 @@ def test_evidence_hmac_record_once_is_serialized_across_instances(tmp_path):
     assert results[0]["id"] == results[1]["id"]
     assert results[0]["mac"] == results[1]["mac"]
     assert first.verify()["checked"] == 1
+
+
+
+def test_hmac_tenant_identity_rejects_lossy_values_before_write(tmp_path):
+    from lta.hmac_audit import HmacAuditLog
+
+    log = HmacAuditLog(str(tmp_path / "tenant-identity.db"), b"t" * 40)
+    invalid_tenants = [
+        "x" * 65,
+        "tenant-a\n",
+        "tenant-a\x00suffix",
+    ]
+    for tenant_id in invalid_tenants:
+        with pytest.raises(ValueError, match="tenant_id"):
+            log.record_once(
+                tenant_id,
+                "evidence.signed_receipt.accepted",
+                "a" * 64,
+            )
+        with pytest.raises(ValueError, match="tenant_id"):
+            log.record(tenant_id, "audit.created")
+
+    assert log.verify()["checked"] == 0
+
+
+def test_hmac_find_event_uses_exact_tenant_identity(tmp_path):
+    from lta.hmac_audit import HmacAuditLog
+
+    log = HmacAuditLog(str(tmp_path / "tenant-lookup.db"), b"u" * 40)
+    created = log.record_once(
+        "tenant-a",
+        "evidence.signed_receipt.accepted",
+        "b" * 64,
+    )
+
+    assert log.find_event(
+        "tenant-a",
+        "evidence.signed_receipt.accepted",
+        "b" * 64,
+    )["id"] == created["id"]
+    with pytest.raises(ValueError, match="tenant_id"):
+        log.find_event(
+            "tenant-a\n",
+            "evidence.signed_receipt.accepted",
+            "b" * 64,
+        )
