@@ -69,6 +69,6 @@ Validation failures generally return 422; missing resources return 404; conflict
 
 Use `/healthz` for liveness and `/readyz` for readiness. Neither endpoint is a security certification. The live endpoints are:
 
-- [Health](https://lucid-truth-audit.onrender.com/healthz)
-- [Readiness](https://lucid-truth-audit.onrender.com/readyz)
-- [Governance console](https://lucid-truth-audit.onrender.com/dashboard)
+- [Health](https://api.truvell.live/healthz)
+- [Readiness](https://api.truvell.live/readyz)
+- [Governance console](https://truvell.live/dashboard)
