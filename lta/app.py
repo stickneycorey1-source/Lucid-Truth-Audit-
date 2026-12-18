@@ -44,7 +44,7 @@ from lta.policy_engine import PolicyEngine
 from lta.providers import UpstreamProviderError, call_upstream
 from lta.rate_limiter import RateLimiterUnavailable, SlidingWindowRateLimiter
 from lta.intake import build_intake_router
-from app.signed_receipts import ReceiptError, verify_receipt
+from app.signed_receipts import ReceiptError, validate_trust_bundle, verify_receipt
 
 logger = logging.getLogger("lta.app")
 
@@ -1663,7 +1663,12 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         try:
             if len(trust_raw.encode("utf-8")) > 64 * 1024:
                 raise ValueError("trust_bundle_too_large")
-            trust_bundle = _strict_json_loads(trust_raw)
+            trust_bundle = validate_trust_bundle(_strict_json_loads(trust_raw))
+        except Exception as exc:
+            logger.error("signed_receipt_trust_bundle_invalid")
+            raise HTTPException(status_code=503, detail="signed_receipt_trust_bundle_invalid") from exc
+
+        try:
             digest = lambda value: hashlib.sha256(rfc8785.dumps(value)).hexdigest()
             expected_binding = {
                 "tenant_id": tenant.tenant_id,
@@ -1691,7 +1696,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             )
         except ReceiptError as exc:
             raise HTTPException(status_code=422, detail="signed_receipt_rejected") from exc
-        except (UnicodeEncodeError, json.JSONDecodeError, ValueError, TypeError, KeyError, OverflowError) as exc:
+        except (UnicodeEncodeError, ValueError, TypeError, KeyError, OverflowError) as exc:
             raise HTTPException(status_code=422, detail="signed_receipt_rejected") from exc
         except Exception as exc:
             logger.exception("signed_receipt_verification_unavailable")
