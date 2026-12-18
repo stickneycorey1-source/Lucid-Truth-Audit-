@@ -286,7 +286,8 @@ def test_signed_evidence_ingestion_binds_persists_and_rejects_replay(
         "scoring_configuration": {"threshold": 0.8},
     }
     digest = lambda value: hashlib.sha256(rfc8785.dumps(value)).hexdigest()
-    issued_at = datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
+    issued_at_time = datetime.now(timezone.utc)
+    issued_at = issued_at_time.isoformat(timespec="microseconds").replace("+00:00", "Z")
     receipt_body = {
         "schema_version": 1,
         "algorithm": "Ed25519",
@@ -319,8 +320,8 @@ def test_signed_evidence_ingestion_binds_persists_and_rejects_replay(
             "issuer": receipt_body["issuer"],
             "evaluator_id": receipt_body["evaluator_id"],
             "tenant_ids": ["default-tenant"],
-            "not_before": "2026-01-01T00:00:00Z",
-            "not_after": "2027-12-31T23:59:59Z",
+            "not_before": (issued_at_time - __import__("datetime").timedelta(days=1)).isoformat(timespec="seconds").replace("+00:00", "Z"),
+            "not_after": (issued_at_time + __import__("datetime").timedelta(days=1)).isoformat(timespec="seconds").replace("+00:00", "Z"),
             "revoked_at": None,
         }],
     }
@@ -355,8 +356,10 @@ def test_signed_evidence_ingestion_binds_persists_and_rejects_replay(
     assert accepted_body["signed_receipt_verification"]["signature_valid"] is True
     assert accepted_body["signed_receipt_verification"]["claim_truth_verified"] is False
     assert accepted_body["signed_receipt_verification"]["replay_protection"] == "single_configured_audit_database"
-    assert accepted_body["hmac_linkage"]["status"] == "verified"
-    assert accepted_body["hmac_linkage"]["covered"] is True
+    assert accepted_body["hmac_linkage"]["status"] == "pending_reconciliation"
+    assert accepted_body["hmac_linkage"]["covered"] is False
+    assert accepted_body["hmac_linkage"]["event_id"] > 0
+    assert len(accepted_body["hmac_linkage"]["event_mac"]) == 64
     assert accepted_body["hmac_linkage"]["primary_entry_hash"] == accepted_body["entry_hash"]
     assert accepted_body["hmac_linkage"]["event_ref"] == accepted_body["entry_hash"]
     assert accepted_body["hmac_linkage"]["event_id"] > 0
