@@ -20,6 +20,19 @@ def real_lta_client(monkeypatch: pytest.MonkeyPatch, tmp_path) -> TestClient:
     monkeypatch.setenv("LTA_TENANTS_JSON", json.dumps([{"tenant_id": "default-tenant", "key_hash": key_hash, "key_hash_version": "hmac-sha256-v1", "role": "admin", "policy_pack": "general_enterprise", "provider": "mock", "rate_limit_rpm": 120}]))
     monkeypatch.setenv("LTA_SHADOW_KEY", "test-guard-key")
     monkeypatch.setenv("LTA_AUTH_FAIL_LIMIT_RPM", "120")
+    # Keep this application-level fixture isolated even when CI provides
+    # dedicated Turso credentials for the opt-in integration suite.
+    for variable in (
+        "TURSO_DATABASE_URL",
+        "TURSO_AUTH_TOKEN",
+        "TURSO_HMAC_DATABASE_URL",
+        "LTA_HMAC_AUDIT_DB_URL",
+        "AUDIT_DB_PATH",
+        "TURSO_HMAC_AUTH_TOKEN",
+        "LTA_HMAC_AUDIT_DB_AUTH_TOKEN",
+    ):
+        monkeypatch.delenv(variable, raising=False)
+    monkeypatch.setenv("LTA_AUDIT_DB_URL", f"sqlite:///{tmp_path / 'primary-audit.db'}")
     monkeypatch.setenv("AUDIT_HMAC_KEY", "integration-test-hmac-key-material-0001")
     monkeypatch.setenv("LTA_HMAC_AUDIT_DB_PATH", str(tmp_path / "hmac-audit.db"))
     for mod_name in list(sys.modules):
