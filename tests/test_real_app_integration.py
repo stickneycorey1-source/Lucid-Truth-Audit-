@@ -249,7 +249,7 @@ def test_signed_evidence_ingestion_binds_persists_and_rejects_replay(
     import hashlib
     import json
     import uuid
-    from datetime import datetime, timezone
+    from datetime import datetime, timedelta, timezone
 
     import rfc8785
     from cryptography.hazmat.primitives import serialization
@@ -320,7 +320,7 @@ def test_signed_evidence_ingestion_binds_persists_and_rejects_replay(
             "issuer": receipt_body["issuer"],
             "evaluator_id": receipt_body["evaluator_id"],
             "tenant_ids": ["default-tenant"],
-            "not_before": (issued_at_time - __import__("datetime").timedelta(days=1)).isoformat(timespec="seconds").replace("+00:00", "Z"),
+            "not_before": (issued_at_time - timedelta(days=1)).isoformat(timespec="seconds").replace("+00:00", "Z"),
             "not_after": (issued_at_time + __import__("datetime").timedelta(days=1)).isoformat(timespec="seconds").replace("+00:00", "Z"),
             "revoked_at": None,
         }],
