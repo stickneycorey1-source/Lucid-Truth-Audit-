@@ -184,7 +184,7 @@ def test_p2_success_audit_append_failure_does_not_return_success(
     assert response.status_code >= 500
     assert len(upstream_calls) == 1
     assert recorded_actions[0] == "EXECUTE_PENDING"
-    assert recorded_actions[-1] == "ALLOW"
+    assert recorded_actions[-1] == "ALLOW_REDACTED"
 
     dispatched_messages = upstream_calls[0]["messages"]
     assert "[REDACTED_EMAIL]" in dispatched_messages[0]["content"]
