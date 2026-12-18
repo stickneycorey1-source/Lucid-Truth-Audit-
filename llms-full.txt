@@ -1,57 +1,81 @@
 # Truvell — Expanded project context
 
-## What the project is
+## Product
 
-Truvell (LTA) is a Python/FastAPI application gateway and evidence service for software that uses large language models. It applies authentication, request validation, configurable policy checks, tenant-aware access, audit metadata, and governance record APIs around selected application traffic.
+Truvell (internal project name: Lucid-Truth-Audit / LTA) is an application-layer security and governance gateway for applications that use large language models. It provides authenticated API routes, request validation and normalization, configured policy evaluation, sensitive-data handling, audit metadata, cryptographic chain verification, and tenant-scoped AI governance records.
+
+The positioning is **Evidence before assurance**. Truvell is a technical control and evidence component. It is not a model, identity provider, legal decision-maker, conformity-assessment body, or guarantee that model outputs are true or safe.
 
 ## Runtime capabilities
 
 - API-key authentication and tenant/admin authorization.
-- Request validation, normalization, policy evaluation, and configured redaction.
+- Request validation, normalization, configured policy evaluation, and sensitive-data handling.
 - Authenticated guard and chat-completions routes.
-- Optional shadow ingestion that stores a digest and metadata rather than the raw prompt.
+- Optional shadow ingestion that records a digest and metadata rather than passing raw prompt text to the audit ledger.
 - Tenant-scoped rate limits, with optional shared Redis.
 - SHA-256 hash-linked audit records and chain verification.
 - Optional HMAC event records and checkpoints.
 - Governance inventory, version, requirement-catalogue, and applicability-assessment APIs.
 - Health, readiness, and Prometheus metrics endpoints.
 
-Capabilities depend on endpoint and deployment configuration. They do not guarantee that model outputs are true or safe.
+Capabilities depend on endpoint, source version, and deployment configuration. They do not guarantee detection of every attack or prove that model outputs are factually correct.
 
-## Storage
+## Trust boundaries and limitations
 
-SQLite is the default and current production assumption. An opt-in Turso backend supports separate primary-ledger and HMAC databases. The preview integration has passed limited authenticated checks, but two-instance concurrency, controlled outage/recovery, and formal restart/redeploy acceptance remain open. Production Turso activation is not verified.
+- API-key principal IDs identify configured credentials, not verified natural persons or enterprise SSO identities.
+- Policy checks are bounded deterministic controls over configured patterns and metadata.
+- Provider requests cross into separately operated systems; provider retention, training, regional processing, access, and logging depend on provider configuration and contracts.
+- A digest is not anonymization. Proxies, application logs, tracing, providers, crash reports, backups, and client systems require separate retention controls.
+- A hash chain or HMAC supports integrity verification under a defined threat model. It does not prove source truth, authority, completeness, legal currency, or correct interpretation.
+- HTTP 202 from shadow ingestion is an acceptance response; inspect explicit persistence status before treating it as a completed audit write.
+- LTA does not certify EU AI Act compliance or replace legal review, model evaluation, security operations, or independent assessment.
 
-## Latest evidence summary — 2026-12-09
+## Deployment observation
 
-- Production application version 2.4.0 includes the fail-closed policy-regex startup validation introduced in commit `1521b02d86c194d429a1358369baa571edf9ece8`.
-- Direct production probes on 2026-12-09 returned `/healthz` `status: ok` and `/readyz` `ready: true`, with database, ledger, HMAC audit, and shared rate-limiter checks true.
-- Production homepage, glossary, `/index.md`, `/llms.txt`, and `/llms-full.txt` were fetched successfully.
-- Public `/openapi.json` returns HTTP 404 by design; the Markdown API reference is published.
-- Render reports a Free plan with one instance; this is not a high-availability or multi-instance deployment.
-- Preview primary ledger: 9 entries checked, chain valid.
-- Preview HMAC store: 2 entries checked, chain valid; checkpoint creation and verification succeeded.
-- Five concurrent benign guard requests returned HTTP 200 on one preview application instance.
-- Two-instance concurrency, controlled outage/recovery, formal restart/redeploy acceptance, backup recovery, and production Turso activation remain open.
-- Production Turso activation is not verified; SQLite remains the production assumption.
-- CodSpeed has no connected repository or run for this project. No performance baseline is published.
+Render control-plane metadata observed the production service on branch `main`, with automatic deployment on commit, one instance, and the Free plan. The latest deployment returned by Render was marked **live** for commit `61003bffdb7d6a8460d5c702ba50f45fe52dfda5`, with commit message: `fix(audit): normalize latency_ms to 6 decimals and tolerate 1-ULP Hrana float drift`.
 
-## What the evidence does not establish
+This is deployment metadata only. It does not prove that all routes, audit chains, storage modes, backup recovery, or security controls were independently tested at that commit.
 
-- One-instance concurrency does not establish multi-instance write safety.
-- CI success does not establish live Turso behavior or production durability.
-- Render deploy status does not prove endpoint health or effective storage configuration.
-- Hash-chain validity does not prove the truth, completeness, source authority, or legality of the recorded data.
-- No performance claims should be inferred from functional test results.
+## Agent-readability scan
 
-## Primary links
+An Agent Readiness scan of https://api.truvell.live completed with:
+- Agent-readability score: 98/100 (Excellent).
+- llms.txt score: 100/100.
+- Accessibility score: 100/100.
+- 1 page scanned.
+- 66 checks passed and 1 failed.
 
-- Website: https://lucid-truth-audit.onrender.com/
-- Repository: https://github.com/stickneycorey1-source/Truvell
-- README: https://github.com/stickneycorey1-source/Truvell/blob/main/README.md
-- API reference: https://github.com/stickneycorey1-source/Truvell/blob/main/docs/API_REFERENCE.md
-- Architecture: https://github.com/stickneycorey1-source/Truvell/blob/main/docs/ARCHITECTURE.md
-- Validation and benchmarks: https://github.com/stickneycorey1-source/Truvell/blob/main/docs/VALIDATION_AND_BENCHMARKS.md
-- Turso guide: https://github.com/stickneycorey1-source/Truvell/blob/main/docs/TURSO_REMOTE_STORAGE.md
-- Turso validation: https://github.com/stickneycorey1-source/Truvell/blob/main/docs/TURSO_REMOTE_STORAGE_VALIDATION.md
-- Release gates: https://github.com/stickneycorey1-source/Truvell/issues/50
+The failed site-level check was discovery of a root OpenAPI specification at a well-known location. Public OpenAPI discovery is intentionally disabled; the maintained Markdown API reference is the supported public contract. Do not expose an interactive schema endpoint solely to improve crawler scoring without security review.
+
+The scan reported canonical URL metadata with a duplicate trailing slash. Report: https://agent-ready.dev/scan/8IlI2PIGpV
+
+## Proof of concept
+
+See [docs/PROOF_OF_CONCEPT.md](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/PROOF_OF_CONCEPT.md) for a reproducible synthetic-data workflow:
+1. Record environment, deployed commit, and version.
+2. Check liveness and readiness.
+3. Send a benign synthetic request to the guard API.
+4. Send a harmless synthetic adversarial test.
+5. Optionally exercise shadow ingestion and inspect explicit persistence status.
+6. Verify the audit chain with an authorized administrator credential.
+7. Preserve exact responses, timestamps, request IDs, and policy metadata.
+
+Use isolated staging and a mock provider where possible. Never place API keys, real personal data, or customer records in NotebookLM or public artifacts.
+
+## NotebookLM source guide
+
+The [NotebookLM source brief](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/NOTEBOOKLM_SOURCE_BRIEF.md) identifies recommended source documents, evidence boundaries, current deployment observations, open questions, and questions for source-grounded analysis.
+
+## Primary references
+
+- Website: https://truvell.live/
+- API service: https://api.truvell.live/
+- Repository: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-
+- README: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/README.md
+- API reference: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/API_REFERENCE.md
+- Architecture: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/ARCHITECTURE.md
+- Validation and benchmarks: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/VALIDATION_AND_BENCHMARKS.md
+- Turso guide: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/TURSO_REMOTE_STORAGE.md
+- Turso validation: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/TURSO_REMOTE_STORAGE_VALIDATION.md
+- Security policy: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/SECURITY.md
+- Pricing and commercial status: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/PRICING.md
