@@ -357,6 +357,8 @@ def test_signed_evidence_ingestion_binds_persists_and_rejects_replay(
     assert accepted_body["signed_receipt_verification"]["replay_protection"] == "single_configured_audit_database"
     assert accepted_body["hmac_linkage"]["status"] == "verified"
     assert accepted_body["hmac_linkage"]["covered"] is True
+    assert accepted_body["hmac_linkage"]["primary_entry_hash"] == accepted_body["entry_hash"]
+    assert accepted_body["hmac_linkage"]["event_ref"] == accepted_body["entry_hash"]
     assert accepted_body["hmac_linkage"]["event_id"] > 0
     assert len(accepted_body["hmac_linkage"]["event_mac"]) == 64
     assert accepted_body["hmac_linkage"]["checkpoint"]["id"] == accepted_body["hmac_linkage"]["event_id"]
