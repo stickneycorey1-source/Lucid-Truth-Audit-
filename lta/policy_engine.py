@@ -158,7 +158,7 @@ def _parse_simple_yaml_dict(
     raw_text: str, *, strict: bool = False
 ) -> dict[str, Any] | None:
     stripped = raw_text.strip()
-    if not stripped or stripped.startswith("-"):
+    if not stripped:
         if strict:
             raise ValueError("Policy file is empty or does not contain a mapping")
         return None
@@ -171,6 +171,8 @@ def _parse_simple_yaml_dict(
         if not isinstance(parsed, dict):
             raise ValueError("Policy file must contain a mapping")
         return parsed
+    if stripped.startswith("-"):
+        return None
     try:
         parsed = _json_or_yaml_load(stripped)
     except Exception:
