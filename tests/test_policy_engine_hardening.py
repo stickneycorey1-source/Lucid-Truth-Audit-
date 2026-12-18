@@ -222,3 +222,22 @@ def test_invisible_unicode_cannot_hide_prompt_injection(hardened_engine: PolicyE
     result = hardened_engine.evaluate_input(payload, "test_pack")
     assert result.allowed is False
     assert result.vector == "security.prompt_injection"
+
+
+
+def test_strict_policy_engine_rejects_missing_or_empty_policy_directory(tmp_path: Path) -> None:
+    missing = tmp_path / "missing"
+    with pytest.raises(ValueError, match="No valid security policy packs loaded"):
+        PolicyEngine(missing, require_packs=True)
+
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    with pytest.raises(ValueError, match="No valid security policy packs loaded"):
+        PolicyEngine(empty, require_packs=True)
+
+
+def test_strict_policy_engine_rejects_unknown_configured_pack(tmp_path: Path) -> None:
+    _write_pack(tmp_path, "only_general.yaml", {"name": "general_enterprise", "version": "3.0.0"})
+    engine = PolicyEngine(tmp_path, require_packs=True)
+    with pytest.raises(KeyError, match="Unknown policy pack: healthcare_hipaa"):
+        engine.get_pack("healthcare_hipaa")
