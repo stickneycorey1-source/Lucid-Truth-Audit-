@@ -73,3 +73,53 @@ def test_failed_audit_append_rolls_back_receipt_nonce(tmp_path, monkeypatch) -> 
     )
     assert accepted.seq_id == 1
     assert ledger.verify_chain()[0] is True
+
+
+
+def test_duplicate_evidence_id_is_tenant_scoped_and_rolls_back_nonce(tmp_path) -> None:
+    from lta.audit_ledger import DuplicateEvidenceIdError
+
+    ledger = AuditLedger(_database_url(tmp_path / "evidence-ids.sqlite"))
+    first_nonce = ("trusted-issuer", "evaluator-key", "00000000-0000-4000-8000-000000000011")
+    second_nonce = ("trusted-issuer", "evaluator-key", "00000000-0000-4000-8000-000000000012")
+
+    ledger.record(
+        tenant_id="tenant-a",
+        endpoint="/v1/evidence",
+        event_type="evidence.signed_receipt.accepted",
+        payload={"evidence_id": "shared-id"},
+        evidence_id="shared-id",
+        receipt_nonce=first_nonce,
+    )
+    with pytest.raises(DuplicateEvidenceIdError, match="duplicate_evidence_id"):
+        ledger.record(
+            tenant_id="tenant-a",
+            endpoint="/v1/evidence",
+            event_type="evidence.signed_receipt.accepted",
+            payload={"evidence_id": "shared-id"},
+            evidence_id="shared-id",
+            receipt_nonce=second_nonce,
+        )
+
+    # The rejected append must not consume the second nonce.
+    accepted = ledger.record(
+        tenant_id="tenant-a",
+        endpoint="/v1/evidence",
+        event_type="evidence.signed_receipt.accepted",
+        payload={"evidence_id": "another-id"},
+        evidence_id="another-id",
+        receipt_nonce=second_nonce,
+    )
+    assert accepted.seq_id == 2
+
+    # The same evidence identifier is valid in a different tenant namespace.
+    other_tenant = ledger.record(
+        tenant_id="tenant-b",
+        endpoint="/v1/evidence",
+        event_type="evidence.signed_receipt.accepted",
+        payload={"evidence_id": "shared-id"},
+        evidence_id="shared-id",
+        receipt_nonce=("trusted-issuer", "evaluator-key", "00000000-0000-4000-8000-000000000013"),
+    )
+    assert other_tenant.seq_id == 3
+    assert ledger.verify_chain()[0] is True
