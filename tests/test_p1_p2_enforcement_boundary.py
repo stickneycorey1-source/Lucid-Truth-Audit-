@@ -103,16 +103,16 @@ def test_p2_rate_limiter_unavailable_prevents_upstream_execution(
     assert upstream_calls == []
 
 
-def test_p2_success_audit_append_failure_does_not_return_success(
+def test_p2_pre_execution_audit_failure_prevents_upstream_execution(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    app = lta_app_mod.create_app(_build_settings(tmp_path / "p2-audit.db"))
+    app = lta_app_mod.create_app(_build_settings(tmp_path / "p2-pre-audit.db"))
     upstream_calls: list[dict[str, Any]] = []
 
     async def fake_upstream(**kwargs: Any) -> Any:
         upstream_calls.append(kwargs)
         return SimpleNamespace(
-            content="safe response",
+            content="should never be returned",
             model="test-model",
             prompt_tokens=1,
             completion_tokens=1,
@@ -127,7 +127,45 @@ def test_p2_success_audit_append_failure_does_not_return_success(
     with TestClient(app, raise_server_exceptions=False) as client:
         response = _request(client, "Routine dispatch status")
 
-    # The response is fail-closed, but the upstream call has already happened.
-    # This assertion deliberately captures the current side-effect ordering.
+    assert response.status_code == 503
+    assert response.json()["detail"]["vector"] == "audit.pre_execution_unavailable"
+    assert upstream_calls == []
+
+
+def test_p2_success_audit_append_failure_does_not_return_success(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    app = lta_app_mod.create_app(_build_settings(tmp_path / "p2-final-audit.db"))
+    upstream_calls: list[dict[str, Any]] = []
+    recorded_actions: list[str] = []
+
+    async def fake_upstream(**kwargs: Any) -> Any:
+        upstream_calls.append(kwargs)
+        return SimpleNamespace(
+            content="safe response",
+            model="test-model",
+            prompt_tokens=1,
+            completion_tokens=1,
+        )
+
+    original_record = app.state.audit_ledger.record
+
+    def fail_final_audit(*args: Any, **kwargs: Any) -> Any:
+        action = str(kwargs.get("action", ""))
+        recorded_actions.append(action)
+        if action in {"ALLOW", "ALLOW_REDACTED"}:
+            raise RuntimeError("simulated final audit append failure")
+        return original_record(*args, **kwargs)
+
+    monkeypatch.setattr(lta_app_mod, "call_upstream", fake_upstream)
+    monkeypatch.setattr(app.state.audit_ledger, "record", fail_final_audit)
+
+    with TestClient(app, raise_server_exceptions=False) as client:
+        response = _request(client, "Routine dispatch status")
+
+    # The durable intent exists before provider execution. If the final outcome
+    # append fails, the request still cannot be reported as successful.
     assert response.status_code >= 500
     assert len(upstream_calls) == 1
+    assert recorded_actions[0] == "EXECUTE_PENDING"
+    assert recorded_actions[-1] == "ALLOW"
