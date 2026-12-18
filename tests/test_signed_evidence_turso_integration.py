@@ -23,8 +23,11 @@ def _test_database_config():
     token = (os.getenv("LTA_TEST_TURSO_AUDIT_DB_AUTH_TOKEN") or "").strip()
     label = (os.getenv("LTA_TEST_TURSO_DATABASE_LABEL") or "").strip()
     confirmed = os.getenv("LTA_TEST_TURSO_NONPROD_CONFIRM") == "YES"
-    if not (url and token and label and confirmed):
+    configured = bool(url or token or label or confirmed)
+    if not configured:
         pytest.skip("dedicated non-production Turso test database is not configured")
+    if not (url and token and label and confirmed):
+        pytest.fail("Turso integration configuration is incomplete; set URL, token, nonprod label, and explicit confirmation")
     if not is_turso_url(url):
         pytest.fail("Turso integration URL must use the supported libsql:// or turso:// scheme")
     if not label.lower().startswith("nonprod-"):
