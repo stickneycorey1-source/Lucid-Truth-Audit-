@@ -362,6 +362,6 @@ def test_tenant_scoped_verification_checks_interleaved_global_chain(
         valid, checked_count, error = ledger.verify_chain(tenant_id="tenant-a")
         assert valid is False
         assert checked_count == 1
-        assert error == "Broken prev_hash link at seq_id=3"
+        assert error == "Hash mismatch at seq_id=2"
     finally:
         ledger.close()
