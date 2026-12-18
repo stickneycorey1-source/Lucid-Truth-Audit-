@@ -9,7 +9,8 @@ All endpoints require tenant authentication unless stated otherwise.
 - `POST /v1/evidence` — verify and append one signed evidence record.
 - `GET /v1/evidence?limit=100` — list the authenticated tenant's signed evidence records.
 - `GET /v1/evidence/verify` — admin-only verification of the shared audit hash chain.
-- `GET /v1/evidence/export` — admin-only NDJSON export; optional `tenant_id` filter.
+- `GET /v1/evidence/export` — admin-only NDJSON export; optional `tenant_id` filter. Each row reports the independently verified HMAC link, event ID/MAC, and an event-pinned signed checkpoint when present.
+- `POST /v1/evidence/hmac/reconcile` — admin-only, idempotent repair of missing secondary HMAC links; accepts optional `tenant_id` and bounded `limit`.
 
 A successful submission returns the evidence ID, audit ID, sequence ID, entry hash, and receipt verification result. A duplicate receipt nonce or reused evidence ID for the same tenant returns HTTP 409. Invalid evidence or receipt bindings return HTTP 422. Missing trust configuration or persistence failures fail closed with HTTP 503.
 
@@ -60,7 +61,17 @@ The primary audit database stores the audit event, nonce reservation, and tenant
 
 Evidence records are tenant-scoped on read. Verification and bulk export are admin-only. Exported records include the complete signed receipt and should be handled as sensitive audit evidence.
 
-This endpoint stores the receipt in the primary audit hash chain. It does not currently create a separate HMAC audit event or claim that an HMAC checkpoint covers the receipt. A verifiable cross-reference to the secondary HMAC chain is a separate integration item.
+## Primary-to-HMAC audit linkage
+
+After the primary evidence append commits, Truvell appends a secondary HMAC event with event type `evidence.signed_receipt.accepted` and the exact primary `entry_hash` as its reference. The HMAC event ID and MAC are returned with an event-pinned signed checkpoint. The checkpoint is verified against the secondary HMAC chain before the API reports `covered: true`.
+
+The two chains remain independently verifiable. `GET /v1/evidence/verify` reports primary SHA-256 chain integrity and secondary HMAC chain integrity as separate results; a valid primary chain does not imply a valid HMAC chain.
+
+The primary append is the commit point. If the secondary write or checkpoint verification fails after that commit, the API still returns the accepted primary evidence with `hmac_linkage.status=pending_reconciliation` and `covered=false`. It does not ask the client to resubmit the receipt, because the receipt nonce has already been consumed. An administrator can call `POST /v1/evidence/hmac/reconcile`; the operation uses a tenant/event/reference idempotency check inside the HMAC write transaction, so retries do not create duplicate links. Exports explicitly mark absent or unverifiable links as not covered.
+
+A checkpoint is generated for the exact HMAC event ID rather than a later tenant tail. This makes the exported checkpoint reference directly auditable and prevents the export from implying coverage based only on a checkpoint that may not include the linked event. The HMAC checkpoint is a secondary integrity attestation; it does not alter the immutable primary evidence record.
+
+The application-level tests use isolated SQLite databases. They do not establish cross-host serialization or replay guarantees for production Turso. Release still requires a dedicated non-production Turso test with two independent ledger instances/connections, concurrent same-nonce submissions (exactly one accepted), tenant-scoped evidence-ID uniqueness, rollback of nonce/evidence reservations on failed appends, and reconnect/recreation behavior.
 
 ## Assurance boundary
 
