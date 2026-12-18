@@ -1635,8 +1635,17 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 
         if body.evidence_id != body.evidence_id.strip():
             raise HTTPException(status_code=422, detail="evidence_id_must_not_contain_outer_whitespace")
-        if body.evaluation_input.get("claim") != body.claim:
-            raise HTTPException(status_code=422, detail="claim_not_bound_to_evaluation_input")
+        for field_name, submitted_value in (
+            ("claim", body.claim),
+            ("source_uri", body.source_uri),
+            ("evidence_summary", body.evidence_summary),
+            ("evidence_type", body.evidence_type),
+        ):
+            if body.evaluation_input.get(field_name) != submitted_value:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"{field_name}_not_bound_to_evaluation_input",
+                )
         if body.rule_definition is None:
             if body.rule_id is not None or body.rule_version is not None:
                 raise HTTPException(status_code=422, detail="rule_metadata_requires_signed_rule_definition")
