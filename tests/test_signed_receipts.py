@@ -195,8 +195,12 @@ def test_oversized_trust_key_collection_is_rejected(signed_case):
         verify_receipt(receipt, trust, expected_binding=binding, now=NOW)
 
 
-def test_receipt_serialized_size_is_bounded(signed_case):
+def test_trust_bundle_serialized_size_is_bounded(signed_case):
     receipt, trust, binding = signed_case
-    receipt["body"]["run_id"] = "r" * (65 * 1024)
-    with pytest.raises(ReceiptError, match="receipt_too_large"):
+    key = trust["keys"][0]
+    trust["keys"] = [
+        {**key, "tenant_ids": ["t" * 256] * 256}
+        for _ in range(128)
+    ]
+    with pytest.raises(ReceiptError, match="trust_bundle_too_large"):
         verify_receipt(receipt, trust, expected_binding=binding, now=NOW)
