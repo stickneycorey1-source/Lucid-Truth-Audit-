@@ -23,7 +23,7 @@ def _test_database_config():
     token = (os.getenv("LTA_TEST_TURSO_AUDIT_DB_AUTH_TOKEN") or "").strip()
     label = (os.getenv("LTA_TEST_TURSO_DATABASE_LABEL") or "").strip()
     confirmed = os.getenv("LTA_TEST_TURSO_NONPROD_CONFIRM") == "YES"
-    configured = bool(url or token or label or confirmed)
+    configured = bool(url or token or label)
     if not configured:
         pytest.skip("dedicated non-production Turso test database is not configured")
     if not (url and token and label and confirmed):
