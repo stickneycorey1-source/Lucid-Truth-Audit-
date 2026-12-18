@@ -701,7 +701,10 @@ def _ensure_evidence_hmac_link(
         entry_hash,
         detail=audit_id,
     )
-    return _evidence_hmac_link(hmac_log, tenant_id, entry_hash)
+    result = _evidence_hmac_link(hmac_log, tenant_id, entry_hash)
+    if not result.get("covered"):
+        result["status"] = "pending_reconciliation"
+    return result
 
 
 def create_app(settings: Optional[Settings] = None) -> FastAPI:
