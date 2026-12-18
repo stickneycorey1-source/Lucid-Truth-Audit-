@@ -704,16 +704,21 @@ def _ensure_evidence_hmac_link(
     """Idempotently create the HMAC cross-link after primary evidence commits."""
     if hmac_log is None:
         return {"status": "unavailable", "covered": False}
-    hmac_log.record_once(
+    event = hmac_log.record_once(
         tenant_id,
         "evidence.signed_receipt.accepted",
         entry_hash,
         detail=audit_id,
     )
-    result = _evidence_hmac_link(hmac_log, tenant_id, entry_hash)
-    if not result.get("covered"):
-        result["status"] = "pending_reconciliation"
-    return result
+    # Do not rescan the entire global HMAC chain on every evidence intake.
+    # The event is durably appended, but coverage is not asserted until an
+    # administrator runs reconciliation, which verifies the chain in batches.
+    return {
+        "status": "pending_reconciliation",
+        "covered": False,
+        "event_id": int(event["id"]),
+        "event_mac": event["mac"],
+    }
 
 
 def create_app(settings: Optional[Settings] = None) -> FastAPI:
