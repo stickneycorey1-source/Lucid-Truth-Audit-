@@ -12,6 +12,7 @@ Welcome to the documentation set for Truvell / Lucid-Truth-Audit (LTA).
 - [Governance and assurance](GOVERNANCE_AND_ASSURANCE.md)
 - [Operations runbook](OPERATIONS.md)
 - [Pricing proposal](PRICING.md)
+- [Inquiry form privacy and retention](INQUIRY_PRIVACY.md)
 - [Release notes: v2.4.1](RELEASE_NOTES_v2.4.1.md)
 - [Release notes: v2.4.2](RELEASE_NOTES_v2.4.2.md)
 - [Changelog](../CHANGELOG.md)
