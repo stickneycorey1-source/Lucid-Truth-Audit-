@@ -34,3 +34,5 @@ Welcome to the documentation set for Truvell / Lucid-Truth-Audit (LTA).
 - Version: https://api.truvell.live/version
 
 Production interactive OpenAPI documentation is intentionally not assumed to be publicly enabled. The route list in [API.md](API.md) is a maintained guide to the tested core surface, not a generated OpenAPI contract.
+
+- [Signed evaluator evidence (v2.5.0 candidate)](signed-evidence.md) — candidate API, replay protection, HMAC linkage, and assurance boundaries.
