@@ -1,12 +1,14 @@
-# Truvell v2.4.2 — patch release candidate
+# Truvell v2.4.2 — production release record
 
-**Status:** Candidate; not yet published or deployed.  
+**Status:** Deployed to production on Render.  
 **Previous production baseline:** v2.4.1  
-**Target runtime version:** 2.4.2
+**Production runtime version:** 2.4.2  
+**Production commit:** `17b942ad7f5cfa7c91cbcfd938b0caa9bac3c63d`  
+**Recorded Render deployment:** `dep-dciel6ff3r2c73bqj1eg`
 
 ## Summary
 
-This patch packages Unicode prompt-injection canonicalization hardening and a documentation/version consistency refresh.
+v2.4.2 packages Unicode prompt-injection canonicalization hardening and a documentation/version consistency refresh.
 
 ## Security change
 
@@ -18,25 +20,19 @@ This patch packages Unicode prompt-injection canonicalization hardening and a do
 
 These checks are defense in depth. They do not guarantee detection of all prompt injection, adversarial Unicode, encoded payloads, or malicious instructions.
 
-## Documentation and release hygiene
+## Release evidence
 
-- Correct the production commit recorded in the README and release documentation.
-- Publish a navigable documentation set for architecture, API, deployment, security/data handling, governance, operations, pricing, contribution, and licensing.
-- Clarify the existing Apache 2.0 license and separate trademark rights.
-- Update the active runtime version and matching tests to 2.4.2.
+- Render recorded the deployment as live on production commit `17b942ad7f5cfa7c91cbcfd938b0caa9bac3c63d`.
+- Six GitHub Actions workflows were reported successful for that production commit.
+- Runtime version is `2.4.2` in `lta/app.py`.
+- **Post-deployment HTTP verification is not recorded as completed:** `/healthz`, `/readyz`, and `/version` have not been independently probed for this release record.
 
-## Validation gates
-
-- Required GitHub Actions checks pass on the exact PR head.
-- Independent review is recorded.
-- No secrets or production data are introduced.
-- Runtime version tests agree with LTA_VERSION.
-- After merge, Render deploys the exact merge commit.
-- /healthz, /readyz, and /version are verified against production.
-- Production readiness dependencies and runtime logs are reviewed.
+Deployment status and CI success are not substitutes for live endpoint verification, backup restoration, multi-instance testing, or disaster-recovery acceptance.
 
 ## Known boundaries
 
-This release does not itself establish independent security certification, regulatory conformity, multi-region resilience, disaster-recovery acceptance, a contractual SLA, or a zero-retention guarantee across all providers and infrastructure.
+This release does not establish independent security certification, regulatory conformity, multi-region resilience, disaster-recovery acceptance, a contractual SLA, or a zero-retention guarantee across all providers and infrastructure.
 
 Pricing remains a proposal until commercial approval and billing/metering readiness are complete.
+
+v2.5.0 remains a planned release target. Draft PR #86 signed-evidence functionality is not included in v2.4.2 and is not deployed.

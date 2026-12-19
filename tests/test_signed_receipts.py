@@ -18,6 +18,7 @@ from app.signed_receipts import (
     ReplayStore,
     verify_receipt,
     verify_receipt_json,
+    validate_trust_bundle,
 )
 
 NOW = datetime(2026, 12, 17, 12, 0, tzinfo=timezone.utc)
@@ -241,6 +242,15 @@ def test_oversized_serialized_receipt_is_rejected_before_parsing(signed_case):
     raw_trust = json.dumps(trust).encode()
     with pytest.raises(ReceiptError, match="receipt_too_large"):
         verify_receipt_json(raw_receipt, raw_trust, expected_binding=binding, now=NOW)
+
+
+
+def test_trust_bundle_startup_validation_rejects_duplicate_key_ids(signed_case):
+    _, _, trust, _ = signed_case
+    duplicate = dict(trust)
+    duplicate["keys"] = [dict(trust["keys"][0]), dict(trust["keys"][0])]
+    with pytest.raises(ReceiptError, match="trust_key_id_duplicate"):
+        validate_trust_bundle(duplicate)
 
 
 def test_duplicate_json_keys_are_rejected(signed_case):

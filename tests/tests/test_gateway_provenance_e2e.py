@@ -99,7 +99,7 @@ def test_chat_and_shadow_emit_verifiable_provenance_and_detect_config_tampering(
     assert verify_ok.status_code == 200
     verify_data = verify_ok.json()
     assert verify_data["chain_valid"] is True
-    assert verify_data["total_entries"] == 2
+    assert verify_data["total_entries"] == 3
     assert verify_data["first_broken_seq_id"] is None
 
     export_resp = client.get(
@@ -108,7 +108,8 @@ def test_chat_and_shadow_emit_verifiable_provenance_and_detect_config_tampering(
     )
     assert export_resp.status_code == 200
     exported_rows = [json.loads(line) for line in export_resp.text.strip().splitlines()]
-    assert len(exported_rows) == 2
+    assert len(exported_rows) == 3
+    assert any(row.get("action") == "EXECUTE_PENDING" for row in exported_rows)
     for row in exported_rows:
         assert "policy_version" in row
         assert len(row["policy_sha256"]) == 64

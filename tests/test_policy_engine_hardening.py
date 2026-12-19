@@ -222,3 +222,56 @@ def test_invisible_unicode_cannot_hide_prompt_injection(hardened_engine: PolicyE
     result = hardened_engine.evaluate_input(payload, "test_pack")
     assert result.allowed is False
     assert result.vector == "security.prompt_injection"
+
+
+
+def test_strict_policy_engine_rejects_missing_or_empty_policy_directory(tmp_path: Path) -> None:
+    missing = tmp_path / "missing"
+    with pytest.raises(ValueError, match="No valid security policy packs loaded"):
+        PolicyEngine(missing, require_packs=True)
+
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    with pytest.raises(ValueError, match="No valid security policy packs loaded"):
+        PolicyEngine(empty, require_packs=True)
+
+
+def test_strict_policy_engine_rejects_unknown_configured_pack(tmp_path: Path) -> None:
+    _write_pack(tmp_path, "only_general.yaml", {"name": "general_enterprise", "version": "3.0.0"})
+    engine = PolicyEngine(tmp_path, require_packs=True)
+    with pytest.raises(KeyError, match="Unknown policy pack: healthcare_hipaa"):
+        engine.get_pack("healthcare_hipaa")
+
+@pytest.mark.parametrize(
+    "filename,contents,expected",
+    [
+        ("empty.yaml", "", "empty or does not contain a mapping"),
+        ("malformed.yaml", "name: [unterminated", "not valid YAML/JSON"),
+        ("nameless.yaml", "version: '1.0.0'\n", "missing policy pack name"),
+        ("list.yaml", "- not\n- a\n- mapping\n", "must contain a mapping"),
+    ],
+)
+def test_strict_policy_engine_rejects_invalid_policy_files(
+    tmp_path: Path, filename: str, contents: str, expected: str
+) -> None:
+    (tmp_path / filename).write_text(contents, encoding="utf-8")
+    with pytest.raises(ValueError, match=expected):
+        PolicyEngine(tmp_path, require_packs=True)
+
+
+def test_strict_policy_engine_rejects_duplicate_policy_pack_names(
+    tmp_path: Path,
+) -> None:
+    _write_pack(tmp_path, "first.yaml", {"name": "general_enterprise", "version": "1.0.0"})
+    _write_pack(tmp_path, "second.yaml", {"name": "general_enterprise", "version": "2.0.0"})
+    with pytest.raises(ValueError, match="Duplicate security policy pack name"):
+        PolicyEngine(tmp_path, require_packs=True)
+
+
+def test_strict_policy_engine_accepts_yaml_document_marker(tmp_path: Path) -> None:
+    (tmp_path / "document_marker.yaml").write_text(
+        "---\nname: document_marker_pack\nversion: '1.0.0'\n",
+        encoding="utf-8",
+    )
+    engine = PolicyEngine(tmp_path, require_packs=True)
+    assert engine.get_pack("document_marker_pack").version == "1.0.0"

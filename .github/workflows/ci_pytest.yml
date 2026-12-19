@@ -46,6 +46,7 @@ jobs:
 
       - name: Run hardening & full test suite with branch coverage
         env:
+          LTA_TEST_REDIS_URL: redis://localhost:6379/15
           LUCID_AUDIT_API_KEY: "ci-ephemeral-guard-key"
           LTA_TENANT_KEYS: '{"ci_tenant":"ci-ephemeral-shadow-key"}'
           LUCID_LEDGER_DB_PATH: ":memory:"
