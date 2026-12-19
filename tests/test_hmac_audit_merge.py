@@ -206,7 +206,7 @@ def test_checkpoint_for_event_rejects_invalid_tenant_identity(tmp_path):
         "c" * 64,
     )
 
-    for tenant_id in ("x" * 65, "tenant-valid\\n", "tenant-valid\\x00suffix", "", None):
+    for tenant_id in ("x" * 65, "tenant-valid\n", "tenant-valid\x00suffix", "", None):
         with pytest.raises(ValueError, match="tenant_id"):
             log.checkpoint_for_event(tenant_id, event["id"])
 
