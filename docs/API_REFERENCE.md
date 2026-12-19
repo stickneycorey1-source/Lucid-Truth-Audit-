@@ -1,4 +1,4 @@
-# API Reference — Truvell / LTA v2.4.2 candidate
+# API Reference — Truvell / LTA v2.4.2 production baseline
 
 Base URL: `https://api.truvell.live`
 
