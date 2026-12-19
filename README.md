@@ -172,7 +172,7 @@ Commercial pricing remains a **proposal**, not an active checkout or binding off
 | [Contributing](CONTRIBUTING.md) | Change, test, and review requirements. |
 | [Security policy](SECURITY.md) | Vulnerability reporting and security notes. |
 | [Changelog](CHANGELOG.md) | Version history. |
-| [Release notes 2.4.2](docs/RELEASE_NOTES_v2.4.2.md) | Candidate release scope and gates. |
+| [Release record 2.4.2](docs/RELEASE_NOTES_v2.4.2.md) | Production release scope, deployment evidence, and verification boundary. |
 | [License](LICENSE) | Apache License 2.0. |
 | [Trademark notes](TRADEMARKS.md) | Product-name and brand-use boundaries. |
 
