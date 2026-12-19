@@ -9,8 +9,8 @@ All notable changes to Truvell / Lucid-Truth-Audit are recorded here. Dates are 
 - Expand product documentation, API guidance, deployment instructions, security/data-handling notes, governance boundaries, operations runbook, and pricing proposal.
 - Align runtime version reporting and tests with v2.4.2.
 - Deploy production release on the verified production commit.
-- Verify live `/healthz`, `/readyz`, and `/version` endpoints on 2026-12-19; readiness reports database, ledger, HMAC audit, and shared rate limiter healthy, with four policy packs loaded.
-- Confirm the runtime `/version` response reports commit `17b942a` and `environment=production`.
+- Complete read-only production health, readiness, and version checks on 2026-12-19; all returned the expected healthy service/release state.
+- Confirm the hosting platform reported the production deployment live and aligned with GitHub `main` at verification time.
 
 See [v2.4.2 release record](docs/RELEASE_NOTES_v2.4.2.md).
 
