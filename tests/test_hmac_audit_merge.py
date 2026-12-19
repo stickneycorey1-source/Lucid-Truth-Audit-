@@ -126,4 +126,4 @@ def test_hmac_tenant_identity_rejects_control_characters(tmp_path):
 
     log = HmacAuditLog(str(tmp_path / "tenant-identity.db"), b"k" * 40)
     with pytest.raises(ValueError, match="tenant_id"):
-        log.record("tenant-a\\nspoof", "audit.created")
+        log.record("tenant-a\nspoof", "audit.created")
