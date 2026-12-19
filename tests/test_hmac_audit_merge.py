@@ -196,6 +196,23 @@ def test_hmac_tenant_identity_rejects_lossy_values_before_write(tmp_path):
     assert log.verify()["checked"] == 0
 
 
+def test_checkpoint_for_event_rejects_invalid_tenant_identity(tmp_path):
+    from lta.hmac_audit import HmacAuditLog
+
+    log = HmacAuditLog(str(tmp_path / "checkpoint-tenant-identity.db"), b"c" * 40)
+    event = log.record_once(
+        "tenant-valid",
+        "evidence.signed_receipt.accepted",
+        "c" * 64,
+    )
+
+    for tenant_id in ("x" * 65, "tenant-valid\\n", "tenant-valid\\x00suffix", "", None):
+        with pytest.raises(ValueError, match="tenant_id"):
+            log.checkpoint_for_event(tenant_id, event["id"])
+
+    assert log.verify()["checked"] == 1
+
+
 def test_hmac_find_event_uses_exact_tenant_identity(tmp_path):
     from lta.hmac_audit import HmacAuditLog
 
