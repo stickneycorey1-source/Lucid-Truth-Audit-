@@ -14,7 +14,6 @@ from urllib.parse import urlparse
 
 import pytest
 
-import lta.audit_ledger as audit_ledger_module
 from lta.audit_ledger import AuditLedger, DuplicateEvidenceIdError, ReceiptReplayError
 from lta.database import is_turso_url
 
@@ -111,26 +110,42 @@ def test_turso_evidence_id_is_tenant_scoped_across_connections(turso_ledgers):
 
 
 def test_turso_failed_append_rolls_back_nonce_and_evidence_reservations(
-    turso_ledgers, monkeypatch
+    turso_ledgers,
 ):
     first, second, label = turso_ledgers
     suffix = uuid.uuid4().hex
     tenant = f"{label}-rollback-{suffix}"
     evidence_id = f"rollback-evidence-{suffix}"
     nonce = ("issuer", "rollback-key", str(uuid.uuid4()))
-    original = audit_ledger_module._compute_entry_hash
 
-    def fail_hash(**_kwargs):
-        raise RuntimeError("forced_turso_append_failure")
+    class FailAuditInsert:
+        """Fail after both reservations have been written, before ledger commit."""
 
-    monkeypatch.setattr(audit_ledger_module, "_compute_entry_hash", fail_hash)
-    with pytest.raises(RuntimeError, match="forced_turso_append_failure"):
-        _record(first, tenant, evidence_id, nonce)
+        def __init__(self, connection):
+            self.connection = connection
 
-    monkeypatch.setattr(audit_ledger_module, "_compute_entry_hash", original)
+        def execute(self, statement, *args, **kwargs):
+            if "INSERT INTO audit_events" in statement:
+                raise RuntimeError("forced_turso_append_failure")
+            return self.connection.execute(statement, *args, **kwargs)
+
+        def __getattr__(self, name):
+            return getattr(self.connection, name)
+
+    original_connection = first._connection
+    first._connection = FailAuditInsert(original_connection)
+    try:
+        with pytest.raises(RuntimeError, match="forced_turso_append_failure"):
+            _record(first, tenant, evidence_id, nonce)
+    finally:
+        first._connection = original_connection
+
+    # The failed transaction must release both the nonce and evidence ID so
+    # a separate connection can successfully submit the exact same values.
     accepted = _record(second, tenant, evidence_id, nonce)
     assert accepted.tenant_id == tenant
-
+    assert first.verify_chain()[0] is True
+    assert second.verify_chain()[0] is True
 
 def test_turso_replay_state_survives_connection_recreation(turso_ledgers):
     first, second, label = turso_ledgers
