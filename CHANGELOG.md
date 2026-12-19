@@ -5,8 +5,9 @@ All notable changes to Truvell / Lucid-Truth-Audit are recorded here. Dates are 
 ## [Unreleased] — v2.5.0 planning target
 
 The next release scope is not finalized or released. Candidate work includes:
-- Durable pre-provider audit intent and fail-closed provider execution gate (PR #84; open, not merged).
-- Signed evaluator evidence and primary-to-secondary HMAC audit linkage (PR #80; open, not merged).
+- Durable pre-provider audit intent and fail-closed provider execution gate, retained from PR #84 and integrated into draft PR #86.
+- Signed evaluator evidence, transactional nonce/evidence-ID replay protection, and primary-to-secondary HMAC audit linkage, selectively integrated into draft PR #86 from PR #80.
+- Draft PR #86 is not merged or deployed; PR #84 and PR #80 remain separate open source workstreams until the consolidated integration is validated.
 - Any follow-on integration, security, compatibility, documentation, and regression fixes accepted during release validation.
 
 Do not treat these planned items as available in the production v2.4.2 deployment.
