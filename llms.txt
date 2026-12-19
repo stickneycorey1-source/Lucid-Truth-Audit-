@@ -1,6 +1,6 @@
-# Truvell
+# Truvell AI
 
-> Evidence-oriented AI security and governance gateway for applications using large language models. Truvell provides authenticated request controls, policy evaluation, tenant-scoped governance records, and verifiable audit metadata.
+> Evidence-oriented AI security and governance gateway for applications using large language models. Truvell AI provides authenticated request controls, policy evaluation, tenant-scoped governance records, and verifiable audit metadata.
 
 ## Current production record
 
