@@ -2,7 +2,6 @@
 
 **Status:** Deployed to production; live API verification completed 2026-12-19.  
 **Previous production baseline:** v2.4.1  
-**Production commit:** `17b942a`  
 **Target runtime version:** 2.4.2
 
 ## Summary
@@ -21,19 +20,17 @@ These checks are defense in depth. They do not guarantee detection of all prompt
 
 ## Documentation and release hygiene
 
-- Record the verified production commit and deployment in the README, changelog, and this release record.
+- Record the production deployment and point-in-time verification in the README, changelog, and this release record.
 - Publish a navigable documentation set for architecture, API, deployment, security/data handling, governance, operations, pricing, contribution, and licensing.
 - Clarify the existing Apache 2.0 license and separate trademark rights.
 - Update the active runtime version and matching tests to 2.4.2.
 
 ## Validation gates
 
-- The release PR #82 was merged to `main` at commit `17b942a`.
+- Release PR #82 was merged to `main`.
 - Six GitHub Actions workflows on the merge commit completed successfully.
-- Render reports the production deployment as `live` on the matching production commit.
-- Live `/healthz` returned `status=ok`, version `2.4.2`, and four loaded policy packs.
-- Live `/readyz` returned `ready=true`, with database, ledger, HMAC audit, and shared rate-limiter checks healthy.
-- Live `/version` returned commit `17b942a` and `environment=production`.
+- The hosting platform reported the production deployment as live and aligned with GitHub `main`.
+- Read-only production health, readiness, and version checks on 2026-12-19 returned the expected healthy service and v2.4.2 release state.
 
 These checks are point-in-time deployment evidence. They do not constitute a continuing uptime guarantee or independent security certification.
 
