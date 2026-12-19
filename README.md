@@ -33,11 +33,10 @@ Truvell is built around a straightforward principle:
 ### Release status
 
 - **Current production version:** 2.4.2
-- **Current production commit:** `17b942a`
 - **Production environment:** [api.truvell.live](https://api.truvell.live/)
 - **Release state:** v2.4.2 is deployed to production. The deployed Render commit matches GitHub `main`.
 
-Live, read-only checks on 2026-12-19 returned `status=ok` from `/healthz`, `ready=true` from `/readyz`, and `commit=17b942a` with `environment=production` from `/version`. Readiness reported database, ledger, HMAC audit, and shared rate-limiter checks healthy, with four policy packs loaded. Render reports the matching production commit as live. These are point-in-time observations, not an uptime guarantee, independent certification, or legal conformity assessment.
+Live, read-only production checks on 2026-12-19 confirmed healthy service and readiness responses and the expected runtime version. The hosting platform reported the production deployment as live and aligned with GitHub `main` at the time of verification. These are point-in-time observations, not an uptime guarantee, independent certification, or legal conformity assessment.
 
 ## What it does
 
@@ -87,9 +86,9 @@ The production API is intentionally configured without public interactive OpenAP
 | /v1/policies | GET | Authenticated policy catalogue. |
 | /v1/audit/verify | GET | Audit-chain verification. |
 | /v1/audit/export | GET | Audit export. |
-| /healthz | GET / HEAD | Liveness and version response. |
-| /readyz | GET / HEAD | Dependency readiness response. |
-| /version | GET | Runtime commit and environment. |
+| /healthz | GET / HEAD | Service liveness status. |
+| /readyz | GET / HEAD | Service readiness status. |
+| /version | GET | Runtime version information. |
 | /metrics | GET | Administrative metrics. |
 
 Additional product and agent-discovery routes include /, /index.md, /glossary, /glossary.md, /dashboard, /simulator, /llms.txt, /llms-full.txt, /AGENTS.md, and sitemap/robots resources. Their exact content can evolve with the deployed application.
@@ -182,6 +181,8 @@ Commercial pricing remains a **proposal**, not an active checkout or binding off
 - Repository: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-
 - Releases: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/releases
 - Agent Ready scan: https://agent-ready.dev/scan/MgmCQxNLDF
+
+The Agent Ready badge is served by a third-party service. Displaying it may cause a request to that service; review its privacy terms if this matters to your environment.
 
 ## License
 
