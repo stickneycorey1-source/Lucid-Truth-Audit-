@@ -319,6 +319,17 @@ def _validate_key(key: Any) -> dict[str, Any]:
     return key
 
 
+
+def validate_trust_bundle(trust_bundle: Any) -> dict[str, Any]:
+    """Validate every enrolled key and reject duplicate key identifiers."""
+    bundle, _ = _validate_trust_bundle(trust_bundle)
+    for key in bundle["keys"]:
+        _validate_key(key)
+    key_ids = [key["key_id"] for key in bundle["keys"]]
+    if len(set(key_ids)) != len(key_ids):
+        raise ReceiptError("trust_key_id_duplicate")
+    return bundle
+
 def _binding_matches(body_value: Any, expected_value: Any, field: str) -> None:
     if not isinstance(body_value, str) or not isinstance(expected_value, str):
         raise ReceiptError(f"evidence_binding_invalid:{field}")
