@@ -22,15 +22,15 @@ Capabilities depend on endpoint and deployment configuration. They do not guaran
 
 Production storage mode and durability must be verified from the active hosting and database configuration. The /readyz response reports dependency health; it does not disclose backend topology, multi-instance write safety, backup restoration, or disaster-recovery acceptance. Do not infer the effective production database solely from a source blueprint or historical preview test.
 
-## Latest production evidence — 2026-12-18
+## Latest production release record — 2026-12-18
 
-- Render deployment dep-dciebjvb9u1s73d5il70 completed successfully and is live on commit 715f20e80f73b9f5253cc1c63c9aa3e1b927fdb9.
-- The production /version endpoint reported commit 715f20e and environment production.
-- Read-only checks on api.truvell.live and the Render service returned /healthz HTTP 200.
-- /readyz returned ready=true, database_ok=true, ledger_ok=true, hmac_audit_ok=true, rate_limiter_ok=true, rate_limiter_shared=true, and policies_loaded=4.
-- These are point-in-time observations, not a service-level availability guarantee.
-- One running Render instance has been reported; this check does not establish multi-instance availability, disaster recovery, or backup restoration.
-- Public /openapi.json returns HTTP 404 by design; use the maintained Markdown API reference.
+- Production release version: 2.4.2.
+- Production commit: 17b942ad7f5cfa7c91cbcfd938b0caa9bac3c63d.
+- The Render deployment for that commit was reported live.
+- Six GitHub Actions workflows were reported successful for that commit.
+- Post-deployment HTTP verification of /healthz, /readyz, and /version is not recorded as completed in the release record.
+- Deployment status and CI success are not substitutes for runtime verification or an availability guarantee.
+- Public /openapi.json is intentionally disabled; use the maintained Markdown API reference.
 - No independent security certification or regulatory conformity assessment is claimed.
 
 ## What the evidence does not establish
