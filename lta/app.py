@@ -1737,7 +1737,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             "latency_ms": latency_ms,
         }
 
-@fastapi_app.post("/v1/evidence", status_code=status.HTTP_201_CREATED)
+    @fastapi_app.post("/v1/evidence", status_code=status.HTTP_201_CREATED)
     async def create_signed_evidence(
         request: Request,
         tenant: TenantConfig = Depends(_authenticate_tenant),
