@@ -101,3 +101,29 @@ def test_hmac_verification_keyring_rejects_short_keys(tmp_path):
 
     with pytest.raises(ValueError, match="verification key"):
         HmacAuditLog(str(tmp_path / "short-key.db"), b"n" * 32, verification_keys=[b"short"])
+
+
+def test_record_once_is_idempotent_and_checkpoint_is_pinned_to_exact_event(tmp_path):
+    from lta.hmac_audit import HmacAuditLog
+
+    log = HmacAuditLog(str(tmp_path / "evidence-links.db"), b"k" * 40)
+    first = log.record_once("tenant-a", "evidence.signed_receipt.accepted", "a" * 64, "audit-1")
+    duplicate = log.record_once("tenant-a", "evidence.signed_receipt.accepted", "a" * 64, "audit-1")
+    assert first["created"] is True
+    assert duplicate["created"] is False
+    assert first["id"] == duplicate["id"]
+    log.record("tenant-b", "unrelated.event", ref="other")
+    checkpoint = log.checkpoint_for_event("tenant-a", first["id"])
+    assert checkpoint is not None
+    verified = log.check_checkpoint(checkpoint, "tenant-a", chain_result=log.verify())
+    assert verified["ok"] is True
+    assert verified["verified_through"] == first["id"]
+    assert log.checkpoint_for_event("tenant-b", first["id"]) is None
+
+
+def test_hmac_tenant_identity_rejects_control_characters(tmp_path):
+    from lta.hmac_audit import HmacAuditLog
+
+    log = HmacAuditLog(str(tmp_path / "tenant-identity.db"), b"k" * 40)
+    with pytest.raises(ValueError, match="tenant_id"):
+        log.record("tenant-a\\nspoof", "audit.created")
