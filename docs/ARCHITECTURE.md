@@ -1,4 +1,4 @@
-# Truvell architecture — v2.4.2 candidate
+# Truvell architecture — production baseline v2.4.2
 
 ## System purpose
 
