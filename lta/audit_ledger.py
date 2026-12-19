@@ -69,6 +69,14 @@ def _compute_entry_hash(
 GENESIS_HASH: str = "0" * 64
 
 
+class ReceiptReplayError(Exception):
+    """Raised when a signed receipt nonce was already consumed in the shared ledger."""
+
+
+class DuplicateEvidenceIdError(Exception):
+    """Raised when a tenant attempts to reuse an existing evidence identifier."""
+
+
 @dataclass
 class AuditRecord:
     audit_id: str = ""
@@ -153,7 +161,7 @@ class AuditLedger:
         self.auth_token = auth_token
         self._remote = is_turso_url(self.db_url)
         self._pool = pool
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._schema_initialized = False
         self._closed = False
         self._connection: Any = None
@@ -243,6 +251,27 @@ class AuditLedger:
                     provenance_hash TEXT NOT NULL,
                     provenance_json TEXT NOT NULL DEFAULT '{}',
                     provenance_json_sha256 TEXT NOT NULL DEFAULT ''
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS signed_receipt_nonces (
+                    issuer TEXT NOT NULL,
+                    key_id TEXT NOT NULL,
+                    nonce TEXT NOT NULL,
+                    consumed_at TEXT NOT NULL,
+                    PRIMARY KEY (issuer, key_id, nonce)
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS signed_evidence_ids (
+                    tenant_id TEXT NOT NULL,
+                    evidence_id TEXT NOT NULL,
+                    audit_id TEXT NOT NULL,
+                    PRIMARY KEY (tenant_id, evidence_id)
                 )
                 """
             )
@@ -417,10 +446,17 @@ class AuditLedger:
         payload: Optional[dict[str, Any]] = None,
         provenance_hash: str = "",
         prefix: str = "lta",
+        receipt_nonce: Optional[tuple[str, str, str]] = None,
+        evidence_id: Optional[str] = None,
         **extra_fields: Any,
     ) -> AuditRecord:
         clean_latency = _clamp_latency(latency_ms)
         safe_payload = dict(payload or {})
+        if evidence_id is not None:
+            if not isinstance(evidence_id, str) or not evidence_id:
+                raise ValueError("evidence_id must be a non-empty string")
+            if safe_payload.get("evidence_id") != evidence_id:
+                raise ValueError("evidence_id must match the audit payload")
         effective_policy_version = str(policy_version or policy_pack or "1.0.0")
         if policy_pack is not None and "policy_pack" not in safe_payload:
             safe_payload["policy_pack"] = str(policy_pack)
@@ -447,6 +483,31 @@ class AuditLedger:
                 # Sequence allocation, previous-hash read, and insert must be
                 # serialized across processes/instances, not just this object's lock.
                 conn = self._begin_write_transaction(conn)
+                if receipt_nonce is not None:
+                    if (
+                        not isinstance(receipt_nonce, tuple)
+                        or len(receipt_nonce) != 3
+                        or any(not isinstance(part, str) or not part for part in receipt_nonce)
+                    ):
+                        raise ValueError("receipt_nonce must contain issuer, key_id, and nonce")
+                    issuer, key_id, nonce = receipt_nonce
+                    existing_nonce = conn.execute(
+                        "SELECT 1 FROM signed_receipt_nonces WHERE issuer = ? AND key_id = ? AND nonce = ?",
+                        (issuer, key_id, nonce),
+                    ).fetchone()
+                    if existing_nonce is not None:
+                        raise ReceiptReplayError("signed_receipt_replay")
+                    conn.execute(
+                        "INSERT INTO signed_receipt_nonces (issuer, key_id, nonce, consumed_at) VALUES (?, ?, ?, ?)",
+                        (issuer, key_id, nonce, ts),
+                    )
+                if evidence_id is not None:
+                    existing_evidence = conn.execute(
+                        "SELECT 1 FROM signed_evidence_ids WHERE tenant_id = ? AND evidence_id = ?",
+                        (tenant_id, evidence_id),
+                    ).fetchone()
+                    if existing_evidence is not None:
+                        raise DuplicateEvidenceIdError("duplicate_evidence_id")
                 row = conn.execute(
                     "SELECT seq_id, entry_hash FROM audit_events ORDER BY seq_id DESC LIMIT 1"
                 ).fetchone()
@@ -481,6 +542,11 @@ class AuditLedger:
                     provenance_json_sha256=prov_json_sha,
                 )
                 prov_hash = provenance_hash or entry_hash
+                if evidence_id is not None:
+                    conn.execute(
+                        "INSERT INTO signed_evidence_ids (tenant_id, evidence_id, audit_id) VALUES (?, ?, ?)",
+                        (tenant_id, evidence_id, audit_id),
+                    )
                 conn.execute(
                     """
                     INSERT INTO audit_events (
@@ -525,6 +591,51 @@ class AuditLedger:
             config_fingerprint=cfg_fp,
             provenance_json_sha256=prov_json_sha,
         )
+
+    def list_events(
+        self,
+        *,
+        tenant_id: Optional[str] = None,
+        endpoint: Optional[str] = None,
+        event_type: Optional[str] = None,
+        limit: int = 100,
+        before_seq_id: Optional[int] = None,
+    ) -> list[dict[str, Any]]:
+        """Return bounded audit events with decoded payloads."""
+        safe_limit = max(1, min(int(limit), 1000))
+        clauses: list[str] = []
+        params: list[Any] = []
+        if tenant_id is not None:
+            clauses.append("tenant_id = ?")
+            params.append(tenant_id)
+        if endpoint is not None:
+            clauses.append("endpoint = ?")
+            params.append(endpoint)
+        if event_type is not None:
+            clauses.append("event_type = ?")
+            params.append(event_type)
+        if before_seq_id is not None:
+            clauses.append("seq_id < ?")
+            params.append(int(before_seq_id))
+        query = "SELECT * FROM audit_events"
+        if clauses:
+            query += " WHERE " + " AND ".join(clauses)
+        query += " ORDER BY seq_id DESC LIMIT ?"
+        params.append(safe_limit)
+
+        with self._lock:
+            self._check_open()
+            self._ensure_schema()
+            rows = self._read_with_reconnect(
+                lambda conn: conn.execute(query, tuple(params)).fetchall()
+            )
+
+        events: list[dict[str, Any]] = []
+        for row in rows:
+            item = dict(row)
+            item["payload"] = json.loads(item.pop("payload_json", "{}"))
+            events.append(item)
+        return events
 
     def append(
         self,
