@@ -283,6 +283,7 @@ class HmacAuditLog:
 
     def checkpoint_for_event(self, tenant_id: str, event_id: int) -> Optional[Dict[str, Any]]:
         """Issue a signed checkpoint pinned to one exact event, not a later tenant tail."""
+        tenant_id = _tenant_identity(tenant_id)
         with closing(self._connect()) as conn:
             row = conn.execute(
                 "SELECT id, tenant_id, mac FROM audit_events WHERE id=?",
