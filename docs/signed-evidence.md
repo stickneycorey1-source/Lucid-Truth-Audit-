@@ -1,6 +1,8 @@
 # Signed evaluator evidence
 
-This feature is implemented in the deployed `lta.app:app` runtime. It accepts an externally signed evaluator receipt with an evidence record and persists the receipt, verification result, and evidence metadata in the primary audit hash chain.
+> **Release status:** Candidate implementation on draft PR #86. This feature is not part of the deployed v2.4.2 release. Do not configure production trust-bundle secrets or send production evidence to these endpoints until the change is reviewed, merged, and deployed through the approved release process.
+
+This document describes the proposed signed-evidence API and its security boundaries. The integration branch is based on the durable pre-provider audit-intent gate from PR #84.
 
 ## Endpoints
 
