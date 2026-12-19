@@ -5,12 +5,11 @@
 ### Evidence before assurance. Verification before claims.
 
 **Enterprise AI Security & Compliance Gateway**  
-*Lucid-Truth-Audit (LTA) · Production 2.4.1 · Next release 2.4.2*
+*Lucid-Truth-Audit (LTA) · Production v2.4.2 · Next target v2.5.0 (planned)*
 
-[![Agent Ready](https://agent-ready.dev/api/badge/truvell.live)](https://agent-ready.dev/scan/MgmCQxNLDF)
+[![Agent Ready](https://agent-ready.dev/api/badge/truvell.live)](https://agent-ready.dev/scan/lsSnenyIho)
 [![CI](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/ci.yml/badge.svg)](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions)
-[![Production](https://img.shields.io/badge/production-v2.4.1-0f766e?style=flat-square)](https://api.truvell.live/version)
-[![Next release](https://img.shields.io/badge/next_release-v2.4.2-64748b?style=flat-square)](docs/RELEASE_NOTES_v2.4.2.md)
+[![Production](https://img.shields.io/badge/production-v2.4.2-0f766e?style=flat-square)](https://api.truvell.live/version)
 [![License](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Security Policy](https://img.shields.io/badge/security-policy-informational?style=flat-square)](SECURITY.md)
 [![Pricing](https://img.shields.io/badge/pricing-proposal_only-lightgrey?style=flat-square)](docs/PRICING.md)
@@ -33,13 +32,13 @@ Truvell is built around a straightforward principle:
 
 ### Release status
 
-- **Current production version:** 2.4.1
-- **Current production commit:** 715f20e80f73b9f5253cc1c63c9aa3e1b927fdb9
+- **Current production version:** 2.4.2
+- **Current production commit:** 17b942ad7f5cfa7c91cbcfd938b0caa9bac3c63d
 - **Production environment:** [api.truvell.live](https://api.truvell.live/)
-- **Next planned patch:** 2.4.2 — Unicode prompt-injection canonicalization hardening and documentation refresh.
-- **Release state:** 2.4.2 is a candidate until its PR checks, review, merge, deployment, and runtime verification are complete.
+- **Next planned release target:** 2.5.0 — planned security/evidence integration work; not yet released.
+- **Release state:** v2.4.2 is deployed on Render. v2.5.0 remains a planning target; its scope is not released.
 
-Live, read-only checks on the current production deployment returned ready=true, with database, ledger, HMAC audit, and shared rate-limiter checks healthy and four policy packs loaded. The /version endpoint reported commit 715f20e. These are point-in-time observations, not an uptime guarantee or certification.
+The recorded Render deployment for v2.4.2 is live on commit 17b942ad7f5cfa7c91cbcfd938b0caa9bac3c63d. Six GitHub Actions workflows were reported successful for this commit. Post-deployment HTTP verification of /healthz, /readyz, and /version has not been performed in this release record; deployment status is not a substitute for runtime verification.
 
 ## What it does
 
@@ -57,6 +56,57 @@ Live, read-only checks on the current production deployment returned ready=true,
 | Operations | Health, readiness, version, metrics, dashboard, and simulator surfaces. |
 
 Feature availability and effectiveness depend on the deployed configuration, tenant assignment, provider, and connected dependencies. A policy-pack name is not proof of legal compliance or certification.
+
+## At a glance
+
+| Question | Answer |
+|---|---|
+| What is Truvell? | An application-layer AI gateway and governance control plane built around Lucid-Truth-Audit. |
+| Who is it for? | Teams building AI-enabled applications that need configurable request controls, tenant separation, and traceable audit evidence. |
+| Where does it sit? | Between an application and its configured model provider, with a separate path for shadow-event ingestion. |
+| What does it provide? | Policy evaluation, supported input/output checks, provider mediation, audit records, and operational endpoints. |
+| What does it not replace? | Model safety research, identity and access-management platforms, legal advice, human oversight, provider contracts, or a conformity assessment. |
+| How should it be evaluated? | Against the exact release, configuration, policy pack, provider, dependencies, and test evidence intended for deployment. |
+
+## How a governed request flows
+
+1. **Authenticate the tenant.** Resolve the configured tenant principal and role; reject requests that fail authentication or authorization.
+2. **Validate and normalize.** Enforce request constraints and apply supported canonicalization to security-sensitive input.
+3. **Evaluate policy.** Apply the selected policy pack and configured input controls.
+4. **Mediate the provider call.** Forward an allowed request through the configured provider adapter.
+5. **Inspect the response.** Apply configured output-boundary checks before returning the response.
+6. **Record evidence.** Append the applicable audit event and expose protected verification/operations interfaces.
+
+This is a conceptual sequence, not a guarantee that every route traverses every stage. The shadow-ingestion route is separate and must not be interpreted as a live enforcement decision. See [Architecture](docs/ARCHITECTURE.md) for trust boundaries and implementation limits.
+
+## Security properties and limits
+
+Truvell is intended to provide configurable, application-layer defense in depth. Its controls are bounded by implementation, policy configuration, deployment, provider behavior, and the quality of the evidence available.
+
+- **Tenant isolation is configuration-dependent.** Review tenant credentials, role assignments, policy-pack selection, rate limits, and administrative access for each deployment.
+- **Detection is not prevention of every attack.** Pattern-based and normalization-based checks can miss novel, context-dependent, or adversarial inputs and can produce false positives.
+- **Audit integrity is not event truth.** Hash chains and HMACs can help detect unauthorized modification of recorded evidence; they do not prove that an event was true, complete, authoritative, or legally sufficient.
+- **Provider behavior is outside the gateway's sole control.** Retention, training use, region, subprocessors, and provider-side logging depend on provider settings and contracts.
+- **Zero retention is not assumed.** Application, platform, proxy, observability, provider, backup, and client-side retention must be assessed separately.
+- **Framework mapping is not certification.** Policy-pack names and documentation do not establish compliance with HIPAA, PCI DSS, the EU AI Act, GDPR, ISO/IEC 42001, or any other regime.
+
+For deployment decisions, use the [Security & data handling](docs/SECURITY_AND_DATA_HANDLING.md), [Governance & assurance](docs/GOVERNANCE_AND_ASSURANCE.md), and [Operations runbook](docs/OPERATIONS.md) documents together.
+
+## Evidence and verification discipline
+
+Use the following distinctions when evaluating Truvell:
+
+| Evidence state | Meaning |
+|---|---|
+| Implemented | The behavior exists in the source for the identified commit. |
+| Tested | Automated or manual tests exercise the behavior; record the test suite and result. |
+| Deployed | The hosting platform reports that the identified commit is live. |
+| Runtime-verified | Authorized checks against the deployed service confirm the expected behavior at the time tested. |
+| Independently assessed | A qualified external party has completed and documented an assessment with a defined scope. |
+
+These states are not interchangeable. A green CI run does not prove production behavior; a live deployment does not prove security; and a successful integrity check does not prove the truth of the underlying event.
+
+For a meaningful evaluation, record the exact commit and runtime version, Python version, tenant/policy configuration, provider and dependency profile, test data classification, expected outcomes, actual results, and date. Use synthetic data unless the deployment has been approved for the data being tested.
 
 ## Architecture overview
 
@@ -173,7 +223,8 @@ Commercial pricing remains a **proposal**, not an active checkout or binding off
 | [Contributing](CONTRIBUTING.md) | Change, test, and review requirements. |
 | [Security policy](SECURITY.md) | Vulnerability reporting and security notes. |
 | [Changelog](CHANGELOG.md) | Version history. |
-| [Release notes 2.4.2](docs/RELEASE_NOTES_v2.4.2.md) | Candidate release scope and gates. |
+| [Release record 2.4.2](docs/RELEASE_NOTES_v2.4.2.md) | Production release scope, deployment evidence, and verification boundary. |
+| [Signed evaluator evidence (v2.5.0 candidate)](docs/signed-evidence.md) | Draft signed-receipt API, replay protection, HMAC linkage, and assurance boundaries; not deployed. |
 | [License](LICENSE) | Apache License 2.0. |
 | [Trademark notes](TRADEMARKS.md) | Product-name and brand-use boundaries. |
 
