@@ -75,7 +75,7 @@ Evidence records are tenant-scoped on read. Verification and bulk export are adm
 
 ## Primary-to-HMAC audit linkage
 
-After the primary evidence append commits, Truvell appends a secondary HMAC event with event type `evidence.signed_receipt.accepted` and the exact primary `entry_hash` as its reference. The HMAC event ID and MAC are returned with an event-pinned signed checkpoint. The checkpoint is verified against the secondary HMAC chain before the API reports `covered: true`.
+After the primary evidence append commits, Truvell appends a secondary HMAC event with event type `evidence.signed_receipt.accepted` and the exact primary `entry_hash` as its reference. Intake returns the HMAC event ID and MAC with `covered: false` and `status=pending_reconciliation`. After reconciliation or during export, the event-pinned signed checkpoint is returned and verified against the secondary HMAC chain before the API reports `covered: true`.
 
 The two chains remain independently verifiable. `GET /v1/evidence/verify` reports primary SHA-256 chain integrity and secondary HMAC chain integrity as separate results; a valid primary chain does not imply a valid HMAC chain.
 
