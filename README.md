@@ -1,10 +1,10 @@
 <div align="center">
 
-# TRUVELL
+# TRUVELL AI
 
 ### Evidence before assurance. Verification before claims.
 
-**Enterprise AI Security & Compliance Gateway**  
+**Enterprise AI Security, Governance & Compliance Platform**  
 *Lucid-Truth-Audit (LTA) · Production v2.4.2 · Next target v2.5.0 (planned)*
 
 [![Agent Ready](https://agent-ready.dev/api/badge/truvell.live)](https://agent-ready.dev/scan/lsSnenyIho)
@@ -24,7 +24,7 @@
 
 ## Product
 
-**Truvell** is the product identity for **Lucid-Truth-Audit (LTA)**, an API gateway and governance layer for inspecting AI application traffic, applying configurable policy controls, mediating model-provider requests, and recording integrity-oriented audit evidence.
+**Truvell AI** is the product built on **Lucid-Truth-Audit (LTA)**, an API gateway and governance engine for inspecting AI application traffic, applying configurable policy controls, mediating model-provider requests, and recording integrity-oriented audit evidence.
 
 Truvell is built around a straightforward principle:
 
