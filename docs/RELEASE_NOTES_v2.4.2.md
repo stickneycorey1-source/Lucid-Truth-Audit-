@@ -2,8 +2,7 @@
 
 **Status:** Deployed to production; live API verification completed 2026-12-19.  
 **Previous production baseline:** v2.4.1  
-**Production commit:** `17b942ad7f5cfa7c91cbcfd938b0caa9bac3c63d`  
-**Render deployment:** `dep-dciel6ff3r2c73bqj1eg` (live)  
+**Production commit:** `17b942a`  
 **Target runtime version:** 2.4.2
 
 ## Summary
@@ -29,9 +28,9 @@ These checks are defense in depth. They do not guarantee detection of all prompt
 
 ## Validation gates
 
-- The release PR #82 was merged to `main` at commit `17b942ad7f5cfa7c91cbcfd938b0caa9bac3c63d`.
+- The release PR #82 was merged to `main` at commit `17b942a`.
 - Six GitHub Actions workflows on the merge commit completed successfully.
-- Render reports deployment `dep-dciel6ff3r2c73bqj1eg` as `live` on the exact merge commit.
+- Render reports the production deployment as `live` on the matching production commit.
 - Live `/healthz` returned `status=ok`, version `2.4.2`, and four loaded policy packs.
 - Live `/readyz` returned `ready=true`, with database, ledger, HMAC audit, and shared rate-limiter checks healthy.
 - Live `/version` returned commit `17b942a` and `environment=production`.
