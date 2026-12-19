@@ -33,11 +33,11 @@ Truvell is built around a straightforward principle:
 ### Release status
 
 - **Current production version:** 2.4.2
-- **Current production commit:** `17b942ad7f5cfa7c91cbcfd938b0caa9bac3c63d`
+- **Current production commit:** `17b942a`
 - **Production environment:** [api.truvell.live](https://api.truvell.live/)
 - **Release state:** v2.4.2 is deployed to production. The deployed Render commit matches GitHub `main`.
 
-Live, read-only checks on 2026-12-19 returned `status=ok` from `/healthz`, `ready=true` from `/readyz`, and `commit=17b942a` with `environment=production` from `/version`. Readiness reported database, ledger, HMAC audit, and shared rate-limiter checks healthy, with four policy packs loaded. Render reports the matching full commit `17b942ad7f5cfa7c91cbcfd938b0caa9bac3c63d` as live. These are point-in-time observations, not an uptime guarantee, independent certification, or legal conformity assessment.
+Live, read-only checks on 2026-12-19 returned `status=ok` from `/healthz`, `ready=true` from `/readyz`, and `commit=17b942a` with `environment=production` from `/version`. Readiness reported database, ledger, HMAC audit, and shared rate-limiter checks healthy, with four policy packs loaded. Render reports the matching production commit as live. These are point-in-time observations, not an uptime guarantee, independent certification, or legal conformity assessment.
 
 ## What it does
 
