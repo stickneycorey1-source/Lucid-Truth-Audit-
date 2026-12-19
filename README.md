@@ -5,12 +5,11 @@
 ### Evidence before assurance. Verification before claims.
 
 **Enterprise AI Security & Compliance Gateway**  
-*Lucid-Truth-Audit (LTA) · Production 2.4.1 · Next release 2.4.2*
+*Lucid-Truth-Audit (LTA) · Production v2.4.2 · Next target v2.5.0 (planned)*
 
 [![Agent Ready](https://agent-ready.dev/api/badge/truvell.live)](https://agent-ready.dev/scan/MgmCQxNLDF)
 [![CI](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/ci.yml/badge.svg)](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions)
-[![Production](https://img.shields.io/badge/production-v2.4.1-0f766e?style=flat-square)](https://api.truvell.live/version)
-[![Next release](https://img.shields.io/badge/next_release-v2.4.2-64748b?style=flat-square)](docs/RELEASE_NOTES_v2.4.2.md)
+[![Production](https://img.shields.io/badge/production-v2.4.2-0f766e?style=flat-square)](https://api.truvell.live/version)
 [![License](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Security Policy](https://img.shields.io/badge/security-policy-informational?style=flat-square)](SECURITY.md)
 [![Pricing](https://img.shields.io/badge/pricing-proposal_only-lightgrey?style=flat-square)](docs/PRICING.md)
@@ -33,13 +32,13 @@ Truvell is built around a straightforward principle:
 
 ### Release status
 
-- **Current production version:** 2.4.1
-- **Current production commit:** 715f20e80f73b9f5253cc1c63c9aa3e1b927fdb9
+- **Current production version:** 2.4.2
+- **Current production commit:** 17b942ad7f5cfa7c91cbcfd938b0caa9bac3c63d
 - **Production environment:** [api.truvell.live](https://api.truvell.live/)
-- **Next planned patch:** 2.4.2 — Unicode prompt-injection canonicalization hardening and documentation refresh.
-- **Release state:** 2.4.2 is a candidate until its PR checks, review, merge, deployment, and runtime verification are complete.
+- **Next planned release target:** 2.5.0 — planned security/evidence integration work; not yet released.
+- **Release state:** v2.4.2 is deployed on Render. v2.5.0 remains a planning target; its scope is not released.
 
-Live, read-only checks on the current production deployment returned ready=true, with database, ledger, HMAC audit, and shared rate-limiter checks healthy and four policy packs loaded. The /version endpoint reported commit 715f20e. These are point-in-time observations, not an uptime guarantee or certification.
+The recorded Render deployment for v2.4.2 is live on commit 17b942ad7f5cfa7c91cbcfd938b0caa9bac3c63d. Six GitHub Actions workflows were reported successful for this commit. Post-deployment HTTP verification of /healthz, /readyz, and /version has not been performed in this release record; deployment status is not a substitute for runtime verification.
 
 ## What it does
 
