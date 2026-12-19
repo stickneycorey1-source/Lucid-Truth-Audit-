@@ -1,6 +1,6 @@
-# Truvell documentation
+# Truvell AI documentation
 
-Welcome to the documentation set for Truvell / Lucid-Truth-Audit (LTA).
+Welcome to the documentation set for Truvell AI, powered by Lucid-Truth-Audit (LTA).
 
 ## Start here
 
