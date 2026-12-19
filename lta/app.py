@@ -2145,7 +2145,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             "claim_truth_verified": False,
         }
 
-        @fastapi_app.get("/v1/audit/storage/diagnostics")
+    @fastapi_app.get("/v1/audit/storage/diagnostics")
     async def audit_storage_diagnostics(
         response: Response,
         _admin: TenantConfig = Depends(_require_admin),
