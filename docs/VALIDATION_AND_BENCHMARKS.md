@@ -1,27 +1,15 @@
 # Validation and Benchmarks
 
-## Current production verification — 2026-12-18
+## Current production verification — 2026-12-19
 
-**Production runtime version at verification:** 2.4.1  
-**Production commit:** 715f20e80f73b9f5253cc1c63c9aa3e1b927fdb9  
-**Render deployment:** dep-dciebjvb9u1s73d5il70  
-**Deployment status:** LIVE; build and deploy completed successfully.
+**Production runtime version at verification:** 2.4.2  
+**Deployment status:** Reported live by the hosting platform and aligned with GitHub `main` at verification time.
 
-Read-only verification on both https://api.truvell.live and the Render service observed:
+Read-only production checks confirmed the expected healthy service, readiness, and runtime-version responses. The release PR and its configured GitHub Actions checks provide separate source-control validation evidence; the deployment and endpoint observations are point-in-time records.
 
-- /healthz returned HTTP 200.
-- /readyz returned ready=true.
-- database_ok=true.
-- ledger_ok=true.
-- hmac_audit_ok=true.
-- rate_limiter_ok=true.
-- rate_limiter_shared=true.
-- policies_loaded=4.
-- /version returned commit 715f20e and environment production.
+These observations do not establish continuous availability, multi-instance write safety, backup restoration, disaster-recovery acceptance, independent security certification, or regulatory conformity. No uptime or durability guarantee is implied.
 
-These are point-in-time endpoint observations. They do not establish continuous availability, multi-instance write safety, backup restoration, disaster-recovery acceptance, or regulatory certification. The reported Render topology is one instance; no multi-instance claim is made.
-
-The v2.4.2 documentation/version PR is a separate release candidate. Do not report v2.4.2 as production until its checks pass, it is merged, Render deploys the exact merge commit, and production /version and /readyz are rechecked.
+The public OpenAPI schema endpoint remains disabled by design; use the maintained Markdown API reference.
 
 ---
 
