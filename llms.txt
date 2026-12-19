@@ -2,7 +2,7 @@
 
 > Evidence-oriented AI security and governance gateway for applications using large language models. LTA provides authenticated request controls, policy evaluation, tenant-scoped governance records, and verifiable audit metadata.
 
-Current production evidence (2026-12-18): Truvell is live on commit 715f20e80f73b9f5253cc1c63c9aa3e1b927fdb9, runtime version 2.4.1. Render deployment dep-dciebjvb9u1s73d5il70 completed successfully. Read-only checks on api.truvell.live and the Render service returned /healthz HTTP 200 and /readyz ready=true with database, ledger, HMAC audit, and rate limiter checks true, shared rate limiting true, and four policy packs loaded. This is point-in-time evidence only; it does not establish multi-instance resilience, backup recovery, or certification. Public /openapi.json returns 404 by design; use the maintained Markdown API reference.
+Current production release record (2026-12-18): Truvell production is recorded as version 2.4.2 on commit 17b942ad7f5cfa7c91cbcfd938b0caa9bac3c63d. The Render deployment for that commit was reported live. Six GitHub Actions workflows were reported successful for that commit. Post-deployment HTTP verification of /healthz, /readyz, and /version is not recorded as completed in the release record. Do not treat deployment status or CI success as runtime verification, availability evidence, or certification. Public /openapi.json is intentionally disabled; use the maintained Markdown API reference.
 
 The interactive OpenAPI schema endpoint remains disabled by design; use the maintained Markdown [API reference](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/API_REFERENCE.md).
 
@@ -14,6 +14,10 @@ Important limit: a hash or signature can support integrity verification but cann
 - [Source repository](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-)
 - [README and quickstart](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/README.md)
 - [API reference](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/API_REFERENCE.md)
+- [Documentation index](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/README.md)
+- [Security and data handling](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/SECURITY_AND_DATA_HANDLING.md)
+- [Governance and assurance](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/GOVERNANCE_AND_ASSURANCE.md)
+- [Operations runbook](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/OPERATIONS.md)
 - [Architecture and trust boundaries](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/ARCHITECTURE.md)
 - [Terminology glossary](https://truvell.live/glossary)
 - [Agent instructions](https://truvell.live/AGENTS.md)
