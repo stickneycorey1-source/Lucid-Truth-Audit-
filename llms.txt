@@ -1,46 +1,51 @@
 # Truvell
 
-> Evidence-oriented AI security and governance gateway for applications using large language models. LTA provides authenticated request controls, policy evaluation, tenant-scoped governance records, and verifiable audit metadata.
+> Evidence-oriented AI security and governance gateway for applications using large language models. Truvell provides authenticated request controls, policy evaluation, tenant-scoped governance records, and verifiable audit metadata.
 
-Current production evidence (2026-12-18): Truvell is live on commit 715f20e80f73b9f5253cc1c63c9aa3e1b927fdb9, runtime version 2.4.1. Render deployment dep-dciebjvb9u1s73d5il70 completed successfully. Read-only checks on api.truvell.live and the Render service returned /healthz HTTP 200 and /readyz ready=true with database, ledger, HMAC audit, and rate limiter checks true, shared rate limiting true, and four policy packs loaded. This is point-in-time evidence only; it does not establish multi-instance resilience, backup recovery, or certification. Public /openapi.json returns 404 by design; use the maintained Markdown API reference.
+## Current production record
 
-The interactive OpenAPI schema endpoint remains disabled by design; use the maintained Markdown [API reference](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/API_REFERENCE.md).
+- Production version: **2.4.2**
+- Production commit: `17b942ad7f5cfa7c91cbcfd938b0caa9bac3c63d`
+- Recorded Render deployment: `dep-dciel6ff3r2c73bqj1eg` (reported live)
+- Six GitHub Actions workflows were reported successful for the production commit.
+- Post-deployment HTTP checks for `/healthz`, `/readyz`, and `/version` are **not recorded as completed**.
+- v2.5.0 is planned; signed-evidence integration on draft PR #86 is not production functionality.
 
-Important limit: a hash or signature can support integrity verification but cannot independently prove factual truth, source authority, completeness, legal currency, or correct interpretation. LTA does not certify EU AI Act compliance or replace legal review.
+The public interactive OpenAPI schema endpoint is intentionally disabled; use the maintained Markdown [API reference](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/API_REFERENCE.md).
 
-## Project documentation
+## Runtime capabilities
+
+- API-key authentication and tenant/admin authorization.
+- Request validation, normalization, policy evaluation, and configured redaction.
+- Authenticated guard and chat-completions routes.
+- Optional shadow ingestion that stores a digest and metadata rather than the raw prompt.
+- Tenant-scoped rate limits, with optional shared Redis.
+- SHA-256 hash-linked audit records and chain verification.
+- Optional HMAC event records and checkpoints.
+- Health, readiness, version, and Prometheus metrics endpoints.
+
+Capabilities depend on endpoint and deployment configuration. They do not guarantee that model outputs are true or safe.
+
+## Evidence and assurance limits
+
+A hash or signature can support integrity verification but cannot independently prove factual truth, source authority, completeness, legal currency, evaluator execution, or correct interpretation. Truvell does not certify EU AI Act compliance or replace legal review.
+
+## Project links
 
 - [Project website](https://truvell.live/)
 - [Source repository](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-)
 - [README and quickstart](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/README.md)
 - [API reference](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/API_REFERENCE.md)
 - [Architecture and trust boundaries](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/ARCHITECTURE.md)
+- [Signed evidence candidate guide](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/signed-evidence.md)
 - [Terminology glossary](https://truvell.live/glossary)
-- [Agent instructions](https://truvell.live/AGENTS.md)
 - [Expanded LLM context](https://truvell.live/llms-full.txt)
-
-## Validation and release evidence
-
-- [Validation and benchmark record](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/VALIDATION_AND_BENCHMARKS.md)
-- [Turso remote-storage guide](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/TURSO_REMOTE_STORAGE.md)
-- [Turso validation evidence](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/TURSO_REMOTE_STORAGE_VALIDATION.md)
-- [GitHub Actions runs](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions)
-- [Open release gates](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/issues/50)
 
 ## Public machine-readable endpoints
 
-- [Health check](https://api.truvell.live/healthz)
-- [Readiness check](https://api.truvell.live/readyz)
+- [Health](https://api.truvell.live/healthz)
+- [Readiness](https://api.truvell.live/readyz)
 - [Robots policy](https://truvell.live/robots.txt)
 - [XML sitemap](https://truvell.live/sitemap.xml)
 - [Markdown sitemap](https://truvell.live/sitemap.md)
-- [Homepage Markdown mirror](https://truvell.live/index.md)
-
-
-## Current production endpoints
-
-- Website: https://truvell.live/
-- API: https://api.truvell.live/
-- Health: https://api.truvell.live/healthz
-- Readiness: https://api.truvell.live/readyz
-- Version: https://api.truvell.live/version
+- [Homepage Markdown](https://truvell.live/index.md)
