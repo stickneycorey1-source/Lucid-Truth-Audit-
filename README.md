@@ -9,7 +9,7 @@
 
 [![Agent Ready](https://agent-ready.dev/api/badge/truvell.live)](https://agent-ready.dev/scan/MgmCQxNLDF)
 [![CI](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/ci.yml/badge.svg)](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions)
-[![Production](https://img.shields.io/badge/production-v2.4.2-0f766e?style=flat-square)](https://api.truvell.live/version)
+[![Production](https://img.shields.io/badge/production-v2.4.2-0f766e?style=flat-square)](docs/RELEASE_NOTES_v2.4.2.md)
 [![License](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Security Policy](https://img.shields.io/badge/security-policy-informational?style=flat-square)](SECURITY.md)
 [![Pricing](https://img.shields.io/badge/pricing-proposal_only-lightgrey?style=flat-square)](docs/PRICING.md)
