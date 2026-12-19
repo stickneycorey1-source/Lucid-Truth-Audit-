@@ -1,8 +1,8 @@
-# Truvell — Expanded project context
+# Truvell AI — Expanded project context
 
 ## What the project is
 
-Truvell (Lucid-Truth-Audit / LTA) is a Python/FastAPI application gateway and evidence service for software that uses large language models. It applies authentication, request validation, configurable policy checks, tenant-aware access, audit metadata, and governance record APIs around selected application traffic.
+Truvell AI (powered by Lucid-Truth-Audit / LTA) is a Python/FastAPI application gateway and evidence service for software that uses large language models. It applies authentication, request validation, configurable policy checks, tenant-aware access, audit metadata, and governance record APIs around selected application traffic.
 
 ## Current production baseline
 
