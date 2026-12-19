@@ -2,9 +2,18 @@
 
 ## What the project is
 
-Truvell (LTA) is a Python/FastAPI application gateway and evidence service for software that uses large language models. It applies authentication, request validation, configurable policy checks, tenant-aware access, audit metadata, and governance record APIs around selected application traffic.
+Truvell (Lucid-Truth-Audit / LTA) is a Python/FastAPI application gateway and evidence service for software that uses large language models. It applies authentication, request validation, configurable policy checks, tenant-aware access, audit metadata, and governance record APIs around selected application traffic.
 
-## Runtime capabilities
+## Current production baseline
+
+- Runtime version: **2.4.2**
+- Production commit: `17b942ad7f5cfa7c91cbcfd938b0caa9bac3c63d`
+- Recorded Render deployment: `dep-dciel6ff3r2c73bqj1eg`, reported live on that commit.
+- Six GitHub Actions workflows were reported successful for the production commit.
+- No post-deployment HTTP verification of `/healthz`, `/readyz`, or `/version` is recorded as completed.
+- Draft PR #86 contains candidate v2.5.0 signed-evidence integration. It is not merged or deployed and must not be described as current production functionality.
+
+## Runtime capabilities in v2.4.2
 
 - API-key authentication and tenant/admin authorization.
 - Request validation, normalization, policy evaluation, and configured redaction.
@@ -13,33 +22,21 @@ Truvell (LTA) is a Python/FastAPI application gateway and evidence service for s
 - Tenant-scoped rate limits, with optional shared Redis.
 - SHA-256 hash-linked audit records and chain verification.
 - Optional HMAC event records and checkpoints.
-- Governance inventory, version, requirement-catalogue, and applicability-assessment APIs.
-- Health, readiness, and Prometheus metrics endpoints.
+- Health, readiness, version, and Prometheus metrics endpoints.
 
-Capabilities depend on endpoint and deployment configuration. They do not guarantee that model outputs are true or safe.
+Capabilities depend on endpoint and deployment configuration. The presence of a policy pack does not establish legal compliance or certification.
 
-## Storage
+## v2.5.0 candidate scope
 
-Production storage mode and durability must be verified from the active hosting and database configuration. The /readyz response reports dependency health; it does not disclose backend topology, multi-instance write safety, backup restoration, or disaster-recovery acceptance. Do not infer the effective production database solely from a source blueprint or historical preview test.
+The draft integration work proposes signed evaluator receipts, tenant-scoped evidence records, transactional receipt-nonce replay protection, tenant-scoped evidence-ID uniqueness, and secondary HMAC linkage with event-pinned checkpoints. These capabilities remain unreleased until the draft PR is reviewed, merged, deployed, and verified through the approved release process.
 
-## Latest production evidence — 2026-12-18
+A valid signature would establish that an enrolled key signed a statement with matching declared bindings. It would not independently prove that an evaluator executed, that source bytes were fetched or authenticated by Truvell, or that a claim is true.
 
-- Render deployment dep-dciebjvb9u1s73d5il70 completed successfully and is live on commit 715f20e80f73b9f5253cc1c63c9aa3e1b927fdb9.
-- The production /version endpoint reported commit 715f20e and environment production.
-- Read-only checks on api.truvell.live and the Render service returned /healthz HTTP 200.
-- /readyz returned ready=true, database_ok=true, ledger_ok=true, hmac_audit_ok=true, rate_limiter_ok=true, rate_limiter_shared=true, and policies_loaded=4.
-- These are point-in-time observations, not a service-level availability guarantee.
-- One running Render instance has been reported; this check does not establish multi-instance availability, disaster recovery, or backup restoration.
-- Public /openapi.json returns HTTP 404 by design; use the maintained Markdown API reference.
-- No independent security certification or regulatory conformity assessment is claimed.
+## Storage and operational limits
 
-## What the evidence does not establish
+The `/readyz` response reports dependency health; it does not disclose backend topology, multi-instance write safety, backup restoration, or disaster-recovery acceptance. Do not infer effective production storage configuration solely from a source blueprint or historical preview test.
 
-- One-instance concurrency does not establish multi-instance write safety.
-- CI success does not establish live Turso behavior or production durability.
-- Render deploy status does not prove endpoint health or effective storage configuration.
-- Hash-chain validity does not prove the truth, completeness, source authority, or legality of the recorded data.
-- No performance claims should be inferred from functional test results.
+CI success does not establish live Turso behavior or production durability. Render deploy status does not prove endpoint health or effective storage configuration. Hash-chain validity does not prove the truth, completeness, source authority, or legality of recorded data. Functional tests do not establish performance or availability guarantees.
 
 ## Primary links
 
@@ -47,13 +44,12 @@ Production storage mode and durability must be verified from the active hosting 
 - Health: https://api.truvell.live/healthz
 - Readiness: https://api.truvell.live/readyz
 - Version: https://api.truvell.live/version
-
 - Website: https://truvell.live/
 - Repository: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-
 - README: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/README.md
 - API reference: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/API_REFERENCE.md
 - Architecture: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/ARCHITECTURE.md
+- Signed evidence candidate guide: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/signed-evidence.md
 - Validation and benchmarks: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/VALIDATION_AND_BENCHMARKS.md
 - Turso guide: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/TURSO_REMOTE_STORAGE.md
-- Turso validation: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/TURSO_REMOTE_STORAGE_VALIDATION.md
 - Release gates: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/issues/50
