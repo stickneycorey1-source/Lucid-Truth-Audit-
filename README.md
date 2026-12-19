@@ -7,7 +7,7 @@
 **Enterprise AI Security, Governance & Compliance Platform**  
 *Lucid-Truth-Audit (LTA) · Production v2.4.2 · Next target v2.5.0 (planned)*
 
-[![Agent Ready](https://agent-ready.dev/api/badge/truvell.live)](https://agent-ready.dev/scan/lsSnenyIho)
+[![Agent Ready](https://agent-ready.dev/api/badge/truvell.live)](https://agent-ready.dev)
 [![CI](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/ci.yml/badge.svg)](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions)
 [![Production](https://img.shields.io/badge/production-v2.4.2-0f766e?style=flat-square)](https://api.truvell.live/version)
 [![License](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
@@ -234,7 +234,7 @@ Commercial pricing remains a **proposal**, not an active checkout or binding off
 - API: https://api.truvell.live/
 - Repository: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-
 - Releases: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/releases
-- Agent Ready scan: https://agent-ready.dev/scan/MgmCQxNLDF
+- Agent Ready: https://agent-ready.dev/
 
 ## License
 
