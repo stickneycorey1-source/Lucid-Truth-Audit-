@@ -888,6 +888,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     fastapi_app.state.ledger = audit_ledger
     fastapi_app.state.rate_limiter = rate_limiter
     fastapi_app.state.auth_fail_limiter = auth_fail_limiter
+    hmac_configured = bool(cfg.audit_hmac_key) or is_turso_url(cfg.hmac_audit_db_path)
     hmac_audit = None
     if cfg.audit_hmac_key:
         try:
