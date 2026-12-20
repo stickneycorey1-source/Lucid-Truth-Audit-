@@ -574,7 +574,10 @@ class AuditLedger:
                         (last_seq_id, max_seq_id, page_size),
                     ).fetchall()
 
-                page = self._read_with_reconnect(_load_page)
+                # Serialize page reads against appends and other verification
+                # calls that share this connection.
+                with self._lock:
+                    page = self._read_with_reconnect(_load_page)
                 if not page:
                     break
                 for page_row in page:
