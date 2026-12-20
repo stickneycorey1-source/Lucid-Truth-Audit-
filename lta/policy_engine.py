@@ -6,10 +6,10 @@ import html as _html
 from pathlib import Path
 import re
 import unicodedata
-
-import yaml
 import urllib.parse as _urlparse
 from typing import Any
+
+import yaml
 
 _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 _PHONE_RE = re.compile(r"\b(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}\b")
