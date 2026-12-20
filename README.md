@@ -88,7 +88,7 @@ The production API is intentionally configured without public interactive OpenAP
 | /v1/audit/export | GET | Audit export. |
 | /healthz | GET / HEAD | Service liveness status. |
 | /readyz | GET / HEAD | Service readiness status. |
-| /version | GET | Runtime version information. |
+| /version | GET | Build metadata, including commit and environment; it does not return the release number. |
 | /metrics | GET | Administrative metrics. |
 
 Additional product and agent-discovery routes include /, /index.md, /glossary, /glossary.md, /dashboard, /simulator, /llms.txt, /llms-full.txt, /AGENTS.md, and sitemap/robots resources. Their exact content can evolve with the deployed application.
