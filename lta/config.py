@@ -272,7 +272,8 @@ class Settings:
                     kh = hash_api_key(secret, api_key_pepper)
                     if kh in tenants:
                         raise ValueError(
-                            f"Duplicate API credential detected in API_KEYS at entry {position}"
+                            "Duplicate API credential detected in API_KEYS; "
+                            "each tenant must have a unique API credential"
                         )
                     tenants[kh] = TenantConfig(
                         tenant_id=t_id,
