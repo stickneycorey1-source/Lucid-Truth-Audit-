@@ -276,3 +276,17 @@ def test_strict_policy_engine_accepts_yaml_document_marker(tmp_path: Path) -> No
     )
     engine = PolicyEngine(tmp_path, require_packs=True)
     assert engine.get_pack("document_marker_pack").version == "1.0.0"
+
+
+
+def test_policy_engine_defaults_to_fail_closed_without_loaded_packs(tmp_path: Path) -> None:
+    empty = tmp_path / "empty_default"
+    empty.mkdir()
+    with pytest.raises(ValueError, match="No valid security policy packs loaded"):
+        PolicyEngine(empty)
+
+
+def test_compatibility_mode_never_synthesizes_permissive_named_packs(tmp_path: Path) -> None:
+    engine = PolicyEngine(tmp_path, require_packs=False)
+    with pytest.raises(KeyError, match="Unknown policy pack: general_enterprise"):
+        engine.get_pack("general_enterprise")
