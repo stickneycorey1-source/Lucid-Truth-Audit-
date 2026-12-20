@@ -399,14 +399,21 @@ def test_ledger_verify_chain_reconnects_once_for_expired_turso_read(monkeypatch)
             self.closed = True
 
     class FreshCursor:
-        def fetchall(self):
-            return []
+        def fetchone(self):
+            return {"total_rows": 0, "max_seq_id": 0}
 
     class FreshConnection:
         closed = False
 
+        def __init__(self):
+            self.statements = []
+
         def execute(self, sql, *args):
-            assert sql == "SELECT * FROM audit_events ORDER BY seq_id ASC"
+            self.statements.append(" ".join(sql.split()))
+            assert sql == (
+                "SELECT COUNT(*) AS total_rows, "
+                "COALESCE(MAX(seq_id), 0) AS max_seq_id FROM audit_events"
+            )
             return FreshCursor()
 
         def close(self):
@@ -432,6 +439,9 @@ def test_ledger_verify_chain_reconnects_once_for_expired_turso_read(monkeypatch)
     assert ledger.verify_chain() == (True, 0, None)
     assert stale.closed is True
     assert ledger._connection is fresh
+    assert fresh.statements == [
+        "SELECT COUNT(*) AS total_rows, COALESCE(MAX(seq_id), 0) AS max_seq_id FROM audit_events"
+    ]
     assert calls == [("libsql://primary.example.turso.io", "test-token", "DEFERRED")]
 
 
