@@ -56,7 +56,7 @@ def _request(client: TestClient, prompt: str, raw_key: str) -> Any:
 def test_create_app_rejects_tenant_policy_names_not_used_by_runtime(
     tmp_path: Path, policy_pack: str
 ) -> None:
-    cfg = _build_settings(tmp_path / "invalid-policy-name.db")
+    cfg, _raw_key = _build_settings(tmp_path / "invalid-policy-name.db")
     tenant = next(iter(cfg.tenants.values()))
     tenant.policy_pack = policy_pack
 
@@ -143,7 +143,7 @@ def test_p2_pre_execution_audit_failure_prevents_upstream_execution(
     monkeypatch.setattr(app.state.audit_ledger, "record", fail_audit_append)
 
     with TestClient(app, raise_server_exceptions=False) as client:
-        response = _request(client, "Routine dispatch status")
+        response = _request(client, "Routine dispatch status", raw_key)
 
     assert response.status_code == 503
     assert response.json()["detail"]["vector"] == "audit.pre_execution_unavailable"
