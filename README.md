@@ -87,7 +87,7 @@ The production API is intentionally configured without public interactive OpenAP
 | /v1/audit/verify | GET | Audit-chain verification. |
 | /v1/audit/export | GET | Audit export. |
 | /healthz | GET / HEAD | Service liveness status. |
-| /readyz | GET / HEAD | Service readiness status. |
+| /readyz | GET / HEAD | Service readiness status and runtime release version. |
 | /version | GET | Build metadata, including commit and environment; it does not return the release number. |
 | /metrics | GET | Administrative metrics. |
 
