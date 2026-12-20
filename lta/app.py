@@ -1223,7 +1223,12 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         # Bind write-ahead evidence to the exact sanitized messages dispatched
         # to the provider, not the original pre-redaction request payload.
         sanitized_payload_digest = hashlib.sha256(
-            "\n".join(m["content"] for m in sanitized_messages).encode("utf-8")
+            json.dumps(
+                sanitized_messages,
+                sort_keys=True,
+                separators=(",", ":"),
+                ensure_ascii=False,
+            ).encode("utf-8")
         ).hexdigest()
 
         # Durable write-ahead audit marker: provider execution is forbidden
