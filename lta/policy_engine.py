@@ -6,6 +6,8 @@ import html as _html
 from pathlib import Path
 import re
 import unicodedata
+
+import yaml
 import urllib.parse as _urlparse
 from typing import Any
 
@@ -164,7 +166,6 @@ def _parse_simple_yaml_dict(
         return None
     if strict:
         try:
-            import yaml  # type: ignore[import-not-found]
             parsed = yaml.safe_load(stripped)
         except Exception as exc:
             raise ValueError("Policy file is not valid YAML/JSON") from exc
@@ -334,9 +335,13 @@ class PolicyEngine:
                     )
                 continue
             if name in self._packs:
-                raise ValueError(
-                    f"Duplicate security policy pack name '{name}' in '{p.name}'"
-                )
+                if self.require_packs:
+                    raise ValueError(
+                        f"Duplicate security policy pack name '{name}' in '{p.name}'"
+                    )
+                # Non-strict compatibility mode keeps the first deterministic
+                # definition rather than allowing a later file to replace it.
+                continue
             pack_entry = dict(data)
             pack_entry["name"] = name
             pack_entry["version"] = str(data.get("version") or "2.4.0")
