@@ -6,6 +6,7 @@ production credentials, external providers, and remote audit stores.
 from __future__ import annotations
 
 import hashlib
+import json
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -189,7 +190,36 @@ def test_p2_success_audit_append_failure_does_not_return_success(
     dispatched_messages = upstream_calls[0]["messages"]
     assert "[REDACTED_EMAIL]" in dispatched_messages[0]["content"]
     expected_digest = hashlib.sha256(
-        "\n".join(message["content"] for message in dispatched_messages).encode("utf-8")
+        json.dumps(
+            dispatched_messages,
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+        ).encode("utf-8")
     ).hexdigest()
     assert len(pending_events) == 1
     assert pending_events[0]["raw_payload_for_digest"] == expected_digest
+
+
+
+def test_canonical_message_digest_preserves_message_boundaries() -> None:
+    first = [
+        {"role": "user", "content": "alpha\\nbeta"},
+        {"role": "user", "content": "gamma"},
+    ]
+    second = [
+        {"role": "user", "content": "alpha"},
+        {"role": "user", "content": "beta\\ngamma"},
+    ]
+
+    def digest(messages: list[dict[str, str]]) -> str:
+        return hashlib.sha256(
+            json.dumps(
+                messages,
+                sort_keys=True,
+                separators=(",", ":"),
+                ensure_ascii=False,
+            ).encode("utf-8")
+        ).hexdigest()
+
+    assert digest(first) != digest(second)
