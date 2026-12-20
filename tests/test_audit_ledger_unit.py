@@ -365,3 +365,19 @@ def test_tenant_scoped_verification_checks_interleaved_global_chain(
         assert error == "Hash mismatch at seq_id=2"
     finally:
         ledger.close()
+
+
+
+def test_verify_chain_processes_multiple_bounded_pages(tmp_path: Path) -> None:
+    ledger = AuditLedger(f"sqlite:///{tmp_path / 'paged-chain.db'}")
+    try:
+        for index in range(505):
+            ledger.record(
+                tenant_id="tenant-a" if index % 2 == 0 else "tenant-b",
+                payload={"event": index},
+            )
+
+        assert ledger.verify_chain() == (True, 505, None)
+        assert ledger.verify_chain(tenant_id="tenant-a") == (True, 253, None)
+    finally:
+        ledger.close()
