@@ -213,7 +213,8 @@ def test_reload_skips_empty_and_nameless_yaml_files(tmp_path: Path) -> None:
         {"name": "valid_pack", "version": "2.4.1"},
     )
 
-    engine = PolicyEngine(tmp_path)
+    # This test explicitly exercises the non-strict compatibility loader.
+    engine = PolicyEngine(tmp_path, require_packs=False)
     assert list(engine.packs.keys()) == ["valid_pack"]
     assert engine.get_pack("valid_pack").version == "2.4.1"
 
