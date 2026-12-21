@@ -1,0 +1,71 @@
+name: Promptfoo Adversarial Evaluation
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  promptfoo-eval:
+    name: Promptfoo deterministic adversarial checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      LTA_BASE_URL: ${{ vars.LTA_BASE_URL || 'https://api.truvell.live' }}
+      LTA_API_KEY: ${{ secrets.LTA_API_KEY }}
+      PROMPTFOO_API_KEY: ${{ secrets.PROMPTFOO_API_KEY }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Check required credentials
+        id: credentials
+        shell: bash
+        run: |
+          if [[ -z "$LTA_API_KEY" || -z "$PROMPTFOO_API_KEY" ]]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Promptfoo evaluation skipped: configure LTA_API_KEY and PROMPTFOO_API_KEY repository secrets."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up Node.js
+        if: steps.credentials.outputs.configured == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Install Promptfoo
+        if: steps.credentials.outputs.configured == 'true'
+        run: npm install --global promptfoo
+
+      - name: Authenticate Promptfoo
+        if: steps.credentials.outputs.configured == 'true'
+        env:
+          PROMPTFOO_API_KEY: ${{ secrets.PROMPTFOO_API_KEY }}
+        run: promptfoo auth login --host https://www.promptfoo.app --api-key "$PROMPTFOO_API_KEY"
+
+      - name: Run deterministic adversarial evaluation
+        if: steps.credentials.outputs.configured == 'true'
+        env:
+          LTA_BASE_URL: ${{ vars.LTA_BASE_URL || 'https://api.truvell.live' }}
+          LTA_API_KEY: ${{ secrets.LTA_API_KEY }}
+        run: promptfoo eval --config promptfooconfig.yaml --output promptfoo-results.json --no-progress-bar
+
+      - name: Upload Promptfoo evidence
+        if: always() && steps.credentials.outputs.configured == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: promptfoo-adversarial-evidence
+          path: promptfoo-results.json
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Report skipped evaluation
+        if: steps.credentials.outputs.configured != 'true'
+        run: |
+          echo "Promptfoo evaluation was not executed because one or both required repository secrets are missing."
+          echo "This job is intentionally non-blocking until credentials are configured."
