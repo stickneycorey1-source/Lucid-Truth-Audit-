@@ -2,6 +2,18 @@
 
 All notable changes to Truvell / Lucid-Truth-Audit are recorded here. Dates are UTC where known.
 
+## [Unreleased] — v2.4.3 candidate
+
+- Require durable pre-execution audit intent (`EXECUTE_PENDING` write-ahead audit event) before upstream provider calls (PR #84: `fix: require durable audit intent before provider execution`).
+- Fail closed with HTTP `503` / `audit.pre_execution_unavailable` if the pre-execution audit append fails.
+- Enforce global hash-chain verification even for tenant-scoped audit queries.
+- Reject missing, malformed, empty, duplicate, or unconfigured policy packs and duplicate tenant credentials during startup validation.
+- Add regression coverage for the pre-execution audit gate, hash-chain verification, and startup validation rules.
+- Known limitation: if the final outcome audit append fails after provider execution, the external side effect cannot be rolled back.
+- Prepare candidate release notes and target runtime version bump to `2.4.3`; Production remains on `v2.4.2` until post-deploy verification completes.
+
+See [v2.4.3 release candidate notes](docs/RELEASE_NOTES_v2.4.3.md).
+
 ## [2.4.2] — production release, 2026-12-19
 
 - Harden Unicode prompt-injection canonicalization against selected invisible/bidirectional characters, compatibility forms, homoglyphs, leetspeak variants, and supported decoded representations.
