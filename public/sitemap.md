@@ -2,6 +2,8 @@
 
 **Current production release:** v2.4.2 (verified 2026-12-19).
 
+**Release candidate:** v2.4.3 candidate — see [docs/RELEASE_NOTES_v2.4.3.md](docs/RELEASE_NOTES_v2.4.3.md); Production baseline remains v2.4.2.
+
 ## Public website
 
 - [Home](https://truvell.live/)

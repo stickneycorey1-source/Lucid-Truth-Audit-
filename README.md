@@ -35,7 +35,7 @@ Truvell is built around a straightforward principle:
 - **Current production version:** 2.4.2
 - **Production environment:** [api.truvell.live](https://api.truvell.live/)
 - **Release state:** v2.4.2 is deployed to production. The deployed Render commit matches GitHub `main`.
-
+- **Next release 2.4.3 (candidate):** `main` is ahead of the deployed Production `2.4.2` release by PR #84 (`fix: require durable audit intent before provider execution`). See [docs/RELEASE_NOTES_v2.4.3.md](docs/RELEASE_NOTES_v2.4.3.md).
 Live, read-only production checks on 2026-12-19 confirmed healthy service and readiness responses and the expected runtime version. The hosting platform reported the production deployment as live and aligned with GitHub `main` at the time of verification. These are point-in-time observations, not an uptime guarantee, independent certification, or legal conformity assessment.
 
 ## What it does
@@ -49,7 +49,7 @@ Live, read-only production checks on 2026-12-19 confirmed healthy service and re
 | Output inspection | Policy checks on model output before returning a governed response. |
 | Policy catalogue | Four configured policy domains: general enterprise, finance/PCI, healthcare/HIPAA, and logistics/FMCSA. |
 | Provider mediation | Configurable provider adapters and mock/test provider support. |
-| Audit evidence | Append-oriented audit records, chain verification, and HMAC audit/checkpoint facilities when configured. |
+| Audit evidence | Append-oriented audit records, chain verification, and HMAC audit/checkpoint facilities when configured.  (v2.4.3 candidate adds a pre-execution durable `EXECUTE_PENDING` audit intent gate before provider calls, failing closed with HTTP `503` on append failure.)|
 | Shadow ingestion | Separate shadow event ingestion path, distinct from active request enforcement. |
 | Operations | Health, readiness, version, metrics, dashboard, and simulator surfaces. |
 

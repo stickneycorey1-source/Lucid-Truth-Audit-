@@ -1,4 +1,4 @@
-# Truvell architecture — v2.4.2 candidate
+# Truvell architecture — v2.4.3 candidate
 
 ## System purpose
 
@@ -36,7 +36,11 @@ Normalization and configured policy evaluation
   |-- configured sensitive-data detection/redaction
   |-- policy decision
   v
-Configured provider path (guard/chat) OR shadow evaluation
+Pre-execution durable audit intent gate
+  |-- append EXECUTE_PENDING intent record before upstream execution
+  |-- fail closed with HTTP 503 / audit.pre_execution_unavailable if append fails
+  v
+  Configured provider path (guard/chat) OR shadow evaluation
   v
 Output-boundary evaluation and configured redaction
   v
@@ -44,6 +48,8 @@ Audit record, provenance metadata, metrics, response
 ~~~
 
 This is a logical overview, not a promise that every endpoint traverses every stage. The shadow endpoint has a distinct path and does not call an upstream model.
+
+Before upstream provider execution, the pre-execution durable audit intent gate appends an `EXECUTE_PENDING` intent record to the audit ledger. If that append fails, the gateway fails closed with HTTP `503` / `audit.pre_execution_unavailable` and does not invoke the upstream provider.
 
 ## Major components
 

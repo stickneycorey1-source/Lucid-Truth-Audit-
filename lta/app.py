@@ -1,4 +1,4 @@
-"""Truvell (v2.4.2) FastAPI enterprise AI security & compliance gateway."""
+"""Truvell (v2.4.3) FastAPI enterprise AI security & compliance gateway."""
 
 from __future__ import annotations
 
@@ -43,7 +43,7 @@ from lta.intake import build_intake_router
 
 logger = logging.getLogger("lta.app")
 
-LTA_VERSION = "2.4.2"
+LTA_VERSION = "2.4.3"
 
 
 def _configure_lta_logging() -> None:

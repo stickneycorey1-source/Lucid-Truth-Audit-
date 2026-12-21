@@ -24,6 +24,7 @@ A healthy liveness endpoint alone does not establish dependency readiness. A rea
 - **HMAC audit not ready:** inspect the dedicated HMAC store and key configuration without exposing key material.
 - **rate limiter not ready:** inspect Redis/shared backend connectivity and configured fail-closed behavior.
 - **policies not loaded:** inspect policy-pack files, parsing errors, and deployment artifact contents.
+- **pre-execution audit write failures (`503` / `audit.pre_execution_unavailable`):** the gateway failed closed before upstream provider execution because the durable `EXECUTE_PENDING` intent record could not be appended; inspect `/readyz` ledger/database status, audit database connectivity, write permissions/quota, schema state, and append errors in application logs.
 
 Do not disable a failed security dependency simply to force a green readiness result.
 

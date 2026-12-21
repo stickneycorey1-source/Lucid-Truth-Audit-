@@ -2,6 +2,8 @@
 
 **Current production release:** v2.4.2. Production health, readiness, and runtime-version checks were completed on 2026-12-19.
 
+**Release candidate:** v2.4.3 candidate is documented in [docs/RELEASE_NOTES_v2.4.3.md](docs/RELEASE_NOTES_v2.4.3.md); Production baseline remains v2.4.2.
+
 ## What the project is
 
 Truvell (Lucid-Truth-Audit, LTA) is a Python/FastAPI application gateway and evidence service for software that uses large language models. It applies authentication, request validation, configurable policy checks, tenant-aware access, audit metadata, and governance record APIs around selected application traffic.

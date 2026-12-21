@@ -1,4 +1,4 @@
-# API Reference — Truvell / LTA v2.4.2 candidate
+# API Reference — Truvell / LTA v2.4.2 candidate (updated for v2.4.3 candidate; Production baseline: v2.4.2)
 
 Base URL: `https://api.truvell.live`
 
@@ -22,7 +22,7 @@ API-key principal IDs identify configured credentials, not verified natural pers
 | POST | `/v1/chat/completions` | Tenant | OpenAI-style chat-completions request through the configured provider and policy pipeline |
 | POST | `/v1/shadow/ingest` | Shadow credential | Evaluates a submitted prompt, hashes it, and records the digest and associated metadata; responds 202 |
 
-The guard and chat-completions routes accept optional `X-LTA-Policy` and `X-LTA-Provider` headers. Authorization rules in the running code determine whether overrides are accepted.
+The guard and chat-completions routes accept optional `X-LTA-Policy` and `X-LTA-Provider` headers. Authorization rules in the running code determine whether overrides are accepted. In the v2.4.3 candidate, if pre-execution audit persistence fails, protected execution routes return HTTP `503` with `audit.pre_execution_unavailable`.
 
 ### Shadow-ingestion response
 

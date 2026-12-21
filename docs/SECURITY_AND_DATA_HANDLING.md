@@ -6,6 +6,11 @@ The codebase includes controls for tenant authentication and role separation, re
 
 These controls are defense in depth. They do not guarantee detection of every attack, correct classification of every sensitive datum, or compliance with a legal framework.
 
+### Pre-execution audit gate and startup validation (PR #84)
+
+- **Pre-execution durable audit intent gate:** Before invoking an upstream provider, the gateway appends a durable `EXECUTE_PENDING` intent record. If the audit write fails, the request fails closed with HTTP `503` / `audit.pre_execution_unavailable` and upstream provider execution is prevented.
+- **Stricter startup validation:** Startup rejects missing, malformed, empty, duplicate, or unconfigured policy packs as well as duplicate tenant credentials.
+
 ## Threat assumptions
 
 Treat the following as untrusted:
