@@ -1,12 +1,12 @@
-# Truvell v2.4.3 — patch release candidate
+# Truvell v2.4.3 — patch release
 
-**Status:** Release candidate; not yet published, tagged, or deployed to production.
+**Status:** Patch release (tagged and published on GitHub; live production deployment verification pending).
 **Current production baseline:** `v2.4.2`
 **Target runtime version:** `2.4.3`
 
 ## Summary
 
-This patch release candidate packages PR #84 (`fix: require durable audit intent before provider execution`), strengthening pre-execution audit durability, hash-chain verification scope, and startup configuration validation. Production remains on `v2.4.2` until post-deploy verification is complete.
+This patch release packages PR #84 (`fix: require durable audit intent before provider execution`), strengthening pre-execution audit durability, hash-chain verification scope, and startup configuration validation. Production remains on `v2.4.2` until post-deploy verification is complete.
 
 ## Security and reliability changes
 

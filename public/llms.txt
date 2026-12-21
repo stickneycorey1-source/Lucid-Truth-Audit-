@@ -4,7 +4,7 @@
 
 Current production evidence (2026-12-19): Truvell v2.4.2 is reported live. Read-only production checks reported healthy service and readiness responses and the expected runtime version. The hosting platform reported the deployment live and aligned with the main branch at verification time. These are point-in-time observations only; they do not establish continuous availability, multi-instance resilience, backup recovery, independent security certification, or legal conformity. The public OpenAPI schema remains disabled by design; use the maintained Markdown API reference.
 
-Release candidate: Truvell v2.4.3 candidate is documented in [docs/RELEASE_NOTES_v2.4.3.md](docs/RELEASE_NOTES_v2.4.3.md); Production baseline remains v2.4.2.
+Latest GitHub release: Truvell v2.4.3 is tagged and published as Latest on GitHub ([docs/RELEASE_NOTES_v2.4.3.md](docs/RELEASE_NOTES_v2.4.3.md)); live production deployment verification is pending and v2.4.2 remains the last verified production baseline.
 
 The interactive OpenAPI schema endpoint remains disabled by design; use the maintained Markdown [API reference](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/API_REFERENCE.md).
 
