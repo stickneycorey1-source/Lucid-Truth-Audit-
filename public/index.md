@@ -12,7 +12,7 @@ softwareVersion: 2.4.2
 
 **Current production release: v2.4.2** — deployed and verified through read-only production health, readiness, and runtime-version checks on 2026-12-19. The hosting platform reported the deployment live and aligned with GitHub `main` at verification time.
 
-**Release candidate: v2.4.3** — Production baseline remains v2.4.2; see [docs/RELEASE_NOTES_v2.4.3.md](docs/RELEASE_NOTES_v2.4.3.md).
+**Latest GitHub release: v2.4.3** — tagged and published as Latest on GitHub; live production deployment verification is pending and v2.4.2 remains the last verified production baseline. See [docs/RELEASE_NOTES_v2.4.3.md](docs/RELEASE_NOTES_v2.4.3.md).
 
 ## Platform capabilities
 
