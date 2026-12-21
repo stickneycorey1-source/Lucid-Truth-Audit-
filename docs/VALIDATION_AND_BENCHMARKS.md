@@ -3,7 +3,7 @@
 ## Current production verification — 2026-12-19
 
 **Production runtime version at verification:** 2.4.2  
-**Deployment status:** Reported live by the hosting platform and aligned with GitHub `main` at verification time. Note: This 2026-12-19 production verification of v2.4.2 predates PR #84 and the v2.4.3 candidate.
+**Deployment status:** Reported live by the hosting platform and aligned with GitHub `main` at verification time. Note: This 2026-12-19 production verification of v2.4.2 (last verified production baseline) predates PR #84 and v2.4.3 (tagged and published as Latest on GitHub; live production deployment verification pending).
 
 Read-only production checks confirmed the expected healthy service, readiness, and runtime-version responses. The release PR and its configured GitHub Actions checks provide separate source-control validation evidence; the deployment and endpoint observations are point-in-time records.
 
