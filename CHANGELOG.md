@@ -2,12 +2,17 @@
 
 All notable changes to Truvell / Lucid-Truth-Audit are recorded here. Dates are UTC where known.
 
-## [Unreleased] — v2.4.2 candidate
+## [2.4.2] — production release, 2026-12-19
 
 - Harden Unicode prompt-injection canonicalization against selected invisible/bidirectional characters, compatibility forms, homoglyphs, leetspeak variants, and supported decoded representations.
 - Add regression tests for Unicode-obfuscated injection attempts.
 - Expand product documentation, API guidance, deployment instructions, security/data-handling notes, governance boundaries, operations runbook, and pricing proposal.
 - Align runtime version reporting and tests with v2.4.2.
+- Deploy production release on the verified production commit.
+- Complete read-only production health, readiness, and version checks on 2026-12-19; all returned the expected healthy service/release state.
+- Confirm the hosting platform reported the production deployment live and aligned with GitHub `main` at verification time.
+
+See [v2.4.2 release record](docs/RELEASE_NOTES_v2.4.2.md).
 
 ## [2.4.1] — production baseline, 2026-12-18
 

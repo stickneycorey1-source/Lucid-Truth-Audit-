@@ -1,45 +1,50 @@
 # Truvell — Expanded project context
 
+**Current production release:** v2.4.2. Production health, readiness, and runtime-version checks were completed on 2026-12-19.
+
 ## What the project is
 
-Truvell (LTA) is a Python/FastAPI application gateway and evidence service for software that uses large language models. It applies authentication, request validation, configurable policy checks, tenant-aware access, audit metadata, and governance record APIs around selected application traffic.
+Truvell (Lucid-Truth-Audit, LTA) is a Python/FastAPI application gateway and evidence service for software that uses large language models. It applies authentication, request validation, configurable policy checks, tenant-aware access, audit metadata, and governance record APIs around selected application traffic.
 
 ## Runtime capabilities
 
 - API-key authentication and tenant/admin authorization.
-- Request validation, normalization, policy evaluation, and configured redaction.
+- Request validation, Unicode canonicalization, policy evaluation, and configured redaction.
 - Authenticated guard and chat-completions routes.
 - Optional shadow ingestion that stores a digest and metadata rather than the raw prompt.
 - Tenant-scoped rate limits, with optional shared Redis.
 - SHA-256 hash-linked audit records and chain verification.
 - Optional HMAC event records and checkpoints.
 - Governance inventory, version, requirement-catalogue, and applicability-assessment APIs.
-- Health, readiness, and Prometheus metrics endpoints.
+- Health, readiness, runtime-version, and Prometheus metrics endpoints.
 
 Capabilities depend on endpoint and deployment configuration. They do not guarantee that model outputs are true or safe.
 
-## Storage
+## Production status and storage boundaries
 
-Production storage mode and durability must be verified from the active hosting and database configuration. The /readyz response reports dependency health; it does not disclose backend topology, multi-instance write safety, backup restoration, or disaster-recovery acceptance. Do not infer the effective production database solely from a source blueprint or historical preview test.
+Read-only production checks on 2026-12-19 returned healthy service and readiness responses and the expected runtime version, 2.4.2. The hosting platform reported the deployment live and aligned with GitHub `main` at verification time.
 
-## Latest production evidence — 2026-12-18
+The readiness response reports dependency health; it does not independently establish backend topology, multi-instance write safety, backup restoration, or disaster-recovery acceptance. One Render instance is reported. Do not infer durability or high availability from a healthy readiness response.
 
-- Render deployment dep-dciebjvb9u1s73d5il70 completed successfully and is live on commit 715f20e80f73b9f5253cc1c63c9aa3e1b927fdb9.
-- The production /version endpoint reported commit 715f20e and environment production.
-- Read-only checks on api.truvell.live and the Render service returned /healthz HTTP 200.
-- /readyz returned ready=true, database_ok=true, ledger_ok=true, hmac_audit_ok=true, rate_limiter_ok=true, rate_limiter_shared=true, and policies_loaded=4.
-- These are point-in-time observations, not a service-level availability guarantee.
-- One running Render instance has been reported; this check does not establish multi-instance availability, disaster recovery, or backup restoration.
-- Public /openapi.json returns HTTP 404 by design; use the maintained Markdown API reference.
+## Latest production evidence — 2026-12-19
+
+- Production runtime version reported: 2.4.2.
+- Health and readiness endpoints returned the expected healthy service state.
+- The hosting platform reported the deployment live and aligned with GitHub `main` at verification time.
+- The production readiness response reported database, ledger, HMAC audit, and shared rate-limiter checks healthy, with four policy packs loaded at verification time.
+- Public `/openapi.json` remains disabled by design; use the maintained Markdown API reference.
 - No independent security certification or regulatory conformity assessment is claimed.
+
+These are point-in-time observations, not a service-level availability or durability guarantee.
 
 ## What the evidence does not establish
 
-- One-instance concurrency does not establish multi-instance write safety.
+- One-instance operation does not establish multi-instance write safety.
 - CI success does not establish live Turso behavior or production durability.
-- Render deploy status does not prove endpoint health or effective storage configuration.
-- Hash-chain validity does not prove the truth, completeness, source authority, or legality of the recorded data.
+- Hosting deployment status does not prove endpoint health or effective storage configuration.
+- Hash-chain validity does not prove the truth, completeness, source authority, or legality of recorded data.
 - No performance claims should be inferred from functional test results.
+- Truvell does not certify EU AI Act compliance or replace legal review.
 
 ## Primary links
 
@@ -47,13 +52,15 @@ Production storage mode and durability must be verified from the active hosting 
 - Health: https://api.truvell.live/healthz
 - Readiness: https://api.truvell.live/readyz
 - Version: https://api.truvell.live/version
-
 - Website: https://truvell.live/
+- XML sitemap: https://truvell.live/sitemap.xml
+- Markdown sitemap: https://truvell.live/sitemap.md
 - Repository: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-
 - README: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/README.md
 - API reference: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/API_REFERENCE.md
 - Architecture: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/ARCHITECTURE.md
 - Validation and benchmarks: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/VALIDATION_AND_BENCHMARKS.md
+- v2.4.2 release record: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/RELEASE_NOTES_v2.4.2.md
 - Turso guide: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/TURSO_REMOTE_STORAGE.md
 - Turso validation: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/TURSO_REMOTE_STORAGE_VALIDATION.md
 - Release gates: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/issues/50

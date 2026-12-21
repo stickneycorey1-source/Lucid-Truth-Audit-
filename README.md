@@ -5,12 +5,11 @@
 ### Evidence before assurance. Verification before claims.
 
 **Enterprise AI Security & Compliance Gateway**  
-*Lucid-Truth-Audit (LTA) · Production 2.4.1 · Next release 2.4.2*
+*Lucid-Truth-Audit (LTA) · Production 2.4.2*
 
 [![Agent Ready](https://agent-ready.dev/api/badge/truvell.live)](https://agent-ready.dev/scan/MgmCQxNLDF)
 [![CI](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/ci.yml/badge.svg)](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions)
-[![Production](https://img.shields.io/badge/production-v2.4.1-0f766e?style=flat-square)](https://api.truvell.live/version)
-[![Next release](https://img.shields.io/badge/next_release-v2.4.2-64748b?style=flat-square)](docs/RELEASE_NOTES_v2.4.2.md)
+[![Production](https://img.shields.io/badge/production-v2.4.2-0f766e?style=flat-square)](docs/RELEASE_NOTES_v2.4.2.md)
 [![License](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Security Policy](https://img.shields.io/badge/security-policy-informational?style=flat-square)](SECURITY.md)
 [![Pricing](https://img.shields.io/badge/pricing-proposal_only-lightgrey?style=flat-square)](docs/PRICING.md)
@@ -33,13 +32,11 @@ Truvell is built around a straightforward principle:
 
 ### Release status
 
-- **Current production version:** 2.4.1
-- **Current production commit:** 715f20e80f73b9f5253cc1c63c9aa3e1b927fdb9
+- **Current production version:** 2.4.2
 - **Production environment:** [api.truvell.live](https://api.truvell.live/)
-- **Next planned patch:** 2.4.2 — Unicode prompt-injection canonicalization hardening and documentation refresh.
-- **Release state:** 2.4.2 is a candidate until its PR checks, review, merge, deployment, and runtime verification are complete.
+- **Release state:** v2.4.2 is deployed to production. The deployed Render commit matches GitHub `main`.
 
-Live, read-only checks on the current production deployment returned ready=true, with database, ledger, HMAC audit, and shared rate-limiter checks healthy and four policy packs loaded. The /version endpoint reported commit 715f20e. These are point-in-time observations, not an uptime guarantee or certification.
+Live, read-only production checks on 2026-12-19 confirmed healthy service and readiness responses and the expected runtime version. The hosting platform reported the production deployment as live and aligned with GitHub `main` at the time of verification. These are point-in-time observations, not an uptime guarantee, independent certification, or legal conformity assessment.
 
 ## What it does
 
@@ -89,9 +86,9 @@ The production API is intentionally configured without public interactive OpenAP
 | /v1/policies | GET | Authenticated policy catalogue. |
 | /v1/audit/verify | GET | Audit-chain verification. |
 | /v1/audit/export | GET | Audit export. |
-| /healthz | GET / HEAD | Liveness and version response. |
-| /readyz | GET / HEAD | Dependency readiness response. |
-| /version | GET | Runtime commit and environment. |
+| /healthz | GET / HEAD | Service liveness status. |
+| /readyz | GET / HEAD | Service readiness status and runtime release version. |
+| /version | GET | Build metadata, including commit and environment; it does not return the release number. |
 | /metrics | GET | Administrative metrics. |
 
 Additional product and agent-discovery routes include /, /index.md, /glossary, /glossary.md, /dashboard, /simulator, /llms.txt, /llms-full.txt, /AGENTS.md, and sitemap/robots resources. Their exact content can evolve with the deployed application.
@@ -173,7 +170,7 @@ Commercial pricing remains a **proposal**, not an active checkout or binding off
 | [Contributing](CONTRIBUTING.md) | Change, test, and review requirements. |
 | [Security policy](SECURITY.md) | Vulnerability reporting and security notes. |
 | [Changelog](CHANGELOG.md) | Version history. |
-| [Release notes 2.4.2](docs/RELEASE_NOTES_v2.4.2.md) | Candidate release scope and gates. |
+| [Release notes 2.4.2](docs/RELEASE_NOTES_v2.4.2.md) | Deployed patch summary and production verification record. |
 | [License](LICENSE) | Apache License 2.0. |
 | [Trademark notes](TRADEMARKS.md) | Product-name and brand-use boundaries. |
 
@@ -184,6 +181,8 @@ Commercial pricing remains a **proposal**, not an active checkout or binding off
 - Repository: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-
 - Releases: https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/releases
 - Agent Ready scan: https://agent-ready.dev/scan/MgmCQxNLDF
+
+The Agent Ready badge is served by a third-party service. Displaying it may cause a request to that service; review its privacy terms if this matters to your environment.
 
 ## License
 

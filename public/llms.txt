@@ -2,7 +2,7 @@
 
 > Evidence-oriented AI security and governance gateway for applications using large language models. LTA provides authenticated request controls, policy evaluation, tenant-scoped governance records, and verifiable audit metadata.
 
-Current production evidence (2026-12-18): Truvell is live on commit 715f20e80f73b9f5253cc1c63c9aa3e1b927fdb9, runtime version 2.4.1. Render deployment dep-dciebjvb9u1s73d5il70 completed successfully. Read-only checks on api.truvell.live and the Render service returned /healthz HTTP 200 and /readyz ready=true with database, ledger, HMAC audit, and rate limiter checks true, shared rate limiting true, and four policy packs loaded. This is point-in-time evidence only; it does not establish multi-instance resilience, backup recovery, or certification. Public /openapi.json returns 404 by design; use the maintained Markdown API reference.
+Current production evidence (2026-12-19): Truvell v2.4.2 is reported live. Read-only production checks reported healthy service and readiness responses and the expected runtime version. The hosting platform reported the deployment live and aligned with the main branch at verification time. These are point-in-time observations only; they do not establish continuous availability, multi-instance resilience, backup recovery, independent security certification, or legal conformity. The public OpenAPI schema remains disabled by design; use the maintained Markdown API reference.
 
 The interactive OpenAPI schema endpoint remains disabled by design; use the maintained Markdown [API reference](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/API_REFERENCE.md).
 
@@ -35,7 +35,6 @@ Important limit: a hash or signature can support integrity verification but cann
 - [XML sitemap](https://truvell.live/sitemap.xml)
 - [Markdown sitemap](https://truvell.live/sitemap.md)
 - [Homepage Markdown mirror](https://truvell.live/index.md)
-
 
 ## Current production endpoints
 
