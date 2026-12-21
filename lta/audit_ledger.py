@@ -549,21 +549,47 @@ class AuditLedger:
             self._check_open()
             self._ensure_schema()
 
-            def _load_rows(conn: Any) -> Any:
-                if tenant_id:
-                    return conn.execute(
-                        "SELECT * FROM audit_events WHERE tenant_id = ? ORDER BY seq_id ASC",
-                        (tenant_id,),
-                    ).fetchall()
+            def _load_bounds(conn: Any) -> Any:
                 return conn.execute(
-                    "SELECT * FROM audit_events ORDER BY seq_id ASC"
-                ).fetchall()
+                    "SELECT COUNT(*) AS total_rows, "
+                    "COALESCE(MAX(seq_id), 0) AS max_seq_id FROM audit_events"
+                ).fetchone()
 
-            rows = self._read_with_reconnect(_load_rows)
+            bounds = self._read_with_reconnect(_load_bounds)
+            total_rows = int(bounds["total_rows"])
+            max_seq_id = int(bounds["max_seq_id"])
 
+        def _iter_rows() -> Any:
+            # Verify the one global chain in bounded keyset pages. Tenant-only
+            # filtering would skip interleaved links; an unbounded fetchall()
+            # would let a large ledger exhaust process memory.
+            last_seq_id = 0
+            page_size = 500
+            while last_seq_id < max_seq_id:
+                def _load_page(conn: Any) -> Any:
+                    return conn.execute(
+                        "SELECT * FROM audit_events "
+                        "WHERE seq_id > ? AND seq_id <= ? "
+                        "ORDER BY seq_id ASC LIMIT ?",
+                        (last_seq_id, max_seq_id, page_size),
+                    ).fetchall()
+
+                # Serialize page reads against appends and other verification
+                # calls that share this connection.
+                with self._lock:
+                    page = self._read_with_reconnect(_load_page)
+                if not page:
+                    break
+                for page_row in page:
+                    last_seq_id = int(page_row["seq_id"])
+                    yield page_row
+
+        scoped_count = 0
         expected_prev = self.GENESIS_HASH
-        for idx, row in enumerate(rows):
-            if tenant_id is None and row["prev_hash"] != expected_prev:
+        for idx, row in enumerate(_iter_rows()):
+            if tenant_id is None or str(row["tenant_id"]) == tenant_id:
+                scoped_count += 1
+            if row["prev_hash"] != expected_prev:
                 return False, idx, f"Broken prev_hash link at seq_id={row['seq_id']}"
             try:
                 parsed_payload = json.loads(row["payload_json"])
@@ -588,11 +614,11 @@ class AuditLedger:
                         )
                         expected_pj_sha = hashlib.sha256(exact_bytes).hexdigest()
                         if expected_pj_sha != pj_sha:
-                            return False, len(rows), int(row["seq_id"])
+                            return False, total_rows, int(row["seq_id"])
                     elif binding_version == 2:
-                        return False, len(rows), int(row["seq_id"])
+                        return False, total_rows, int(row["seq_id"])
                 except Exception:
-                    return False, len(rows), int(row["seq_id"])
+                    return False, total_rows, int(row["seq_id"])
 
             if binding_version == 2:
                 provenance_digest = str(pj_sha)
@@ -640,7 +666,7 @@ class AuditLedger:
                     return False, idx, f"Hash mismatch at seq_id={row['seq_id']}"
             expected_prev = str(row["entry_hash"])
 
-        return True, len(rows), None
+        return True, scoped_count, None
 
     def export_jsonl(
         self,

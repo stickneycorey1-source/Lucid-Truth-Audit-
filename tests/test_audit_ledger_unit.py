@@ -330,3 +330,54 @@ def test_provenance_digest_recalculation_cannot_forge_entry_hash(tmp_path: Path)
         assert error is not None
     finally:
         ledger.close()
+
+
+
+def test_tenant_scoped_verification_checks_interleaved_global_chain(
+    tmp_path: Path,
+) -> None:
+    """Tenant filtering must not skip shared-chain links from other tenants."""
+    db_file = tmp_path / "tenant-scoped-chain.db"
+    ledger = AuditLedger(f"sqlite:///{db_file}")
+    try:
+        first = ledger.record(tenant_id="tenant-a", payload={"event": 1})
+        ledger.record(tenant_id="tenant-b", payload={"event": 2})
+        third = ledger.record(tenant_id="tenant-a", payload={"event": 3})
+
+        assert third.prev_hash != first.entry_hash
+        assert ledger.verify_chain(tenant_id="tenant-a") == (True, 2, None)
+
+        # Corrupt the interleaved tenant-b row. A tenant-a-only row query would
+        # skip this record and falsely report success despite a broken global link.
+        conn = sqlite3.connect(str(db_file))
+        try:
+            conn.execute(
+                "UPDATE audit_events SET entry_hash = ? WHERE seq_id = 2",
+                ("f" * 64,),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        valid, checked_count, error = ledger.verify_chain(tenant_id="tenant-a")
+        assert valid is False
+        assert checked_count == 1
+        assert error == "Hash mismatch at seq_id=2"
+    finally:
+        ledger.close()
+
+
+
+def test_verify_chain_processes_multiple_bounded_pages(tmp_path: Path) -> None:
+    ledger = AuditLedger(f"sqlite:///{tmp_path / 'paged-chain.db'}")
+    try:
+        for index in range(505):
+            ledger.record(
+                tenant_id="tenant-a" if index % 2 == 0 else "tenant-b",
+                payload={"event": index},
+            )
+
+        assert ledger.verify_chain() == (True, 505, None)
+        assert ledger.verify_chain(tenant_id="tenant-a") == (True, 253, None)
+    finally:
+        ledger.close()

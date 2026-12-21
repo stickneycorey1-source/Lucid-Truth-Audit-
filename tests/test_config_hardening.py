@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import secrets
 
 import pytest
 
@@ -219,3 +220,26 @@ def test_test_api_key_adds_separate_low_privilege_tenant(monkeypatch: pytest.Mon
     assert test_tenant.role == "client"
     assert test_tenant.provider == "mock"
     assert test_tenant.rate_limit_rpm == 5
+
+
+
+def test_from_env_rejects_duplicate_tenant_credentials(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    shared_key = secrets.token_urlsafe(32)
+    entries = [
+        {"tenant_id": "tenant-a", "api_key": shared_key},
+        {"tenant_id": "tenant-b", "api_key": shared_key},
+    ]
+    monkeypatch.setenv("LTA_TENANTS_JSON", json.dumps(entries))
+    with pytest.raises(ValueError, match="Duplicate tenant credential"):
+        Settings.from_env()
+
+
+def test_from_env_rejects_duplicate_api_keys_entries(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    shared_key = secrets.token_urlsafe(32)
+    monkeypatch.setenv("API_KEYS", f"tenant-a:{shared_key},tenant-b:{shared_key}")
+    with pytest.raises(ValueError, match="Duplicate API credential"):
+        Settings.from_env()

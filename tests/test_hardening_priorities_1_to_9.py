@@ -73,7 +73,10 @@ def test_provenance_snapshot_is_deterministic_and_immutable() -> None:
 
 
 def test_policy_engine_pack_rules_block_custom_pattern() -> None:
-    engine = PolicyEngine(policy_dir="./nonexistent_policy_packs_dir")
+    engine = PolicyEngine(
+        policy_dir="./nonexistent_policy_packs_dir",
+        require_packs=False,
+    )
     pack = {
         "name": "custom_rules",
         "version": "1.0.0",

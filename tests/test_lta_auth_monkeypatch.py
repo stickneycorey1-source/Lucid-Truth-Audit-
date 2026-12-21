@@ -36,7 +36,6 @@ def _build_client(
     """Configure environment variables via monkeypatch and return a FastAPI TestClient."""
     monkeypatch.setenv("LTA_DEFAULT_PROVIDER", "mock")
     monkeypatch.setenv("LTA_AUDIT_DB_URL", "sqlite:///:memory:")
-    monkeypatch.setenv("LTA_DEFAULT_API_KEY", api_key)
     monkeypatch.setenv("LTA_SHADOW_KEY", shadow_key)
     monkeypatch.setenv(
         "LTA_TENANTS_JSON",
@@ -46,7 +45,7 @@ def _build_client(
                     "tenant_id": "tenant-alpha",
                     "api_key": api_key,
                     "role": "admin",
-                    "policy_pack": "default",
+                    "policy_pack": "general_enterprise",
                     "provider": "mock",
                     "rate_limit_rpm": 120,
                 }

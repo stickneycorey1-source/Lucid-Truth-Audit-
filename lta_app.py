@@ -373,7 +373,20 @@ class StreamingBodyLimitMiddleware:
 
 def create_app(settings: Optional[Settings] = None) -> FastAPI:
     cfg = settings or Settings.from_env()
-    policy_engine = PolicyEngine(cfg.policy_dir)
+    policy_engine = PolicyEngine(cfg.policy_dir, require_packs=True)
+    configured_policy_packs = {
+        str(tenant.policy_pack)
+        for tenant in cfg.tenants.values()
+    }
+    missing_policy_packs = sorted(
+        pack_name for pack_name in configured_policy_packs
+        if pack_name not in policy_engine.packs
+    )
+    if missing_policy_packs:
+        raise ValueError(
+            "Configured tenant policy packs are missing: "
+            + ", ".join(missing_policy_packs)
+        )
     audit_ledger = AuditLedger(cfg.audit_db_url)
     rate_limiter = SlidingWindowRateLimiter(redis_url=cfg.redis_url)
     auth_fail_limiter = SlidingWindowRateLimiter(redis_url=cfg.redis_url)

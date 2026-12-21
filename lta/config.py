@@ -216,10 +216,9 @@ class Settings:
                     metadata=dict(item.get("metadata") or {}),
                 )
                 if tenant.key_hash in tenants:
-                    logger.warning(
-                        "Tenants '%s' and '%s' share the same key; the later one overwrites the earlier.",
-                        tenants[tenant.key_hash].tenant_id,
-                        tenant.tenant_id,
+                    raise ValueError(
+                        "Duplicate tenant credential detected in LTA_TENANTS_JSON; "
+                        "each tenant must have a unique API credential"
                     )
                 tenants[tenant.key_hash] = tenant
         elif single_key:
@@ -271,6 +270,11 @@ class Settings:
                 t_id, secret = t_id.strip(), secret.strip()
                 if t_id and len(secret) >= 24:
                     kh = hash_api_key(secret, api_key_pepper)
+                    if kh in tenants:
+                        raise ValueError(
+                            "Duplicate API credential detected in API_KEYS; "
+                            "each tenant must have a unique API credential"
+                        )
                     tenants[kh] = TenantConfig(
                         tenant_id=t_id,
                         key_hash=kh,

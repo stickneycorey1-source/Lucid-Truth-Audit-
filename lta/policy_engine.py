@@ -9,6 +9,8 @@ import unicodedata
 import urllib.parse as _urlparse
 from typing import Any
 
+import yaml
+
 _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 _PHONE_RE = re.compile(r"\b(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}\b")
 _SSN_RE = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
@@ -154,9 +156,23 @@ class PolicyDecision:
                 self.action = "ALLOW"
 
 
-def _parse_simple_yaml_dict(raw_text: str) -> dict[str, Any] | None:
+def _parse_simple_yaml_dict(
+    raw_text: str, *, strict: bool = False
+) -> dict[str, Any] | None:
     stripped = raw_text.strip()
-    if not stripped or stripped.startswith("-"):
+    if not stripped:
+        if strict:
+            raise ValueError("Policy file is empty or does not contain a mapping")
+        return None
+    if strict:
+        try:
+            parsed = yaml.safe_load(stripped)
+        except Exception as exc:
+            raise ValueError("Policy file is not valid YAML/JSON") from exc
+        if not isinstance(parsed, dict):
+            raise ValueError("Policy file must contain a mapping")
+        return parsed
+    if stripped.startswith("-"):
         return None
     try:
         parsed = _json_or_yaml_load(stripped)
@@ -266,17 +282,20 @@ def _compile_extra_patterns(cfg: dict[str, Any]) -> tuple[re.Pattern[str], ...]:
 
 
 class PolicyEngine:
-    def __init__(self, policy_dir: str | Path = "./policy_packs") -> None:
+    def __init__(
+        self,
+        policy_dir: str | Path = "./policy_packs",
+        *,
+        require_packs: bool = True,
+    ) -> None:
         self.policy_dir = Path(policy_dir)
+        self.require_packs = require_packs
         self._packs: dict[str, PolicyPack] = {}
         self._load_packs_from_dir()
-        if not self._packs:
-            self._packs["default"] = PolicyPack({
-                "name": "default",
-                "version": "2.4.0",
-                "sha256": "0" * 64,
-                "rules": [],
-            })
+        if not self._packs and self.require_packs:
+            raise ValueError(
+                f"No valid security policy packs loaded from '{self.policy_dir}'"
+            )
 
     def _load_packs_from_dir(self) -> None:
         if not self.policy_dir.exists() or not self.policy_dir.is_dir():
@@ -284,11 +303,35 @@ class PolicyEngine:
         for p in sorted(self.policy_dir.iterdir()):
             if not p.is_file() or p.suffix.lower() not in {".yaml", ".yml", ".json"}:
                 continue
-            data = _parse_simple_yaml_dict(p.read_text(encoding="utf-8"))
+            try:
+                raw_text = p.read_text(encoding="utf-8")
+                data = _parse_simple_yaml_dict(raw_text, strict=self.require_packs)
+            except (OSError, UnicodeError, ValueError) as exc:
+                if self.require_packs:
+                    raise ValueError(
+                        f"Invalid security policy file '{p.name}': {exc}"
+                    ) from exc
+                continue
             if not data:
+                if self.require_packs:
+                    raise ValueError(
+                        f"Invalid security policy file '{p.name}': empty policy mapping"
+                    )
                 continue
             name = str(data.get("name") or "").strip()
             if not name:
+                if self.require_packs:
+                    raise ValueError(
+                        f"Invalid security policy file '{p.name}': missing policy pack name"
+                    )
+                continue
+            if name in self._packs:
+                if self.require_packs:
+                    raise ValueError(
+                        f"Duplicate security policy pack name '{name}' in '{p.name}'"
+                    )
+                # Non-strict compatibility mode keeps the first deterministic
+                # definition rather than allowing a later file to replace it.
                 continue
             pack_entry = dict(data)
             pack_entry["name"] = name
@@ -328,17 +371,6 @@ class PolicyEngine:
     def get_pack(self, policy_name: str) -> PolicyPack:
         if policy_name in self._packs:
             return self._packs[policy_name]
-        if policy_name == "default":
-            self._packs["default"] = PolicyPack({
-                "name": "default",
-                "version": "2.4.0",
-                "sha256": "0" * 64,
-                "rules": [],
-            })
-            return self._packs["default"]
-        if policy_name == "general_enterprise":
-            self._packs["general_enterprise"] = PolicyPack({"name": "general_enterprise", "version": "2.0", "rules": [], "compliance_frameworks": [], "blocked_phrases": [], "social_engineering_phrases": [], "benign_allow_phrases": [], "output_block_phrases": [], "pii_redaction": ["SSN", "PAN", "API_SECRET", "EMAIL", "PHONE"], "block_on_pii_output": ["SSN", "API_SECRET"], "flood_limits": {}, "domain_block_patterns": ()})
-            return self._packs["general_enterprise"]
         raise KeyError(f"Unknown policy pack: {policy_name}")
 
     def _detect_injection(self, text: str, extra_patterns: tuple[re.Pattern[str], ...] = ()) -> tuple[bool, bool]:
