@@ -256,3 +256,152 @@ def test_invitation_verifier_rejects_malformed_values():
     assert not verify_invitation_token("", "not-a-digest")
     assert not verify_invitation_token("token", "z" * 64)
     assert not verify_invitation_token("x" * 513, "0" * 64)
+
+
+class FakeHTTPResponse:
+    def __init__(self, payload, status_error=None):
+        self.payload = payload
+        self.status_error = status_error
+
+    def raise_for_status(self):
+        if self.status_error:
+            raise self.status_error
+
+    def json(self):
+        return self.payload
+
+
+class FakeHTTPClient:
+    def __init__(self, response):
+        self.response = response
+        self.calls = []
+
+    async def get(self, url, *, headers, params):
+        self.calls.append((url, headers, params))
+        return self.response
+
+
+def test_rest_membership_repository_uses_callers_jwt_and_rls():
+    from lta.identity import SupabaseRESTMembershipRepository
+
+    user_id = uuid4()
+    organization_id = uuid4()
+    http = FakeHTTPClient(
+        FakeHTTPResponse(
+            [
+                {
+                    "user_id": str(user_id),
+                    "organization_id": str(organization_id),
+                    "role": "member",
+                    "status": "active",
+                    "organizations": {"status": "active"},
+                }
+            ]
+        )
+    )
+    repository = SupabaseRESTMembershipRepository(
+        "https://project-ref.supabase.co",
+        "sb_publishable_example",
+        "user-access-token",
+        http_client=http,
+    )
+
+    result = asyncio.run(
+        repository.get_membership(user_id=user_id, organization_id=organization_id)
+    )
+
+    assert result.user_id == user_id
+    assert result.organization_id == organization_id
+    url, headers, params = http.calls[0]
+    assert url.endswith("/rest/v1/organization_memberships")
+    assert headers["apikey"] == "sb_publishable_example"
+    assert headers["Authorization"] == "Bearer user-access-token"
+    assert "service_role" not in headers["Authorization"]
+    assert params["user_id"] == f"eq.{user_id}"
+    assert params["organization_id"] == f"eq.{organization_id}"
+    assert "organizations!inner(status)" in params["select"]
+
+
+def test_rest_membership_repository_returns_none_for_no_membership():
+    from lta.identity import SupabaseRESTMembershipRepository
+
+    repository = SupabaseRESTMembershipRepository(
+        "https://project-ref.supabase.co",
+        "sb_publishable_example",
+        "user-access-token",
+        http_client=FakeHTTPClient(FakeHTTPResponse([])),
+    )
+    assert asyncio.run(
+        repository.get_membership(user_id=uuid4(), organization_id=uuid4())
+    ) is None
+
+
+def test_rest_membership_repository_fails_closed_on_multiple_rows():
+    from lta.identity import (
+        MembershipLookupUnavailable,
+        SupabaseRESTMembershipRepository,
+    )
+
+    user_id = uuid4()
+    organization_id = uuid4()
+    row = {
+        "user_id": str(user_id),
+        "organization_id": str(organization_id),
+        "role": "member",
+        "status": "active",
+        "organizations": {"status": "active"},
+    }
+    repository = SupabaseRESTMembershipRepository(
+        "https://project-ref.supabase.co",
+        "sb_publishable_example",
+        "user-access-token",
+        http_client=FakeHTTPClient(FakeHTTPResponse([row, row])),
+    )
+    with pytest.raises(MembershipLookupUnavailable):
+        asyncio.run(
+            repository.get_membership(
+                user_id=user_id, organization_id=organization_id
+            )
+        )
+
+
+def test_rest_membership_repository_fails_closed_on_malformed_embedded_org():
+    from lta.identity import (
+        MembershipLookupUnavailable,
+        SupabaseRESTMembershipRepository,
+    )
+
+    user_id = uuid4()
+    organization_id = uuid4()
+    row = {
+        "user_id": str(user_id),
+        "organization_id": str(organization_id),
+        "role": "member",
+        "status": "active",
+        "organizations": [],
+    }
+    repository = SupabaseRESTMembershipRepository(
+        "https://project-ref.supabase.co",
+        "sb_publishable_example",
+        "user-access-token",
+        http_client=FakeHTTPClient(FakeHTTPResponse([row])),
+    )
+    with pytest.raises(MembershipLookupUnavailable):
+        asyncio.run(
+            repository.get_membership(
+                user_id=user_id, organization_id=organization_id
+            )
+        )
+
+
+def test_rest_membership_repository_requires_publishable_key_and_user_token():
+    from lta.identity import SupabaseRESTMembershipRepository
+
+    with pytest.raises(ValueError):
+        SupabaseRESTMembershipRepository(
+            "https://project-ref.supabase.co", "", "user-token"
+        )
+    with pytest.raises(ValueError):
+        SupabaseRESTMembershipRepository(
+            "https://project-ref.supabase.co", "sb_publishable_example", ""
+        )
