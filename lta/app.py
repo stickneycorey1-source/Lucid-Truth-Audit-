@@ -20,14 +20,18 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any, Dict, List, Literal, Optional, Tuple
 
+import rfc8785
+
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response, status
 from fastapi.responses import FileResponse, PlainTextResponse
 from starlette.concurrency import run_in_threadpool
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from lta.audit_ledger import (
     AuditLedger,
     AuditRecord,
+    DuplicateEvidenceIdError,
+    ReceiptReplayError,
     compute_config_fingerprint,
     compute_policy_digest,
 )
@@ -40,6 +44,7 @@ from lta.policy_engine import PolicyEngine
 from lta.providers import UpstreamProviderError, call_upstream
 from lta.rate_limiter import RateLimiterUnavailable, SlidingWindowRateLimiter
 from lta.intake import build_intake_router
+from app.signed_receipts import ReceiptError, validate_trust_bundle, verify_receipt
 
 logger = logging.getLogger("lta.app")
 
@@ -122,6 +127,27 @@ class ShadowIngestRequest(BaseModel):
         return _validate_metadata_finite(value)
 
 
+class SignedEvidenceRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    evidence_id: str = Field(..., min_length=1, max_length=128)
+    claim: str = Field(..., min_length=1, max_length=4000)
+    source_uri: str = Field(..., min_length=1, max_length=2000)
+    source_sha256: str = Field(..., pattern=r"^[0-9a-fA-F]{64}$")
+    evidence_summary: str = Field(..., min_length=1, max_length=4000)
+    evidence_type: str = Field(..., min_length=1, max_length=100)
+    rule_id: Optional[str] = Field(default=None, max_length=128)
+    rule_version: Optional[str] = Field(default=None, max_length=64)
+    rule_definition: Optional[Dict[str, Any]] = None
+    evaluator_id: str = Field(..., min_length=1, max_length=128)
+    evaluator_version: str = Field(..., min_length=1, max_length=64)
+    evaluator_artifact_sha256: str = Field(..., pattern=r"^[0-9a-fA-F]{64}$")
+    evaluation_input: Dict[str, Any]
+    evaluation_output: Dict[str, Any]
+    scoring_configuration: Dict[str, Any]
+    signed_receipt: Dict[str, Any]
+
+
 @dataclass
 class GatewayRuntime:
     settings: Settings
@@ -150,6 +176,27 @@ def _client_ip(request: Request) -> str:
     if request.client and request.client.host:
         return request.client.host
     return "unknown"
+
+
+def _reject_duplicate_json_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("json_duplicate_key")
+        result[key] = value
+    return result
+
+
+def _reject_nonstandard_json_constant(value: str) -> None:
+    raise ValueError("json_nonstandard_constant")
+
+
+def _strict_json_loads(raw: str) -> Any:
+    return json.loads(
+        raw,
+        object_pairs_hook=_reject_duplicate_json_pairs,
+        parse_constant=_reject_nonstandard_json_constant,
+    )
 
 
 def _resolve_request_id(
@@ -610,6 +657,72 @@ def _lta_sanitize_validation_errors(raw_errors):
             cleaned.append(_clean_val(item))
     return cleaned
 
+def _evidence_hmac_link(
+    hmac_log: Any,
+    tenant_id: str,
+    entry_hash: str,
+    chain_result: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Return only a verified cross-link; absence never implies HMAC coverage."""
+    if hmac_log is None:
+        return {"status": "unavailable", "covered": False}
+    event = hmac_log.find_event(
+        tenant_id, "evidence.signed_receipt.accepted", entry_hash
+    )
+    if event is None:
+        return {"status": "missing", "covered": False}
+    checkpoint = hmac_log.checkpoint_for_event(tenant_id, int(event["id"]))
+    if checkpoint is None:
+        return {
+            "status": "checkpoint_unavailable",
+            "covered": False,
+            "event_id": int(event["id"]),
+            "event_mac": event["mac"],
+        }
+    verification = hmac_log.check_checkpoint(
+        checkpoint, tenant_id, chain_result=chain_result
+    )
+    covered = bool(
+        verification.get("ok")
+        and int(verification.get("verified_through", 0)) >= int(event["id"])
+    )
+    return {
+        "status": "verified" if covered else "verification_failed",
+        "covered": covered,
+        "primary_entry_hash": entry_hash,
+        "event_ref": event["ref"],
+        "event_id": int(event["id"]),
+        "event_mac": event["mac"],
+        "checkpoint": checkpoint,
+        "checkpoint_verification": verification,
+    }
+
+
+def _ensure_evidence_hmac_link(
+    hmac_log: Any, tenant_id: str, entry_hash: str, audit_id: str
+) -> Dict[str, Any]:
+    """Idempotently create the HMAC cross-link after primary evidence commits."""
+    if hmac_log is None:
+        return {"status": "unavailable", "covered": False}
+    event = hmac_log.record_once(
+        tenant_id,
+        "evidence.signed_receipt.accepted",
+        entry_hash,
+        detail=audit_id,
+    )
+    # Do not rescan the entire global HMAC chain on every evidence intake.
+    # The event is durably appended, but coverage is not asserted until an
+    # administrator runs reconciliation, which verifies the chain in batches.
+    return {
+        "status": "pending_reconciliation",
+        "covered": False,
+        "primary_entry_hash": entry_hash,
+        "event_ref": event["ref"],
+        "event_id": int(event["id"]),
+        "event_mac": event["mac"],
+    }
+
+
 def create_app(settings: Optional[Settings] = None) -> FastAPI:
     cfg = settings or Settings.from_env()
     policy_engine = PolicyEngine(cfg.policy_dir, require_packs=True)
@@ -776,8 +889,9 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     fastapi_app.state.ledger = audit_ledger
     fastapi_app.state.rate_limiter = rate_limiter
     fastapi_app.state.auth_fail_limiter = auth_fail_limiter
+    hmac_configured = bool(cfg.audit_hmac_key)
     hmac_audit = None
-    if cfg.audit_hmac_key:
+    if hmac_configured:
         try:
             hmac_audit = HmacAuditLog(
                 cfg.hmac_audit_db_path,
@@ -1627,6 +1741,414 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             "vector": vector,
             "redactions": redactions,
             "latency_ms": latency_ms,
+        }
+
+    @fastapi_app.post("/v1/evidence", status_code=status.HTTP_201_CREATED)
+    async def create_signed_evidence(
+        request: Request,
+        tenant: TenantConfig = Depends(_authenticate_tenant),
+    ) -> Dict[str, Any]:
+        try:
+            raw_body = await request.body()
+            if len(raw_body) > MAX_BODY_BYTES:
+                raise HTTPException(status_code=413, detail="evidence_request_too_large")
+            body_text = raw_body.decode("utf-8", errors="strict")
+            body_data = _strict_json_loads(body_text)
+            if not isinstance(body_data, dict):
+                raise ValueError("evidence_request_root_invalid")
+            body = SignedEvidenceRequest.model_validate(body_data)
+        except HTTPException:
+            raise
+        except (UnicodeDecodeError, json.JSONDecodeError, ValueError, ValidationError, RecursionError) as exc:
+            raise HTTPException(status_code=422, detail="invalid_evidence_request") from exc
+
+        if body.evidence_id != body.evidence_id.strip():
+            raise HTTPException(status_code=422, detail="evidence_id_must_not_contain_outer_whitespace")
+        for field_name, submitted_value in (
+            ("claim", body.claim),
+            ("source_uri", body.source_uri),
+            ("evidence_summary", body.evidence_summary),
+            ("evidence_type", body.evidence_type),
+        ):
+            if body.evaluation_input.get(field_name) != submitted_value:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"{field_name}_not_bound_to_evaluation_input",
+                )
+        if body.rule_definition is None:
+            if body.rule_id is not None or body.rule_version is not None:
+                raise HTTPException(status_code=422, detail="rule_metadata_requires_signed_rule_definition")
+        elif (
+            body.rule_id is None
+            or body.rule_version is None
+            or body.rule_definition.get("rule_id") != body.rule_id
+            or body.rule_definition.get("rule_version") != body.rule_version
+        ):
+            raise HTTPException(status_code=422, detail="rule_metadata_not_bound_to_rule_definition")
+
+        trust_raw = os.getenv("LTA_SIGNED_RECEIPT_TRUST_BUNDLE_JSON", "").strip()
+        if not trust_raw:
+            raise HTTPException(status_code=503, detail="signed_receipt_trust_bundle_unavailable")
+        try:
+            if len(trust_raw.encode("utf-8")) > 64 * 1024:
+                raise ValueError("trust_bundle_too_large")
+            trust_bundle = validate_trust_bundle(_strict_json_loads(trust_raw))
+        except Exception as exc:
+            logger.error("signed_receipt_trust_bundle_invalid")
+            raise HTTPException(status_code=503, detail="signed_receipt_trust_bundle_invalid") from exc
+
+        try:
+            digest = lambda value: hashlib.sha256(rfc8785.dumps(value)).hexdigest()
+            expected_binding = {
+                "tenant_id": tenant.tenant_id,
+                "evidence_id": body.evidence_id,
+                "evaluator_id": body.evaluator_id,
+                "evaluator_artifact_sha256": body.evaluator_artifact_sha256.lower(),
+                "evaluation_input_sha256": digest(body.evaluation_input),
+                "evaluation_output_sha256": digest(body.evaluation_output),
+                "scoring_configuration_sha256": digest(body.scoring_configuration),
+                "source_sha256": body.source_sha256.lower(),
+                "rule_definition_sha256": (
+                    digest(body.rule_definition) if body.rule_definition is not None else None
+                ),
+            }
+            verification = verify_receipt(
+                body.signed_receipt,
+                trust_bundle,
+                expected_binding=expected_binding,
+            )
+            receipt_body = body.signed_receipt["body"]
+            receipt_nonce = (
+                receipt_body["issuer"],
+                receipt_body["key_id"],
+                receipt_body["nonce"],
+            )
+        except ReceiptError as exc:
+            raise HTTPException(status_code=422, detail="signed_receipt_rejected") from exc
+        except (UnicodeEncodeError, ValueError, TypeError, KeyError, OverflowError) as exc:
+            raise HTTPException(status_code=422, detail="signed_receipt_rejected") from exc
+        except Exception as exc:
+            logger.exception("signed_receipt_verification_unavailable")
+            raise HTTPException(status_code=503, detail="signed_receipt_verification_unavailable") from exc
+
+        verification["replay_protection"] = (
+            "shared_turso_primary_ledger"
+            if is_turso_url(cfg.audit_db_url)
+            else "single_configured_audit_database"
+        )
+        record_payload = {
+            "evidence_id": body.evidence_id,
+            "claim": body.claim,
+            "source_uri": body.source_uri,
+            "source_sha256": body.source_sha256.lower(),
+            "evidence_summary": body.evidence_summary,
+            "evidence_type": body.evidence_type,
+            "rule_id": body.rule_id,
+            "rule_version": body.rule_version,
+            "rule_definition": body.rule_definition,
+            "evaluator_id": body.evaluator_id,
+            "evaluator_version": body.evaluator_version,
+            "evaluator_version_assurance": "caller_supplied_unverified",
+            "evaluator_artifact_sha256": body.evaluator_artifact_sha256.lower(),
+            "evaluation_input": body.evaluation_input,
+            "evaluation_output": body.evaluation_output,
+            "scoring_configuration": body.scoring_configuration,
+            "signed_receipt": body.signed_receipt,
+            "signed_receipt_verification": verification,
+        }
+        try:
+            record = await run_in_threadpool(
+                audit_ledger.record,
+                tenant_id=tenant.tenant_id,
+                endpoint="/v1/evidence",
+                event_type="evidence.signed_receipt.accepted",
+                action="ACCEPTED",
+                provider="signed_evaluator",
+                policy_version="signed-receipt-v1",
+                payload=record_payload,
+                prefix="lta-evidence",
+                receipt_nonce=receipt_nonce,
+                evidence_id=body.evidence_id,
+            )
+        except DuplicateEvidenceIdError as exc:
+            raise HTTPException(status_code=409, detail="duplicate_evidence_id") from exc
+        except ReceiptReplayError as exc:
+            raise HTTPException(status_code=409, detail="signed_receipt_replay") from exc
+        except Exception as exc:
+            logger.exception("signed_evidence_persistence_unavailable")
+            raise HTTPException(status_code=503, detail="signed_evidence_persistence_unavailable") from exc
+
+        # The primary receipt is already committed. A secondary failure must
+        # not invite a client retry that would collide with the consumed nonce.
+        try:
+            hmac_linkage = await run_in_threadpool(
+                _ensure_evidence_hmac_link,
+                hmac_audit,
+                tenant.tenant_id,
+                record.entry_hash,
+                record.audit_id,
+            )
+        except Exception as exc:
+            logger.warning(
+                "signed_evidence_hmac_link_pending: %s", type(exc).__name__
+            )
+            hmac_linkage = {"status": "pending_reconciliation", "covered": False}
+
+        return {
+            "status": "accepted",
+            "tenant_id": tenant.tenant_id,
+            "evidence_id": body.evidence_id,
+            "audit_id": record.audit_id,
+            "seq_id": record.seq_id,
+            "entry_hash": record.entry_hash,
+            "signed_receipt_verification": verification,
+            "hmac_linkage": hmac_linkage,
+        }
+
+    @fastapi_app.get("/v1/evidence")
+    async def list_signed_evidence(
+        limit: int = Query(default=100, ge=1, le=500),
+        tenant: TenantConfig = Depends(_authenticate_tenant),
+    ) -> Dict[str, Any]:
+        events = await run_in_threadpool(
+            audit_ledger.list_events,
+            tenant_id=tenant.tenant_id,
+            endpoint="/v1/evidence",
+            event_type="evidence.signed_receipt.accepted",
+            limit=limit,
+        )
+        return {
+            "tenant_id": tenant.tenant_id,
+            "records": [
+                {
+                    "audit_id": event["audit_id"],
+                    "seq_id": event["seq_id"],
+                    "created_at": event["timestamp"],
+                    "entry_hash": event["entry_hash"],
+                    "payload": event["payload"],
+                }
+                for event in events
+            ],
+        }
+
+    @fastapi_app.get("/v1/evidence/verify")
+    async def verify_signed_evidence_ledger(
+        response: Response,
+        _admin: TenantConfig = Depends(_require_admin),
+    ) -> Dict[str, Any]:
+        valid, checked, broken = await run_in_threadpool(audit_ledger.verify_chain)
+        hmac_result = None
+        if hmac_audit is not None:
+            hmac_result = await run_in_threadpool(hmac_audit.verify)
+        hmac_valid = (
+            bool(hmac_result.get("ok"))
+            if hmac_result is not None
+            else (False if hmac_configured else None)
+        )
+        overall_ok = bool(valid and (hmac_valid is not False))
+        if not overall_ok:
+            response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        return {
+            "ok": overall_ok,
+            "chain_valid": bool(valid),
+            "records_checked": int(checked),
+            "first_broken_record": broken,
+            "primary_chain": {
+                "valid": bool(valid),
+                "records_checked": int(checked),
+                "first_broken_record": broken,
+            },
+            "secondary_hmac_chain": {
+                "configured": hmac_configured,
+                "valid": hmac_valid,
+                "records_checked": None if hmac_result is None else int(hmac_result.get("checked", 0)),
+                "first_broken_record": None if hmac_result is None else hmac_result.get("broken_at"),
+                "reason": ("initialization_failed" if hmac_configured and hmac_result is None else (None if hmac_result is None else hmac_result.get("reason"))),
+            },
+            "verification_scope": "independent_primary_and_secondary_chain_integrity",
+            "claim_truth_verified": False,
+        }
+
+    @fastapi_app.get("/v1/evidence/export")
+    async def export_signed_evidence(
+        tenant_id: Optional[str] = Query(default=None),
+        _admin: TenantConfig = Depends(_require_admin),
+    ) -> PlainTextResponse:
+        events = []
+        before_seq_id = None
+        while True:
+            page = await run_in_threadpool(
+                audit_ledger.list_events,
+                tenant_id=tenant_id,
+                endpoint="/v1/evidence",
+                event_type="evidence.signed_receipt.accepted",
+                limit=1000,
+                before_seq_id=before_seq_id,
+            )
+            if not page:
+                break
+            events.extend(page)
+            if len(page) < 1000:
+                break
+            next_cursor = min(int(event["seq_id"]) for event in page) - 1
+            if next_cursor <= 0:
+                break
+            before_seq_id = next_cursor
+        exported = []
+        hmac_chain_result = None
+        hmac_verification_unavailable = False
+        if hmac_audit is not None:
+            try:
+                hmac_chain_result = await run_in_threadpool(hmac_audit.verify)
+            except Exception as exc:
+                hmac_verification_unavailable = True
+                logger.warning(
+                    "signed_evidence_hmac_export_chain_verification_failed: %s",
+                    type(exc).__name__,
+                )
+        for event in events:
+            item = dict(event)
+            if hmac_verification_unavailable:
+                item["hmac_linkage"] = {
+                    "status": "verification_unavailable",
+                    "covered": False,
+                }
+                exported.append(item)
+                continue
+            try:
+                item["hmac_linkage"] = await run_in_threadpool(
+                    _evidence_hmac_link,
+                    hmac_audit,
+                    str(event["tenant_id"]),
+                    str(event["entry_hash"]),
+                    hmac_chain_result,
+                )
+            except Exception as exc:
+                logger.warning(
+                    "signed_evidence_hmac_export_verification_failed: %s",
+                    type(exc).__name__,
+                )
+                item["hmac_linkage"] = {
+                    "status": "verification_unavailable",
+                    "covered": False,
+                }
+            exported.append(item)
+        lines = [
+            json.dumps(event, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+            for event in exported
+        ]
+        return PlainTextResponse(content="\n".join(lines), media_type="application/x-ndjson")
+
+    @fastapi_app.post("/v1/evidence/hmac/reconcile")
+    async def reconcile_signed_evidence_hmac_links(
+        tenant_id: Optional[str] = Query(default=None),
+        limit: int = Query(default=500, ge=1, le=1000),
+        before_seq_id: Optional[int] = Query(default=None, ge=1),
+        _admin: TenantConfig = Depends(_require_admin),
+    ) -> Dict[str, Any]:
+        """Repair missing secondary links without changing committed primary evidence."""
+        if hmac_audit is None:
+            raise HTTPException(
+                status_code=503,
+                detail="hmac_audit_unavailable",
+            )
+        primary_valid, _primary_checked, primary_broken = await run_in_threadpool(
+            audit_ledger.verify_chain
+        )
+        if not primary_valid:
+            logger.error(
+                "signed_evidence_reconcile_primary_chain_invalid: broken=%s",
+                primary_broken,
+            )
+            raise HTTPException(
+                status_code=503,
+                detail="primary_evidence_ledger_unverified",
+            )
+        events = await run_in_threadpool(
+            audit_ledger.list_events,
+            tenant_id=tenant_id,
+            endpoint="/v1/evidence",
+            event_type="evidence.signed_receipt.accepted",
+            limit=limit,
+            before_seq_id=before_seq_id,
+        )
+        failed_hashes = set()
+        for event in events:
+            try:
+                await run_in_threadpool(
+                    hmac_audit.record_once,
+                    str(event["tenant_id"]),
+                    "evidence.signed_receipt.accepted",
+                    str(event["entry_hash"]),
+                    detail=str(event["audit_id"]),
+                )
+            except Exception as exc:
+                logger.warning(
+                    "signed_evidence_hmac_reconcile_write_failed: %s",
+                    type(exc).__name__,
+                )
+                failed_hashes.add(str(event["entry_hash"]))
+
+        # One full-chain verification is shared across the batch. Re-verifying
+        # the entire prefix separately for every exported record is quadratic.
+        try:
+            chain_result = await run_in_threadpool(hmac_audit.verify)
+        except Exception as exc:
+            logger.warning(
+                "signed_evidence_hmac_reconcile_chain_verification_failed: %s",
+                type(exc).__name__,
+            )
+            next_cursor = (
+                min(int(event["seq_id"]) for event in events) - 1
+                if len(events) == limit
+                else None
+            )
+            return {
+                "primary_records_scanned": len(events),
+                "hmac_links_verified": 0,
+                "hmac_links_pending": len(events),
+                "next_before_seq_id": next_cursor,
+                "recovery_complete": next_cursor is None,
+                "verification_unavailable": True,
+                "idempotent": True,
+                "claim_truth_verified": False,
+            }
+        linked = 0
+        failed = len(failed_hashes)
+        for event in events:
+            if str(event["entry_hash"]) in failed_hashes:
+                continue
+            try:
+                result = await run_in_threadpool(
+                    _evidence_hmac_link,
+                    hmac_audit,
+                    str(event["tenant_id"]),
+                    str(event["entry_hash"]),
+                    chain_result,
+                )
+                if result.get("covered"):
+                    linked += 1
+                else:
+                    failed += 1
+            except Exception as exc:
+                logger.warning(
+                    "signed_evidence_hmac_reconcile_verify_failed: %s",
+                    type(exc).__name__,
+                )
+                failed += 1
+        next_cursor = (
+            min(int(event["seq_id"]) for event in events) - 1
+            if len(events) == limit
+            else None
+        )
+        return {
+            "primary_records_scanned": len(events),
+            "hmac_links_verified": linked,
+            "hmac_links_pending": failed,
+            "next_before_seq_id": next_cursor,
+            "recovery_complete": next_cursor is None,
+            "idempotent": True,
+            "claim_truth_verified": False,
         }
 
     @fastapi_app.get("/v1/audit/storage/diagnostics")

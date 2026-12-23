@@ -49,6 +49,11 @@ jobs:
     - name: Run Dependency Audit (pip_audit)
       run: python -m pip_audit
     - name: Run Full Unit & Hardening Suite
+      env:
+        LTA_TEST_TURSO_AUDIT_DB_URL: ${{ secrets.LTA_TEST_TURSO_AUDIT_DB_URL }}
+        LTA_TEST_TURSO_AUDIT_DB_AUTH_TOKEN: ${{ secrets.LTA_TEST_TURSO_AUDIT_DB_AUTH_TOKEN }}
+        LTA_TEST_TURSO_DATABASE_LABEL: ${{ vars.LTA_TEST_TURSO_DATABASE_LABEL }}
+        LTA_TEST_TURSO_NONPROD_CONFIRM: "YES"
       run: 'mkdir -p reports
 
         python -m pytest -o addopts="" -v --tb=short --ignore=test_lta_gaps.py --ignore=test_audit_ledger_and_providers.py
