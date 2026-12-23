@@ -1,8 +1,8 @@
 # Truvell site map
 
-**Current production release:** v2.4.2 (verified 2026-12-19).
+**Current production release:** v2.4.3 (verified 2026-12-23).
 
-**Latest GitHub release:** v2.4.3 is tagged and published as Latest on GitHub ([docs/RELEASE_NOTES_v2.4.3.md](docs/RELEASE_NOTES_v2.4.3.md)); live production deployment verification is pending, and v2.4.2 remains the last verified production baseline.
+**Latest GitHub release:** v2.4.3 is tagged and published as Latest on GitHub ([docs/RELEASE_NOTES_v2.4.3.md](docs/RELEASE_NOTES_v2.4.3.md)); verified live in production on 2026-12-23 (`860d27c`).
 
 ## Public website
 

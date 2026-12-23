@@ -1,8 +1,8 @@
 # Truvell — Expanded project context
 
-**Current production release:** v2.4.2. Production health, readiness, and runtime-version checks were completed on 2026-12-19.
+**Current production release:** v2.4.3. Read-only health, readiness, and runtime-version checks completed on 2026-12-23 (`860d27c`).
 
-**Latest GitHub release:** v2.4.3 is tagged and published as Latest on GitHub ([docs/RELEASE_NOTES_v2.4.3.md](docs/RELEASE_NOTES_v2.4.3.md)); live production deployment verification is pending, and v2.4.2 remains the last verified production baseline.
+**Latest GitHub release:** v2.4.3 is tagged and published as Latest on GitHub ([docs/RELEASE_NOTES_v2.4.3.md](docs/RELEASE_NOTES_v2.4.3.md)); verified live on 2026-12-23 at commit `860d27c`.
 
 ## What the project is
 

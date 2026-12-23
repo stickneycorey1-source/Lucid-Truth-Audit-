@@ -45,9 +45,9 @@ LTA can support technical evidence collection and governance workflows that an o
 
 ## Current release and links
 
-- [Latest release: v2.4.0](https://github.com/stickneycorey1-source/Truvell/releases/tag/v2.4.0)
-- [Live website](https://lucid-truth-audit.onrender.com/)
-- [Read-only governance console](https://lucid-truth-audit.onrender.com/dashboard)
+- [Latest release: v2.4.3](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/releases/tag/v2.4.3)
+- [Live website](https://truvell.live/)
+- [Read-only governance console](https://truvell.live/dashboard)
 - [API reference](API_REFERENCE.md)
 - [Architecture](ARCHITECTURE.md)
 - [Security policy](../SECURITY.md)

@@ -10,7 +10,7 @@ All notable changes to Truvell / Lucid-Truth-Audit are recorded here. Dates are 
 - Reject missing, malformed, empty, duplicate, or unconfigured policy packs and duplicate tenant credentials during startup validation.
 - Add regression coverage for the pre-execution audit gate, hash-chain verification, and startup validation rules.
 - Known limitation: if the final outcome audit append fails after provider execution, the external side effect cannot be rolled back.
-- Tagged and published as Latest on GitHub (target runtime version `2.4.3`); live production deployment verification is pending (`v2.4.2` was last verified in production).
+- Tagged and published as Latest on GitHub (target runtime version `2.4.3`); read-only production checks on 2026-12-23 verified `/healthz`, `/readyz` (`2.4.3`), and `/version` (`860d27c`).
 
 See [v2.4.3 release notes](docs/RELEASE_NOTES_v2.4.3.md).
 
