@@ -4,6 +4,9 @@ Welcome to the documentation set for Truvell / Lucid-Truth-Audit (LTA).
 
 ## Start here
 
+- [Truvell AI platform architecture](PLATFORM_ARCHITECTURE.md) — separate Public and Business interfaces on the shared LTA governance foundation.
+- [ADR-0001: Dual interfaces, shared governance](adr/0001-dual-interface-shared-governance.md) — accepted product architecture decision.
+
 - [API reference (detailed)](API_REFERENCE.md)
 - [Validation and benchmarks](VALIDATION_AND_BENCHMARKS.md)
 - [Remote Turso storage guide](TURSO_REMOTE_STORAGE.md)
