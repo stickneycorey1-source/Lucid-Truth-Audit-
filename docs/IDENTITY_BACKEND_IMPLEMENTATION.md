@@ -6,13 +6,16 @@
 ## Implemented in this branch
 
 - `lta/identity.py` verifies Supabase Auth user access tokens against the project's asymmetric JWKS endpoint.
-- The verifier restricts algorithms to asymmetric signing algorithms, requires a key ID, validates issuer and audience, and requires token expiry, issue time, and subject claims.
-- The verifier accepts only the Supabase `authenticated` Postgres role claim. It does not use user-editable metadata as authorization.
+- The verifier restricts algorithms to asymmetric signing algorithms, explicitly rejects `crit` and embedded/remote key headers (`jku`, `jwk`, `x5u`, `x5c`) before key lookup, requires a bounded key ID, enforces exact key-algorithm/EC-curve/RSA-size (`>= 2048`-bit)/EdDSA bindings without falling back to the token `alg` claim, validates issuer and audience, and requires `exp`, `iat`, `sub`, `iss`, `aud`, and `role`.
+- The verifier accepts only the Supabase `authenticated` Postgres role claim and rejects anonymous sessions (`is_anonymous` must be omitted or `false`). It does not use user-editable metadata as authorization.
+- JWKS fetching enforces no redirects, a bounded response size and wall-clock deadline, and a cache-miss refresh cooldown to prevent unknown-`kid` refetch amplification.
+- PyJWT is constrained to `>=2.15.1,<3.0.0` for current upstream JWT/JWKS parsing hardening.
 - Organization authorization requires an active membership, an active organization, an allowed role, and matching user and organization IDs.
-- The concrete Supabase REST membership adapter sends the caller's bearer token and the publishable project key. It queries the caller's membership joined to organization status, so Supabase RLS scopes the read. It does not use a service-role credential.
+- The concrete Supabase REST membership adapter sends the caller's bearer token and the publishable project key, rejects `sb_secret_*`, `service_role`, and malformed compact-JWT credentials (and binds JWT `sub` to `user_id`), refuses redirecting HTTP clients, enforces hard request deadlines (`asyncio.wait_for`), uses a bounded two-row read (`limit=2`) to detect cardinality anomalies, and queries membership joined to organization status so Supabase RLS scopes the read.
+- Verification and membership lookup failures normalize to safe domain exceptions (`from None`) without leaking internal details, while `asyncio.CancelledError` propagates cleanly. Duplicate rows and principal/tenant binding mismatches emit a static `ERROR`-level security log and raise `MembershipDataIntegrityError` (a subclass of `MembershipLookupUnavailable`).
 - Owner/admin authorization requires `aal2` by default.
 - Invitation helpers generate high-entropy tokens, store only SHA-256 digests, and compare digests in constant time.
-- Unit tests cover JWT claims and algorithms, MFA assurance, membership boundaries, invitation tokens, and the REST repository response handling.
+- Unit tests cover JWT headers/claims/algorithms/curves, JWKS cooldown and bounds, anonymous-session rejection, timeout/URL/credential validation, async deadlines and cancellation, integrity-error logging, MFA assurance, membership boundaries, invitation tokens, and REST repository response handling.
 
 ## Explicitly not implemented yet
 
