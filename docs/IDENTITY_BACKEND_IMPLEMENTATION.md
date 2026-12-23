@@ -8,11 +8,14 @@
 - `lta/identity.py` verifies Supabase Auth user access tokens against the project's asymmetric JWKS endpoint.
 - The verifier restricts algorithms to asymmetric signing algorithms, requires a key ID, validates issuer and audience, and requires token expiry, issue time, and subject claims.
 - The verifier accepts only the Supabase `authenticated` Postgres role claim. It does not use user-editable metadata as authorization.
+- The verifier rejects all JOSE `crit` headers because this implementation supports no critical extensions, and normalizes JWKS dependency failures into `InvalidIdentityToken`.
+- Injected Supabase REST HTTP clients receive the configured per-request timeout, including clients configured without a default timeout.
+- PyJWT is constrained to `>=2.15.1` to include current upstream JWT/JWKS parsing hardening.
 - Organization authorization requires an active membership, an active organization, an allowed role, and matching user and organization IDs.
 - The concrete Supabase REST membership adapter sends the caller's bearer token and the publishable project key. It queries the caller's membership joined to organization status, so Supabase RLS scopes the read. It does not use a service-role credential.
 - Owner/admin authorization requires `aal2` by default.
 - Invitation helpers generate high-entropy tokens, store only SHA-256 digests, and compare digests in constant time.
-- Unit tests cover JWT claims and algorithms, MFA assurance, membership boundaries, invitation tokens, and the REST repository response handling.
+- Unit tests cover JWT claims and algorithms, wrong-signing-key rejection, unsupported critical headers, JWKS dependency failure normalization, MFA assurance, membership boundaries, invitation tokens, and REST timeout/RLS behavior.
 
 ## Explicitly not implemented yet
 
