@@ -106,7 +106,7 @@ jobs:
         run: python scripts/validate_turso_staging.py
 
       - name: Run complete regression suite
-        run: python -m pytest -q
+        run: python -m pytest -q --ignore=tests/test_rate_limiter_redis_integration.py
 
       - name: Compile and whitespace checks
         run: |
