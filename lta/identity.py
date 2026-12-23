@@ -69,6 +69,135 @@ class MembershipRepository(Protocol):
         """Return membership joined to its organization status, or None."""
 
 
+
+class MembershipLookupUnavailable(IdentityError):
+    """The authoritative membership service could not safely answer the lookup."""
+
+
+class SupabaseRESTMembershipRepository:
+    """Read the caller's membership through Supabase REST under that caller's RLS.
+
+    The publishable key identifies the project; the user's access token is the
+    Authorization credential. No service-role credential is accepted or used.
+    """
+
+    def __init__(
+        self,
+        supabase_url: str,
+        publishable_key: str,
+        access_token: str,
+        *,
+        timeout_seconds: float = 5.0,
+        http_client: object | None = None,
+    ) -> None:
+        parsed = urlsplit(supabase_url.strip())
+        if (
+            parsed.scheme != "https"
+            or not parsed.netloc
+            or parsed.username
+            or parsed.password
+            or parsed.path not in ("", "/")
+            or parsed.query
+            or parsed.fragment
+        ):
+            raise ValueError("SUPABASE_URL must be a clean HTTPS project URL")
+        if not publishable_key or not publishable_key.strip():
+            raise ValueError("SUPABASE_PUBLISHABLE_KEY is required")
+        if not access_token or not access_token.strip():
+            raise ValueError("A user access token is required")
+        if not 0.1 <= timeout_seconds <= 15:
+            raise ValueError("Supabase request timeout must be between 0.1 and 15 seconds")
+        self._endpoint = f"{supabase_url.rstrip('/')}/rest/v1/organization_memberships"
+        self._publishable_key = publishable_key
+        self._access_token = access_token
+        self._timeout_seconds = timeout_seconds
+        self._http_client = http_client
+
+    async def get_membership(
+        self, *, user_id: UUID, organization_id: UUID
+    ) -> OrganizationMembership | None:
+        """Fetch exactly one matching membership; rely on RLS for row isolation."""
+        import httpx
+
+        headers = {
+            "apikey": self._publishable_key,
+            "Authorization": f"Bearer {self._access_token}",
+            "Accept": "application/json",
+        }
+        params = {
+            "select": "organization_id,user_id,role,status,organizations!inner(status)",
+            "user_id": f"eq.{user_id}",
+            "organization_id": f"eq.{organization_id}",
+            "limit": "2",
+        }
+
+        try:
+            if self._http_client is None:
+                async with httpx.AsyncClient(
+                    timeout=self._timeout_seconds,
+                    follow_redirects=False,
+                ) as client:
+                    response = await client.get(
+                        self._endpoint, headers=headers, params=params
+                    )
+            else:
+                response = await self._http_client.get(
+                    self._endpoint, headers=headers, params=params
+                )
+            response.raise_for_status()
+            rows = response.json()
+        except (httpx.HTTPError, ValueError, TypeError) as exc:
+            raise MembershipLookupUnavailable(
+                "Organization membership could not be verified"
+            ) from exc
+
+        if not isinstance(rows, list) or len(rows) > 1:
+            raise MembershipLookupUnavailable(
+                "Organization membership response was invalid"
+            )
+        if not rows:
+            return None
+
+        row = rows[0]
+        if not isinstance(row, dict):
+            raise MembershipLookupUnavailable(
+                "Organization membership response was invalid"
+            )
+        organization = row.get("organizations")
+        if isinstance(organization, list):
+            if len(organization) != 1:
+                raise MembershipLookupUnavailable(
+                    "Organization membership response was invalid"
+                )
+            organization = organization[0]
+        if not isinstance(organization, dict):
+            raise MembershipLookupUnavailable(
+                "Organization membership response was invalid"
+            )
+
+        try:
+            membership = OrganizationMembership(
+                organization_id=UUID(str(row["organization_id"])),
+                user_id=UUID(str(row["user_id"])),
+                role=str(row["role"]),
+                status=str(row["status"]),
+                organization_status=str(organization["status"]),
+            )
+        except (KeyError, TypeError, ValueError) as exc:
+            raise MembershipLookupUnavailable(
+                "Organization membership response was invalid"
+            ) from exc
+
+        if (
+            membership.user_id != user_id
+            or membership.organization_id != organization_id
+        ):
+            raise MembershipLookupUnavailable(
+                "Organization membership response did not match the request"
+            )
+        return membership
+
+
 class SupabaseJWTVerifier:
     """Verify Supabase Auth access tokens against the project's asymmetric JWKS."""
 
