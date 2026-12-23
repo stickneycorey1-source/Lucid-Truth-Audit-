@@ -1,9 +1,9 @@
 ---
 title: Truvell | Evidence before assurance
 description: Evidence-oriented AI security and governance gateway for LLM applications.
-dateModified: 2026-12-19
-last_updated: 2026-12-19
-softwareVersion: 2.4.2
+dateModified: 2026-12-23
+last_updated: 2026-12-23
+softwareVersion: 2.4.3
 ---
 
 # Truvell
@@ -12,7 +12,7 @@ softwareVersion: 2.4.2
 
 **Current production release: v2.4.2** — deployed and verified through read-only production health, readiness, and runtime-version checks on 2026-12-19. The hosting platform reported the deployment live and aligned with GitHub `main` at verification time.
 
-**Latest GitHub release: v2.4.3** — tagged and published as Latest on GitHub; live production deployment verification is pending and v2.4.2 remains the last verified production baseline. See [docs/RELEASE_NOTES_v2.4.3.md](docs/RELEASE_NOTES_v2.4.3.md).
+**Current production release: v2.4.3** — verified via read-only checks on 2026-12-23 (commit `860d27c`). See [docs/RELEASE_NOTES_v2.4.3.md](docs/RELEASE_NOTES_v2.4.3.md).
 
 ## Platform capabilities
 

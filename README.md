@@ -5,11 +5,11 @@
 ### Evidence before assurance. Verification before claims.
 
 **Enterprise AI Security & Compliance Gateway**  
-*Lucid-Truth-Audit (LTA) · GitHub Release v2.4.3 (Production v2.4.2 last verified)*
+*Lucid-Truth-Audit (LTA) · Production v2.4.3 (verified 2026-12-23 at 860d27c)*
 
 [![Agent Ready](https://agent-ready.dev/api/badge/truvell.live)](https://agent-ready.dev/scan/MgmCQxNLDF)
 [![CI](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/ci.yml/badge.svg)](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions)
-[![Production](https://img.shields.io/badge/production-v2.4.2_(v2.4.3_pending)-0f766e?style=flat-square)](docs/RELEASE_NOTES_v2.4.3.md)
+[![Production](https://img.shields.io/badge/production-v2.4.3-0f766e?style=flat-square)](docs/RELEASE_NOTES_v2.4.3.md)
 [![License](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Security Policy](https://img.shields.io/badge/security-policy-informational?style=flat-square)](SECURITY.md)
 [![Pricing](https://img.shields.io/badge/pricing-proposal_only-lightgrey?style=flat-square)](docs/PRICING.md)
@@ -32,10 +32,10 @@ Truvell is built around a straightforward principle:
 
 ### Release status
 
-- **Latest GitHub release:** [v2.4.3](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/releases/tag/v2.4.3) (tagged and published on GitHub on 2026-12-20; live production deployment verification pending)
+- **Latest GitHub release:** [v2.4.3](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/releases/tag/v2.4.3) (tagged on GitHub 2026-12-20; live production verified 2026-12-23 at `860d27c`)
 - **Production environment:** [api.truvell.live](https://api.truvell.live/)
-- **Release state:** `v2.4.3` is tagged and published as Latest on GitHub (includes PR #84). Live production deployment verification for `v2.4.3` is pending; the last verified live production deployment was `v2.4.2` on 2026-12-19.
-- **Last verified production version:** 2.4.2; `v2.4.3` includes PR #84 (`fix: require durable audit intent before provider execution`). See [docs/RELEASE_NOTES_v2.4.3.md](docs/RELEASE_NOTES_v2.4.3.md).
+- **Release state:** `v2.4.3` is tagged and published as Latest on GitHub (includes PR #84). Read-only production checks on 2026-12-23 confirmed `/healthz` and `/readyz` report runtime version `2.4.3` and `/version` reports commit `860d27c` (`production`).
+- **Last verified production version:** 2.4.3 (includes PR #84 and PR #91). See [docs/RELEASE_NOTES_v2.4.3.md](docs/RELEASE_NOTES_v2.4.3.md).
 Live, read-only production checks on 2026-12-19 confirmed healthy service and readiness responses and the expected runtime version. The hosting platform reported the production deployment as live and aligned with GitHub `main` at the time of verification. These are point-in-time observations, not an uptime guarantee, independent certification, or legal conformity assessment.
 
 ## What it does
@@ -126,6 +126,8 @@ The local API is available at http://127.0.0.1:8000. Review configuration code a
 pytest
 ~~~
 
+Red-team and regression checks use native `pytest` only (no Node or external runner required).
+
 For release validation, run the repository CI workflow and dependency/security checks. Record the tested commit, runtime version, Python version, configuration profile, and results. A local test pass alone does not establish production readiness.
 
 ## Security and data handling
@@ -170,7 +172,7 @@ Commercial pricing remains a **proposal**, not an active checkout or binding off
 | [Contributing](CONTRIBUTING.md) | Change, test, and review requirements. |
 | [Security policy](SECURITY.md) | Vulnerability reporting and security notes. |
 | [Changelog](CHANGELOG.md) | Version history. |
-| [Release notes 2.4.2](docs/RELEASE_NOTES_v2.4.2.md) | Deployed patch summary and production verification record. |
+| [Release notes 2.4.3](docs/RELEASE_NOTES_v2.4.3.md) | Active production patch summary and verification record. |
 | [License](LICENSE) | Apache License 2.0. |
 | [Trademark notes](TRADEMARKS.md) | Product-name and brand-use boundaries. |
 

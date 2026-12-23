@@ -1,4 +1,4 @@
-# Truvell architecture — v2.4.3 (tagged and published as Latest on GitHub; live production deployment verification pending; v2.4.2 last verified production baseline)
+# Truvell architecture — v2.4.3 (verified in production 2026-12-23; prior baseline: v2.4.2)
 
 ## System purpose
 
