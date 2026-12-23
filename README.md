@@ -9,6 +9,12 @@
 
 [![Agent Ready](https://agent-ready.dev/api/badge/truvell.live)](https://agent-ready.dev/scan/MgmCQxNLDF)
 [![CI](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/ci.yml/badge.svg)](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions)
+[[https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/ci_pytest.yml/badge.svg]](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/ci_pytest.yml)
+[[https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/codeql.yml/badge.svg]](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/codeql.yml)
+[[https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/security-suite.yml/badge.svg]](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/security-suite.yml)
+[[https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/turso-staging-validation.yml/badge.svg]](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/actions/workflows/turso-staging-validation.yml)
+[[https://img.shields.io/badge/GitGuardian-passing-008052?style=flat-square&logo=gitguardian&logoColor=white]](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/pull/92/checks)
+[[https://img.shields.io/badge/Secuarden_Scan-PASS_(0C%2F0H%2F0M]-008052?style=flat-square)](https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/pull/92)
 [![Production](https://img.shields.io/badge/production-v2.4.3-0f766e?style=flat-square)](docs/RELEASE_NOTES_v2.4.3.md)
 [![License](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Security Policy](https://img.shields.io/badge/security-policy-informational?style=flat-square)](SECURITY.md)
