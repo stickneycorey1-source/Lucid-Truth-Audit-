@@ -101,13 +101,16 @@ class SupabaseRESTMembershipRepository:
             or parsed.fragment
         ):
             raise ValueError("SUPABASE_URL must be a clean HTTPS project URL")
-        if not publishable_key or not publishable_key.strip():
-            raise ValueError("SUPABASE_PUBLISHABLE_KEY is required")
-        if not access_token or not access_token.strip():
-            raise ValueError("A user access token is required")
+        publishable_key = publishable_key.strip()
+        access_token = access_token.strip()
+        if not publishable_key or any(ch in publishable_key for ch in "\r\n"):
+            raise ValueError("SUPABASE_PUBLISHABLE_KEY is invalid")
+        if not access_token or any(ch in access_token for ch in "\r\n"):
+            raise ValueError("A valid user access token is required")
         if not 0.1 <= timeout_seconds <= 15:
             raise ValueError("Supabase request timeout must be between 0.1 and 15 seconds")
-        self._endpoint = f"{supabase_url.rstrip('/')}/rest/v1/organization_memberships"
+        base_url = supabase_url.strip().rstrip("/")
+        self._endpoint = f"{base_url}/rest/v1/organization_memberships"
         self._publishable_key = publishable_key
         self._access_token = access_token
         self._timeout_seconds = timeout_seconds
@@ -228,8 +231,8 @@ class SupabaseJWTVerifier:
         if not audience:
             raise ValueError("JWT audience must not be empty")
 
-        self.issuer = f"{supabase_url.rstrip('/')}/auth/v1"
-        self.audience = audience
+        self.issuer = f"{supabase_url.strip().rstrip('/')}/auth/v1"
+        self.audience = audience.strip()
         self.leeway_seconds = leeway_seconds
         self._jwks_client = jwks_client or PyJWKClient(
             f"{self.issuer}/.well-known/jwks.json",
