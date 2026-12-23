@@ -145,7 +145,10 @@ class SupabaseRESTMembershipRepository:
                     )
             else:
                 response = await self._http_client.get(
-                    self._endpoint, headers=headers, params=params
+                    self._endpoint,
+                    headers=headers,
+                    params=params,
+                    timeout=self._timeout_seconds,
                 )
             response.raise_for_status()
             rows = response.json()
@@ -251,12 +254,21 @@ class SupabaseJWTVerifier:
             algorithm = header.get("alg")
             if algorithm not in ASYMMETRIC_JWT_ALGORITHMS:
                 raise InvalidIdentityToken("Unsupported token signing algorithm")
+            # This verifier implements no JOSE critical extensions. Reject the
+            # parameter entirely rather than silently ignoring required semantics.
+            if "crit" in header:
+                raise InvalidIdentityToken("Unsupported critical token header")
             if header.get("typ") not in (None, "JWT"):
                 raise InvalidIdentityToken("Invalid token type")
             if not isinstance(header.get("kid"), str) or not header["kid"]:
                 raise InvalidIdentityToken("Missing signing key identifier")
 
-            signing_key = self._jwks_client.get_signing_key_from_jwt(token)
+            try:
+                signing_key = self._jwks_client.get_signing_key_from_jwt(token)
+            except Exception as exc:
+                # Keep third-party JWKS parsing/network failures inside the
+                # identity error contract; callers must fail closed uniformly.
+                raise InvalidIdentityToken("Signing key could not be verified") from exc
             key_algorithm = getattr(signing_key, "algorithm_name", algorithm)
             if key_algorithm != algorithm:
                 raise InvalidIdentityToken("Signing key algorithm mismatch")
@@ -293,7 +305,7 @@ class SupabaseJWTVerifier:
             )
         except InvalidIdentityToken:
             raise
-        except (jwt.PyJWTError, KeyError, TypeError, ValueError) as exc:
+        except (jwt.PyJWTError, KeyError, TypeError, ValueError, RecursionError) as exc:
             raise InvalidIdentityToken("Invalid bearer token") from exc
 
 
