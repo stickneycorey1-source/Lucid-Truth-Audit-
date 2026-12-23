@@ -49,7 +49,7 @@ jobs:
       - name: Run smoketest
         shell: bash
         env:
-          LTA_BASE_URL: https://lucid-truth-audit.onrender.com
+          LTA_BASE_URL: https://api.truvell.live
           LTA_API_KEY: ${{ env.LTA_API_KEY }}
           LTA_SHADOW_KEY: ${{ env.LTA_SHADOW_KEY }}
           LTA_TIMEOUT_SECONDS: "15"

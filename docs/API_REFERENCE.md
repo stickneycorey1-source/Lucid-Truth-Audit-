@@ -1,4 +1,4 @@
-# API Reference — Truvell / LTA v2.4.2 candidate (updated for v2.4.3 (tagged and published as Latest on GitHub; live production deployment verification pending); last verified production baseline: v2.4.2)
+# API Reference — Truvell / LTA v2.4.3 (production verification pending; baseline: v2.4.2)
 
 Base URL: `https://api.truvell.live`
 
