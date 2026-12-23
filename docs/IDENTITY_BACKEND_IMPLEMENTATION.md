@@ -8,7 +8,7 @@
 - `lta/identity.py` verifies Supabase Auth user access tokens against the project's asymmetric JWKS endpoint.
 - The verifier restricts algorithms to asymmetric signing algorithms, requires a key ID, validates issuer and audience, and requires token expiry, issue time, and subject claims.
 - The verifier accepts only the Supabase `authenticated` Postgres role claim. It does not use user-editable metadata as authorization.
-- Organization authorization is resolved through a repository contract using server-side membership data. Membership and organization status must both be active, and the returned user and organization IDs must match the requested principal and tenant.
+- Organization authorization is resolved through a repository contract using server-side membership data. The concrete REST adapter queries `organization_memberships` with the caller's access token and publishable project key, so Supabase RLS—not a service-role key—limits the lookup. Membership and organization status must both be active, and the returned user and organization IDs must match the requested principal and tenant.
 - Owner/admin authorization requires `aal2` by default.
 - Invitation helpers generate high-entropy tokens, store only SHA-256 digests, and compare digests in constant time.
 - Unit tests cover token validation, issuer/audience/expiry/role rejection, algorithm rejection, MFA assurance, organization membership boundaries, and invitation token handling.
@@ -24,7 +24,7 @@ This branch is a library-level foundation, not a production identity integration
 5. Public account workflows, organization creation/owner assignment, and account lifecycle handling are not implemented.
 6. No live Supabase integration tests have been run.
 
-## Security constraints for the next increment
+## Live Supabase checks performed\n\n- Project reports `ACTIVE_HEALTHY`.\n- `profiles`, `organizations`, and `organization_memberships` exist with RLS enabled; `private.organization_invitations` exists with RLS enabled.\n- Authenticated users have SELECT grants on organizations and memberships, but no INSERT/UPDATE/DELETE grants on those tables. Anonymous users have no SELECT grant on these tables.\n- Membership SELECT policy scopes rows to `auth.uid() = user_id`; organization SELECT policy requires an active membership.\n- The invitation table has no client grants and no RLS policy; it is inaccessible to `anon` and `authenticated`, which is intentional for this server-only table.\n- No rows currently exist in the identity tables.\n\n## Security constraints for the next increment
 
 - Never trust browser-supplied organization IDs, roles, plans, or admin flags without server-side authorization.
 - Never use `raw_user_meta_data` for authorization.
