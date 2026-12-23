@@ -726,6 +726,14 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     async def serve_dashboard() -> FileResponse:
         return FileResponse(public_dir / "dashboard.html", media_type="text/html")
 
+    @fastapi_app.get("/public", include_in_schema=False)
+    async def serve_truvell_public() -> FileResponse:
+        return FileResponse(public_dir / "truvell-public.html", media_type="text/html")
+
+    @fastapi_app.get("/business", include_in_schema=False)
+    async def serve_truvell_business() -> FileResponse:
+        return FileResponse(public_dir / "truvell-business.html", media_type="text/html")
+
     @fastapi_app.get("/simulator", include_in_schema=False)
     async def serve_business_simulator() -> FileResponse:
         return FileResponse(public_dir / "simulator.html", media_type="text/html")
