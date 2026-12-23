@@ -278,8 +278,27 @@ def main() -> int:
     _stage("verify_primary_hash_chain")
     primary = AuditLedger(primary_url, auth_token=primary_token)
     try:
-        chain_ok, chain_count, _ = primary.verify_chain()
-        if not chain_ok or chain_count < primary_before + expected:
+        chain_ok, chain_count, chain_err = primary.verify_chain()
+        minimum = primary_before + expected
+        if not chain_ok or chain_count < minimum:
+            if isinstance(chain_err, int):
+                reason = f"provenance_binding,broken_seq_id={chain_err}"
+            elif isinstance(chain_err, str):
+                if chain_err.startswith("Broken prev_hash link"):
+                    reason = "prev_hash_link"
+                elif chain_err.startswith("Hash mismatch"):
+                    reason = "hash_mismatch"
+                elif chain_err.startswith("Invalid payload_json"):
+                    reason = "invalid_payload_json"
+                else:
+                    reason = "other"
+            else:
+                reason = "count_below_minimum" if chain_ok else "unspecified"
+            _diagnostic(
+                f"chain_ok={chain_ok},chain_count={chain_count},"
+                f"primary_before={primary_before},expected={expected},"
+                f"minimum={minimum},reason={reason}"
+            )
             raise RuntimeError("primary hash-chain verification failed")
     finally:
         primary.close()
@@ -421,6 +440,7 @@ def _safe_exception_diagnostic(exc: Exception) -> str:
         "every AUDIT_HMAC_PREVIOUS_KEYS entry must contain at least 32 UTF-8 bytes",
         "HMAC key length validation failed",
         "primary and HMAC databases must be distinct",
+        "primary hash-chain verification failed",
     }
     if message.startswith("missing required setting: "):
         name = message.partition(": ")[2]
