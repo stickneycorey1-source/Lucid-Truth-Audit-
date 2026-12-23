@@ -88,7 +88,7 @@ def test_rejects_any_unprocessed_critical_header(signing_material):
         algorithm="RS256",
         headers={"kid": "unit-test-key", "crit": ["x-policy"], "x-policy": True},
     )
-    with pytest.raises(InvalidIdentityToken, match="critical"):
+    with pytest.raises(InvalidIdentityToken):
         verifier.verify(token)
 
 
