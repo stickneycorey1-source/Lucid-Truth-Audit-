@@ -18,13 +18,13 @@
 This branch is a library-level foundation, not a production identity integration.
 
 1. No FastAPI routes or dependencies are wired to this verifier yet.
-2. No concrete Supabase membership repository is implemented. A trusted backend adapter must query `organization_memberships` joined to `organizations` and must keep service credentials server-side.
+2. A concrete RLS-scoped Supabase REST membership adapter is implemented. It sends the caller's bearer token and the publishable key, queries the caller's membership joined to the organization status, and does not use a service-role key. Live HTTP integration tests against Supabase remain pending.
 3. Invitation creation, acceptance, expiry, revocation, and single-use consumption are not implemented as atomic database workflows.
 4. Session revocation and user-ban checks are not implemented. Sensitive operations need an explicit live-session strategy; local JWT signature validation alone does not immediately invalidate an already-issued token.
 5. Public account workflows, organization creation/owner assignment, and account lifecycle handling are not implemented.
-6. No live Supabase integration tests have been run.
+6. No live HTTP integration test against Supabase has been run; only schema, policy, and privilege inspection has been completed.
 
-## Live Supabase checks performed\n\n- Project reports `ACTIVE_HEALTHY`.\n- `profiles`, `organizations`, and `organization_memberships` exist with RLS enabled; `private.organization_invitations` exists with RLS enabled.\n- Authenticated users have SELECT grants on organizations and memberships, but no INSERT/UPDATE/DELETE grants on those tables. Anonymous users have no SELECT grant on these tables.\n- Membership SELECT policy scopes rows to `auth.uid() = user_id`; organization SELECT policy requires an active membership.\n- The invitation table has no client grants and no RLS policy; it is inaccessible to `anon` and `authenticated`, which is intentional for this server-only table.\n- No rows currently exist in the identity tables.\n\n## Security constraints for the next increment
+## Live Supabase checks performed\n\n- Project reports `ACTIVE_HEALTHY`.\n- `profiles`, `organizations`, and `organization_memberships` exist with RLS enabled; `private.organization_invitations` exists with RLS enabled.\n- Authenticated users have SELECT grants on organizations and memberships, but no INSERT/UPDATE/DELETE grants on those tables. Anonymous users have no SELECT grant on these tables.\n- Membership SELECT policy scopes rows to `auth.uid() = user_id`; organization SELECT policy requires an active membership.\n- The invitation table has no client grants and no RLS policy; it is inaccessible to `anon` and `authenticated`, which is intentional for this server-only table. The security advisor reports this as an informational `rls_enabled_no_policy` finding; the absence of client grants is the reason it is not exposed.\n- No rows currently exist in the identity tables.\n\n## Security constraints for the next increment
 
 - Never trust browser-supplied organization IDs, roles, plans, or admin flags without server-side authorization.
 - Never use `raw_user_meta_data` for authorization.
