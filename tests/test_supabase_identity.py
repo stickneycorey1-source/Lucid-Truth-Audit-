@@ -251,3 +251,8 @@ def test_invitation_hash_is_not_exposed_as_raw_token():
     token = "example-high-entropy-token"
     assert hash_invitation_token(token) != token
     assert len(hash_invitation_token(token)) == 64
+
+def test_invitation_verifier_rejects_malformed_values():
+    assert not verify_invitation_token("", "not-a-digest")
+    assert not verify_invitation_token("token", "z" * 64)
+    assert not verify_invitation_token("x" * 513, "0" * 64)
