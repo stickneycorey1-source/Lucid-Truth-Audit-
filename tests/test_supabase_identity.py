@@ -85,7 +85,7 @@ def test_rejects_hmac_algorithm(signing_material):
     verifier = SupabaseJWTVerifier("https://project-ref.supabase.co")
     token = jwt.encode(
         {"sub": str(uuid4())},
-        "attacker-controlled-secret",
+        "attacker-controlled-secret-with-at-least-32-bytes",
         algorithm="HS256",
         headers={"kid": "unit-test-key"},
     )
