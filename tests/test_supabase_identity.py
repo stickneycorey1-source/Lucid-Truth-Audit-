@@ -65,6 +65,47 @@ def test_verifies_supabase_user_access_token(signing_material):
     assert principal.assurance_level == "aal1"
 
 
+def test_rejects_valid_claims_signed_by_wrong_private_key(signing_material):
+    verifier = SupabaseJWTVerifier("https://project-ref.supabase.co")
+    wrong_private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    token = make_token(wrong_private_key)
+    with pytest.raises(InvalidIdentityToken):
+        verifier.verify(token)
+
+
+def test_rejects_any_unprocessed_critical_header(signing_material):
+    verifier = SupabaseJWTVerifier("https://project-ref.supabase.co")
+    token = jwt.encode(
+        {
+            "iss": "https://project-ref.supabase.co/auth/v1",
+            "aud": "authenticated",
+            "sub": str(uuid4()),
+            "role": "authenticated",
+            "iat": int(datetime.now(timezone.utc).timestamp()),
+            "exp": int((datetime.now(timezone.utc) + timedelta(minutes=5)).timestamp()),
+        },
+        signing_material,
+        algorithm="RS256",
+        headers={"kid": "unit-test-key", "crit": ["x-policy"], "x-policy": True},
+    )
+    with pytest.raises(InvalidIdentityToken, match="critical"):
+        verifier.verify(token)
+
+
+@pytest.mark.parametrize("failure", [AttributeError("bad JWKS key"), ValueError("truncated JWKS")])
+def test_normalizes_jwks_dependency_failures(signing_material, failure):
+    class BrokenJWKSClient:
+        def get_signing_key_from_jwt(self, token):
+            raise failure
+
+    verifier = SupabaseJWTVerifier(
+        "https://project-ref.supabase.co",
+        jwks_client=BrokenJWKSClient(),
+    )
+    with pytest.raises(InvalidIdentityToken, match="Signing key"):
+        verifier.verify(make_token(signing_material))
+
+
 @pytest.mark.parametrize(
     "overrides",
     [
@@ -276,8 +317,8 @@ class FakeHTTPClient:
         self.response = response
         self.calls = []
 
-    async def get(self, url, *, headers, params):
-        self.calls.append((url, headers, params))
+    async def get(self, url, *, headers, params, timeout):
+        self.calls.append((url, headers, params, timeout))
         return self.response
 
 
@@ -312,7 +353,8 @@ def test_rest_membership_repository_uses_callers_jwt_and_rls():
 
     assert result.user_id == user_id
     assert result.organization_id == organization_id
-    url, headers, params = http.calls[0]
+    url, headers, params, timeout = http.calls[0]
+    assert timeout == 5.0
     assert url.endswith("/rest/v1/organization_memberships")
     assert headers["apikey"] == "sb_publishable_example"
     assert headers["Authorization"] == "Bearer user-access-token"
