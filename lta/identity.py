@@ -51,7 +51,6 @@ class Principal:
     user_id: UUID
     assurance_level: str | None
     session_id: UUID | None
-    claims: dict[str, object]
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,6 +87,7 @@ class SupabaseJWTVerifier:
             or not parsed.netloc
             or parsed.username
             or parsed.password
+            or parsed.path not in ("", "/")
             or parsed.query
             or parsed.fragment
         ):
@@ -158,7 +158,6 @@ class SupabaseJWTVerifier:
                 user_id=user_id,
                 assurance_level=assurance,
                 session_id=session_id,
-                claims=claims,
             )
         except InvalidIdentityToken:
             raise
@@ -224,5 +223,8 @@ def verify_invitation_token(token: str, stored_digest: str) -> bool:
         expected = bytes.fromhex(stored_digest)
     except ValueError:
         return False
-    actual = bytes.fromhex(hash_invitation_token(token))
+    try:
+        actual = bytes.fromhex(hash_invitation_token(token))
+    except ValueError:
+        return False
     return hmac.compare_digest(actual, expected)
