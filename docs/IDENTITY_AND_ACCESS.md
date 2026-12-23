@@ -52,7 +52,7 @@ Roles currently modelled: `owner`, `admin`, `member`, `auditor`, `billing`. Invi
 
 The Supabase project was reported `ACTIVE_HEALTHY`. On 2026-12-23 the applied migrations were:
 - `20261223100806_truvell_identity_access_foundation`
-- `20261223101241_truvell_identity_fk_indexes`
+- `20261223100821_truvell_identity_fk_indexes`
 
 Post-migration inspection confirmed the four tables exist, all have RLS enabled, and no application rows exist yet. Supabase security/performance/health checks completed. The only security lint notice is the intentional no-policy state on the private invitations table; it remains inaccessible to client roles. Unused-index notices are expected while the tables are empty. These checks are not a penetration test or proof of regulatory compliance.
 
