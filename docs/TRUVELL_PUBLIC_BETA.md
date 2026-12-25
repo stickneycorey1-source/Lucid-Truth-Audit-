@@ -30,7 +30,7 @@ Configure a persistent `LTA_API_KEY_PEPPER` of at least 32 UTF-8 bytes, and add 
 
 Store the key and pepper only in the staging environment's secret configuration or a local ignored environment file. Never commit either value. Restart the staging service after changing environment variables.
 
-The Public page accepts the dedicated beta key, validates it against `/v1/policies`, and only enables the chat when the authenticated tenant ID is exactly `truvell-public-beta`. The key is held in page memory only; it is not written to localStorage or sessionStorage. Requests go to the same-origin `/v1/chat/completions` endpoint with the tenant key in the authorization header. Provider selection remains server-side in the tenant configuration.
+The Public page accepts the dedicated beta key, validates it against `/v1/policies`, and only enables the chat when the authenticated tenant ID is exactly `truvell-public-beta`. The key is held in page memory only; it is not written to localStorage or sessionStorage. Requests go to the same-origin `/api/public/chat` endpoint with the tenant key in the authorization header. The server-side `/api/public/chat` route re-checks the exact tenant ID and mock provider mode on every request, and does not accept policy/provider override headers.
 
 ## Manual test
 
