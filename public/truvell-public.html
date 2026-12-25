@@ -130,7 +130,7 @@
     addMessage(prompt, "user", "You");
     sendButton.disabled = true;
     try {
-      const response = await fetch("/v1/chat/completions", {
+      const response = await fetch("/api/public/chat", {
         method: "POST",
         headers: {"Content-Type": "application/json", "X-API-Key": betaKey},
         cache: "no-store",
