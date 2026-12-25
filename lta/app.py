@@ -1497,6 +1497,40 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             x_lta_provider=x_lta_provider,
         )
 
+    @fastapi_app.post("/api/public/chat")
+    async def truvell_public_chat(
+        body: OpenAIChatCompletionRequest,
+        request: Request,
+        response: Response,
+        tenant: TenantConfig = Depends(_authenticate_tenant),
+    ) -> Dict[str, Any]:
+        """Run Public beta requests only for its dedicated mock-only tenant."""
+        if (
+            tenant.tenant_id != "truvell-public-beta"
+            or tenant.provider.strip().lower() not in {"mock", "stub"}
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail=_blocked_detail(
+                    "auth.public_beta_tenant_required",
+                    "This endpoint requires the dedicated mock-only Public beta tenant",
+                ),
+            )
+        msgs = [{"role": m.role, "content": m.content} for m in body.messages]
+        return await _run_pipeline(
+            request=request,
+            response=response,
+            tenant=tenant,
+            endpoint="/api/public/chat",
+            messages=msgs,
+            model=body.model,
+            temperature=body.temperature,
+            max_tokens=body.max_tokens,
+            metadata=body.metadata,
+            x_lta_policy=None,
+            x_lta_provider=None,
+        )
+
     @fastapi_app.post("/api/v1/guard")
     async def legacy_guard(
         body: LegacyGuardRequest,
