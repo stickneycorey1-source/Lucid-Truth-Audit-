@@ -1538,14 +1538,14 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 raise HTTPException(status_code=429, detail="Too many failed beta access attempts", headers={"X-RateLimit-Remaining": str(max(0, remaining))})
             raise HTTPException(status_code=403, detail="Public beta access was not accepted")
 
-        eligible = [
-            tenant for tenant in cfg.tenants.values()
-            if _public_beta_capable(tenant)
-            and tenant.provider.strip().lower() in {"mock", "stub"}
-        ]
+        eligible = [tenant for tenant in cfg.tenants.values() if _public_beta_capable(tenant)]
+        if not eligible:
+            raise HTTPException(status_code=403, detail="Public beta capability is not enabled")
         if len(eligible) != 1:
-            raise HTTPException(status_code=503, detail="Public beta tenant configuration is ambiguous or unavailable")
+            raise HTTPException(status_code=503, detail="Public beta tenant configuration is ambiguous")
         tenant = eligible[0]
+        if tenant.provider.strip().lower() not in {"mock", "stub"}:
+            raise HTTPException(status_code=403, detail="Public beta is restricted to the mock provider")
         try:
             allowed, remaining = await run_in_threadpool(
                 rate_limiter.check, tenant.tenant_id, tenant.rate_limit_rpm
