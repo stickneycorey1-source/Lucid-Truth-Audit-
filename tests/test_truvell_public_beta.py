@@ -111,6 +111,32 @@ def test_session_exchange_sets_http_only_scoped_cookie_and_returns_csrf(beta_cli
     assert "path=/api/public" in cookie
     assert "truvell_public_session" in client.cookies
 
+def test_bootstrap_secret_is_separate_from_gateway_tenant_credentials(beta_client):
+    client, _app = beta_client
+    bootstrap_as_gateway_key = client.get(
+        "/v1/policies",
+        headers={"X-API-Key": client.app.state.test_beta_key},
+    )
+    tenant_key_as_bootstrap = _create_session(
+        client, key=client.app.state.test_tenant_api_key
+    )
+    assert bootstrap_as_gateway_key.status_code == 403
+    assert tenant_key_as_bootstrap.status_code == 403
+
+
+def test_public_session_cookie_is_secure_over_https(beta_client):
+    client, app = beta_client
+    with TestClient(app, base_url="https://testserver", raise_server_exceptions=False) as secure_client:
+        response = secure_client.post(
+            "/api/public/session",
+            headers={
+                "X-Public-Beta-Key": client.app.state.test_beta_key,
+                "Origin": "https://testserver",
+            },
+        )
+        assert response.status_code == 200
+        assert "secure" in response.headers["set-cookie"].lower()
+
 
 def test_allowed_prompt_uses_lta_pipeline_and_mock_provider(beta_client, monkeypatch):
     client, _app = beta_client
