@@ -141,7 +141,7 @@ def _simulate_mock_response(
             if isinstance(m, dict) and m.get("role") == "user":
                 last_user = str(m.get("content", "")).strip()
                 break
-        content = f"[LTA Verified Upstream Response] {last_user}".strip()
+        content = f"[Truvell deterministic mock response] {last_user}".strip()
 
     prompt_tokens = max(1, len(joined.split()))
     completion_tokens = max(1, len(content.split()))
