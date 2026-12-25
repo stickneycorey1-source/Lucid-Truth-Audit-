@@ -1581,6 +1581,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     ) -> Dict[str, Any]:
         """Exchange the separate, limited bootstrap key for a scoped session."""
         _require_same_origin(request)
+        if request.url.scheme != "https" and (cfg.environment or "").strip().lower() not in {"test", "testing", "local", "development"}:
+            raise HTTPException(status_code=400, detail="HTTPS is required for Public beta sessions")
 
         # Revoke any prior session presented by this browser before issuing a new one.
         prior_id = request.cookies.get(public_beta_cookie_name, "")
