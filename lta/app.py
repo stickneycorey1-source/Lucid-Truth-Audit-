@@ -1517,19 +1517,54 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         # Do not disclose internal tenant identity or provider configuration.
         return {"policies": policy_engine.list_packs()}
 
+    async def _authenticate_public_beta_bootstrap(
+        request: Request,
+        x_public_beta_key: Optional[str] = Header(default=None, alias="X-Public-Beta-Key"),
+    ) -> TenantConfig:
+        configured_key = (os.getenv("LTA_PUBLIC_BETA_BOOTSTRAP_KEY") or "").strip()
+        if len(configured_key) < 32:
+            raise HTTPException(status_code=503, detail="Public beta bootstrap is not configured")
+        candidate = (x_public_beta_key or "").strip()
+        if not candidate or not hmac.compare_digest(candidate, configured_key):
+            try:
+                allowed, remaining = await run_in_threadpool(
+                    auth_fail_limiter.check,
+                    f"public_beta_bootstrap_fail:{_client_ip(request)}",
+                    auth_fail_limit_rpm,
+                )
+            except RateLimiterUnavailable:
+                raise HTTPException(status_code=503, detail="Authentication rate limiting is unavailable")
+            if not allowed:
+                raise HTTPException(status_code=429, detail="Too many failed beta access attempts", headers={"X-RateLimit-Remaining": str(max(0, remaining))})
+            raise HTTPException(status_code=403, detail="Public beta access was not accepted")
+
+        eligible = [
+            tenant for tenant in cfg.tenants.values()
+            if _public_beta_capable(tenant)
+            and tenant.provider.strip().lower() in {"mock", "stub"}
+        ]
+        if len(eligible) != 1:
+            raise HTTPException(status_code=503, detail="Public beta tenant configuration is ambiguous or unavailable")
+        tenant = eligible[0]
+        try:
+            allowed, remaining = await run_in_threadpool(
+                rate_limiter.check, tenant.tenant_id, tenant.rate_limit_rpm
+            )
+        except RateLimiterUnavailable:
+            raise HTTPException(status_code=503, detail="Tenant rate limiting is unavailable")
+        request.state.rate_limit_remaining = remaining
+        if not allowed:
+            raise HTTPException(status_code=429, detail="Public beta rate limit exceeded", headers={"X-RateLimit-Remaining": str(max(0, remaining))})
+        return tenant
+
     @fastapi_app.post("/api/public/session")
     async def create_public_beta_session(
         request: Request,
         response: Response,
-        tenant: TenantConfig = Depends(_authenticate_tenant),
+        tenant: TenantConfig = Depends(_authenticate_public_beta_bootstrap),
     ) -> Dict[str, Any]:
-        """Exchange the staging bootstrap key for a short-lived scoped session."""
+        """Exchange the separate, limited bootstrap key for a scoped session."""
         _require_same_origin(request)
-        if (
-            not _public_beta_capable(tenant)
-            or tenant.provider.strip().lower() not in {"mock", "stub"}
-        ):
-            raise HTTPException(status_code=403, detail="Public beta access is not enabled for this credential")
 
         # Revoke any prior session presented by this browser before issuing a new one.
         prior_id = request.cookies.get(public_beta_cookie_name, "")
