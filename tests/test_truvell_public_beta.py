@@ -175,7 +175,7 @@ def test_public_endpoint_rejects_wrong_scope_or_live_provider(
         return ProviderResponse(content="must not execute", provider=provider, model="lta-public-mock")
 
     monkeypatch.setattr(lta_app, "call_upstream", fake_call_upstream)
-    response = _chat(client, "A harmless beta request.")
+    response = _create_session(client)
     assert response.status_code == 403
     assert calls == []
 
