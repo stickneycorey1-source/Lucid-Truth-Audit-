@@ -60,6 +60,7 @@ def test_public_page_exposes_governed_mock_workspace(beta_client):
     assert "truvell-public-beta" in response.text
     assert "/v1/policies" in response.text
     assert "/v1/chat/completions" in response.text
+    assert "/business" not in response.text
     assert "localStorage" not in response.text
     assert "sessionStorage" not in response.text
 
