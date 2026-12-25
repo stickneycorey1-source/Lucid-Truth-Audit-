@@ -704,11 +704,17 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         if not x_csrf_token or not hmac.compare_digest(x_csrf_token, expected_csrf):
             raise HTTPException(status_code=403, detail="CSRF validation failed")
         tenant = session.get("tenant")
-        if (
-            not isinstance(tenant, TenantConfig)
-            or not _public_beta_capable(tenant)
-            or tenant.provider.strip().lower() not in {"mock", "stub"}
-        ):
+        tenant_has_scope = (
+            tenant is not None
+            and hasattr(tenant, "tenant_id")
+            and _public_beta_capable(tenant)
+        )
+        mock_only = tenant_has_scope and str(getattr(tenant, "provider", "")).strip().lower() in {"mock", "stub"}
+        if not tenant_has_scope or not mock_only:
+            logger.warning(
+                "Public beta session rejected: tenant_type=%s scope=%s mock_only=%s",
+                type(tenant).__name__, tenant_has_scope, mock_only,
+            )
             fastapi_app.state.public_beta_sessions.pop(session_id, None)
             raise HTTPException(status_code=403, detail="Public beta session scope is invalid")
         return tenant
