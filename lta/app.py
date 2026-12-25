@@ -726,6 +726,10 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     async def serve_dashboard() -> FileResponse:
         return FileResponse(public_dir / "dashboard.html", media_type="text/html")
 
+    @fastapi_app.get("/public", include_in_schema=False)
+    async def serve_truvell_public() -> FileResponse:
+        return FileResponse(public_dir / "truvell-public.html", media_type="text/html")
+
     @fastapi_app.get("/simulator", include_in_schema=False)
     async def serve_business_simulator() -> FileResponse:
         return FileResponse(public_dir / "simulator.html", media_type="text/html")
@@ -1467,7 +1471,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     async def list_policies(
         tenant: TenantConfig = Depends(_authenticate_tenant),
     ) -> Dict[str, Any]:
-        return {"tenant_id": tenant.tenant_id, "policies": policy_engine.list_packs()}
+        return {"tenant_id": tenant.tenant_id, "provider_mode": "mock" if tenant.provider.strip().lower() in {"mock", "stub"} else "live", "policies": policy_engine.list_packs()}
 
     @fastapi_app.post("/v1/chat/completions")
     async def chat_completions(
