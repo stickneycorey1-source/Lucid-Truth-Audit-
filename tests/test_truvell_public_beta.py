@@ -81,9 +81,16 @@ def test_public_page_exposes_governed_mock_workspace_without_internal_identifier
     assert "truvell-public-beta" not in response.text
     assert "/api/public/session" in response.text
     assert "/api/public/chat" in response.text
-    assert "X-Public-Beta-Key" in response.text
+    assert "X-Public-Beta-Key" not in response.text
+    assert '<script src="/truvell-public.js" defer></script>' in response.text
     assert "localStorage" not in response.text
     assert "sessionStorage" not in response.text
+    csp = response.headers.get("content-security-policy", "")
+    assert "script-src 'self'" in csp
+    assert "object-src 'none'" in csp
+    script = client.get("/truvell-public.js")
+    assert script.status_code == 200
+    assert "X-Public-Beta-Key" in script.text
 
 
 def test_policy_discovery_does_not_disclose_tenant_or_provider_configuration(beta_client):
