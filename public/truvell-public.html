@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b1020">
+<title>Truvell Public — Governed AI preview</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#111a2e;--panel2:#16243d;--line:#293955;--text:#edf3ff;--muted:#9aabc5;--mint:#75e3c2;--red:#ff9b9b;--gold:#f4ca76}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -18%,#203a5a 0,transparent 55%),var(--bg);color:var(--text);font:15px/1.55 Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif}
+.shell{min-height:100vh;display:grid;grid-template-columns:245px 1fr}.side{border-right:1px solid var(--line);padding:26px 18px;background:#080e1bd9}.brand{font-size:24px;font-weight:850;letter-spacing:-.06em;padding:0 10px 30px}.brand span{color:var(--mint)}.eyebrow{font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);padding:12px}.nav{display:block;padding:10px 12px;margin:3px 0;border-radius:10px;color:#c4d1e6;text-decoration:none}.nav.active,.nav:hover{background:#1a2942;color:white}.side-note{margin-top:42px;padding:14px;border:1px solid var(--line);border-radius:14px;color:var(--muted);font-size:12px}.main{min-height:100vh;display:flex;flex-direction:column}.top{height:70px;padding:0 34px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between}.top small{color:var(--muted)}.pill{border:1px solid #31594f;background:#102b2a;color:var(--mint);padding:6px 11px;border-radius:30px;font-size:11px}.content{width:min(900px,calc(100% - 44px));margin:42px auto 28px;flex:1}.hello{font-size:clamp(30px,4vw,45px);line-height:1.08;letter-spacing:-.05em;margin:0 0 10px}.sub{color:var(--muted);margin:0 0 26px}.access{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#10192b;border:1px solid var(--line);border-radius:14px;padding:13px;margin-bottom:16px}.access input{min-width:220px;flex:1;background:#0b1324;color:var(--text);border:1px solid var(--line);border-radius:9px;padding:11px 12px;font:inherit}.button{border:0;border-radius:10px;padding:11px 16px;background:var(--mint);color:#08221c;font-weight:750;cursor:pointer}.button.secondary{background:#243550;color:var(--text);border:1px solid var(--line)}.button:disabled{opacity:.55;cursor:wait}.status{width:100%;font-size:12px;color:var(--muted);min-height:18px}.status.error{color:var(--red)}.status.good{color:var(--mint)}.chat{border:1px solid var(--line);border-radius:19px;background:#10192bdb;min-height:420px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 22px 70px #0004}.chathead{padding:15px 19px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}.chathead small{color:var(--muted)}.mock-pill{font-size:11px;color:var(--gold);border:1px solid #655332;background:#292315;padding:5px 9px;border-radius:20px}.messages{padding:24px;display:flex;flex-direction:column;gap:16px;flex:1;min-height:260px}.msg{max-width:84%;padding:13px 15px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere}.assistant{background:#17243b;border:1px solid #2a3b59;align-self:flex-start}.user{background:#16463f;border:1px solid #287663;align-self:flex-end}.blocked{background:#321f2a;border:1px solid #75414c;align-self:flex-start}.tag{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.12em;margin-bottom:6px;color:var(--mint)}.blocked .tag{color:var(--red)}.composer{padding:16px;border-top:1px solid var(--line);display:flex;gap:10px}.composer textarea{resize:vertical;min-height:54px;max-height:150px;flex:1;background:#0b1324;color:var(--text);border:1px solid var(--line);border-radius:11px;padding:13px;font:inherit}.footnote{color:var(--muted);font-size:12px;margin:14px 2px 0}.truth{display:flex;gap:9px;color:var(--muted);font-size:12px;margin-top:17px}.dot{width:7px;height:7px;background:var(--gold);border-radius:50%;margin-top:6px;flex:none}footer{padding:18px 34px;border-top:1px solid var(--line);color:#71829e;font-size:11px;display:flex;justify-content:space-between;gap:15px}footer a{color:#9fc0ff;text-decoration:none}
+@media(max-width:760px){.shell{grid-template-columns:1fr}.side{display:none}.top{padding:0 17px}.content{width:calc(100% - 26px);margin:28px auto}.messages{padding:15px}.msg{max-width:96%}.composer{padding:11px}.button{padding:10px 12px}footer{padding:15px;flex-direction:column}}
+</style>
+</head>
+<body>
+<div class="shell">
+<aside class="side">
+  <div class="brand">truvell<span>.</span></div>
+  <div class="eyebrow">Workspace</div>
+  <a class="nav active" href="/public">✳ &nbsp; New conversation</a>
+  <div class="eyebrow" style="margin-top:20px">Platform</div>
+  <a class="nav" href="/business">◈ &nbsp; Business preview</a>
+  <div class="side-note"><strong style="color:#dbe7fa">Governed by LTA</strong><br>Every chat request is sent to the existing LTA gateway. Policy checks run before the mock provider can be called.</div>
+</aside>
+<main class="main">
+<header class="top"><div><strong>Truvell Public</strong> <small> / Beta workspace</small></div><div class="pill">● Controlled preview</div></header>
+<section class="content">
+  <h1 class="hello">AI you can<br>put to the test.</h1>
+  <p class="sub">A first working slice of Truvell Public. Connect your dedicated beta tenant and test the LTA-governed request path.</p>
+  <section class="access" aria-label="Beta access">
+    <input id="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="Dedicated beta access key" aria-label="Dedicated beta access key">
+    <button class="button" id="connect">Connect</button>
+    <button class="button secondary" id="disconnect" hidden>Disconnect</button>
+    <div class="status" id="connectionStatus" role="status" aria-live="polite">Use the staging key for tenant <code>truvell-public-beta</code>. The key stays in page memory only.</div>
+  </section>
+  <section class="chat">
+    <div class="chathead"><div><strong>New conversation</strong><br><small>Requests pass through LTA before mock execution</small></div><span class="mock-pill">DETERMINISTIC MOCK</span></div>
+    <div class="messages" id="messages" aria-live="polite">
+      <div class="msg assistant"><span class="tag">Truvell · Welcome</span>This is a controlled beta, not a live model. Connect your dedicated beta key, then try a normal prompt or a prompt-injection test.</div>
+    </div>
+    <div class="composer">
+      <textarea id="prompt" maxlength="12000" placeholder="Ask Truvell something…" aria-label="Message" disabled></textarea>
+      <button class="button" id="send" disabled>Send ↗</button>
+    </div>
+  </section>
+  <p class="footnote">Mock output is simulated and is not a factual verification. Evidence viewer and reporting screens are intentionally deferred.</p>
+  <div class="truth"><span class="dot"></span><span><strong style="color:#d9e4f5">Truthfulness boundary</strong> — This beta tests policy enforcement and request flow. The deterministic mock does not browse the web, retrieve sources, or establish whether an answer is true.</span></div>
+</section>
+<footer><span>Truvell Public · Mock beta</span><a href="/business">Explore Truvell Business →</a></footer>
+</main>
+</div>
+<script>
+(() => {
+  "use strict";
+  const apiKeyInput = document.getElementById("apiKey");
+  const connectButton = document.getElementById("connect");
+  const disconnectButton = document.getElementById("disconnect");
+  const connectionStatus = document.getElementById("connectionStatus");
+  const promptInput = document.getElementById("prompt");
+  const sendButton = document.getElementById("send");
+  const messages = document.getElementById("messages");
+  let betaKey = "";
+
+  function setStatus(message, kind) {
+    connectionStatus.textContent = message;
+    connectionStatus.className = "status" + (kind ? " " + kind : "");
+  }
+
+  function addMessage(content, kind, label) {
+    const item = document.createElement("div");
+    item.className = "msg " + kind;
+    const tag = document.createElement("span");
+    tag.className = "tag";
+    tag.textContent = label;
+    const body = document.createElement("span");
+    body.textContent = content;
+    item.append(tag, body);
+    messages.append(item);
+    item.scrollIntoView({block:"nearest", behavior:"smooth"});
+  }
+
+  async function connect() {
+    const candidate = apiKeyInput.value.trim();
+    if (!candidate) {
+      setStatus("Enter the dedicated staging beta key first.", "error");
+      return;
+    }
+    connectButton.disabled = true;
+    setStatus("Checking the LTA tenant and provider mode…", "");
+    try {
+      const response = await fetch("/v1/policies", {
+        method: "GET",
+        headers: {"X-API-Key": candidate},
+        cache: "no-store"
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error("The beta key was rejected by LTA.");
+      if (data.tenant_id !== "truvell-public-beta" || data.provider_mode !== "mock") {
+        throw new Error("This key is not the dedicated mock-only truvell-public-beta tenant.");
+      }
+      betaKey = candidate;
+      apiKeyInput.value = "";
+      apiKeyInput.hidden = true;
+      connectButton.hidden = true;
+      disconnectButton.hidden = false;
+      promptInput.disabled = false;
+      sendButton.disabled = false;
+      setStatus("Connected to the dedicated mock-only beta tenant. No live provider is enabled.", "good");
+    } catch (error) {
+      betaKey = "";
+      setStatus(error instanceof Error ? error.message : "Unable to connect to the beta tenant.", "error");
+    } finally {
+      connectButton.disabled = false;
+    }
+  }
+
+  function disconnect() {
+    betaKey = "";
+    apiKeyInput.value = "";
+    apiKeyInput.hidden = false;
+    connectButton.hidden = false;
+    disconnectButton.hidden = true;
+    promptInput.disabled = true;
+    sendButton.disabled = true;
+    setStatus("Disconnected. The beta key has been cleared from page memory.", "");
+  }
+
+  async function send() {
+    const prompt = promptInput.value.trim();
+    if (!prompt || !betaKey) return;
+    promptInput.value = "";
+    addMessage(prompt, "user", "You");
+    sendButton.disabled = true;
+    try {
+      const response = await fetch("/v1/chat/completions", {
+        method: "POST",
+        headers: {"Content-Type": "application/json", "X-API-Key": betaKey},
+        cache: "no-store",
+        body: JSON.stringify({
+          model: "lta-public-mock",
+          messages: [{role: "user", content: prompt}],
+          temperature: 0,
+          max_tokens: 512
+        })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const detail = data.detail;
+        const message = detail && typeof detail === "object" ? detail.message : detail;
+        addMessage(message || "LTA rejected the request or a required control is unavailable.", "blocked", "Blocked · LTA");
+        return;
+      }
+      const answer = data.choices?.[0]?.message?.content;
+      if (typeof answer !== "string") throw new Error("LTA returned an unexpected response.");
+      const audit = data.lta_audit || {};
+      const policy = [audit.policy_pack, audit.policy_version].filter(Boolean).join(" · ");
+      addMessage(answer, "assistant", "Simulated mock response · LTA allowed" + (policy ? " · " + policy : ""));
+    } catch (error) {
+      addMessage(error instanceof Error ? error.message : "The request could not be completed.", "blocked", "Request error");
+    } finally {
+      sendButton.disabled = !betaKey;
+    }
+  }
+
+  connectButton.addEventListener("click", connect);
+  disconnectButton.addEventListener("click", disconnect);
+  sendButton.addEventListener("click", send);
+  promptInput.addEventListener("keydown", event => {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      send();
+    }
+  });
+})();
+</script>
+</body>
+</html>
