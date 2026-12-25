@@ -24,12 +24,12 @@
 <header class="top"><div><strong>Truvell Public</strong> <small> / Beta workspace</small></div><div class="pill">● Controlled preview</div></header>
 <section class="content">
   <h1 class="hello">AI you can<br>put to the test.</h1>
-  <p class="sub">A first working slice of Truvell Public. Connect your dedicated beta tenant and test the LTA-governed request path.</p>
+  <p class="sub">A first working slice of Truvell Public. Connect with your staging beta access key and test the LTA-governed request path.</p>
   <section class="access" aria-label="Beta access">
     <input id="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="Dedicated beta access key" aria-label="Dedicated beta access key">
     <button class="button" id="connect">Connect</button>
     <button class="button secondary" id="disconnect" hidden>Disconnect</button>
-    <div class="status" id="connectionStatus" role="status" aria-live="polite">Use the staging key for tenant <code>truvell-public-beta</code>. The key stays in page memory only.</div>
+    <div class="status" id="connectionStatus" role="status" aria-live="polite">Your staging access key is exchanged for a short-lived, server-managed session.</div>
   </section>
   <section class="chat">
     <div class="chathead"><div><strong>New conversation</strong><br><small>Requests pass through LTA before mock execution</small></div><span class="mock-pill">DETERMINISTIC MOCK</span></div>
@@ -57,7 +57,7 @@
   const promptInput = document.getElementById("prompt");
   const sendButton = document.getElementById("send");
   const messages = document.getElementById("messages");
-  let betaKey = "";
+  let csrfToken = "";
 
   function setStatus(message, kind) {
     connectionStatus.textContent = message;
@@ -77,62 +77,80 @@
     item.scrollIntoView({block:"nearest", behavior:"smooth"});
   }
 
-  async function connect() {
-    const candidate = apiKeyInput.value.trim();
-    if (!candidate) {
-      setStatus("Enter the dedicated staging beta key first.", "error");
-      return;
-    }
-    connectButton.disabled = true;
-    setStatus("Checking the LTA tenant and provider mode…", "");
-    try {
-      const response = await fetch("/v1/policies", {
-        method: "GET",
-        headers: {"X-API-Key": candidate},
-        cache: "no-store"
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error("The beta key was rejected by LTA.");
-      if (data.tenant_id !== "truvell-public-beta" || data.provider_mode !== "mock") {
-        throw new Error("This key is not the dedicated mock-only truvell-public-beta tenant.");
-      }
-      betaKey = candidate;
-      apiKeyInput.value = "";
-      apiKeyInput.hidden = true;
-      connectButton.hidden = true;
-      disconnectButton.hidden = false;
-      promptInput.disabled = false;
-      sendButton.disabled = false;
-      setStatus("Connected to the dedicated mock-only beta tenant. No live provider is enabled.", "good");
-    } catch (error) {
-      betaKey = "";
-      setStatus(error instanceof Error ? error.message : "Unable to connect to the beta tenant.", "error");
-    } finally {
-      connectButton.disabled = false;
-    }
-  }
-
-  function disconnect() {
-    betaKey = "";
+  function resetSession(message) {
+    csrfToken = "";
     apiKeyInput.value = "";
     apiKeyInput.hidden = false;
     connectButton.hidden = false;
     disconnectButton.hidden = true;
     promptInput.disabled = true;
     sendButton.disabled = true;
-    setStatus("Disconnected. The beta key has been cleared from page memory.", "");
+    setStatus(message, "");
+  }
+
+  async function connect() {
+    const candidate = apiKeyInput.value.trim();
+    if (!candidate) {
+      setStatus("Enter the staging beta access key first.", "error");
+      return;
+    }
+    connectButton.disabled = true;
+    apiKeyInput.value = "";
+    setStatus("Establishing a short-lived governed session…", "");
+    try {
+      const response = await fetch("/api/public/session", {
+        method: "POST",
+        headers: {"X-API-Key": candidate},
+        credentials: "same-origin",
+        cache: "no-store"
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || typeof data.csrf_token !== "string" || !data.csrf_token) {
+        throw new Error("Access was not accepted. Check the staging key or ask the beta administrator.");
+      }
+      csrfToken = data.csrf_token;
+      apiKeyInput.hidden = true;
+      connectButton.hidden = true;
+      disconnectButton.hidden = false;
+      promptInput.disabled = false;
+      sendButton.disabled = false;
+      setStatus("Connected. Your server-managed beta session expires in 30 minutes.", "good");
+    } catch (error) {
+      resetSession(error instanceof Error ? error.message : "Unable to connect to the beta.");
+    } finally {
+      connectButton.disabled = false;
+    }
+  }
+
+  async function disconnect() {
+    const token = csrfToken;
+    disconnectButton.disabled = true;
+    try {
+      if (token) {
+        await fetch("/api/public/session", {
+          method: "DELETE",
+          headers: {"X-CSRF-Token": token},
+          credentials: "same-origin",
+          cache: "no-store"
+        });
+      }
+    } finally {
+      disconnectButton.disabled = false;
+      resetSession("Disconnected. The server-side beta session has been revoked.");
+    }
   }
 
   async function send() {
     const prompt = promptInput.value.trim();
-    if (!prompt || !betaKey) return;
+    if (!prompt || !csrfToken) return;
     promptInput.value = "";
     addMessage(prompt, "user", "You");
     sendButton.disabled = true;
     try {
       const response = await fetch("/api/public/chat", {
         method: "POST",
-        headers: {"Content-Type": "application/json", "X-API-Key": betaKey},
+        headers: {"Content-Type": "application/json", "X-CSRF-Token": csrfToken},
+        credentials: "same-origin",
         cache: "no-store",
         body: JSON.stringify({
           model: "lta-public-mock",
@@ -143,9 +161,10 @@
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        const detail = data.detail;
-        const message = detail && typeof detail === "object" ? detail.message : detail;
-        addMessage(message || "LTA rejected the request or a required control is unavailable.", "blocked", "Blocked · LTA");
+        if (response.status === 401 || response.status === 403) {
+          resetSession("Your beta session expired or could not be verified. Reconnect with your staging key.");
+        }
+        addMessage("LTA rejected the request or a required security control is unavailable.", "blocked", "Blocked · LTA");
         return;
       }
       const answer = data.choices?.[0]?.message?.content;
@@ -153,10 +172,10 @@
       const audit = data.lta_audit || {};
       const policy = [audit.policy_pack, audit.policy_version].filter(Boolean).join(" · ");
       addMessage(answer, "assistant", "Simulated mock response · LTA allowed" + (policy ? " · " + policy : ""));
-    } catch (error) {
-      addMessage(error instanceof Error ? error.message : "The request could not be completed.", "blocked", "Request error");
+    } catch (_error) {
+      addMessage("The request could not be completed. Please try again.", "blocked", "Request error");
     } finally {
-      sendButton.disabled = !betaKey;
+      sendButton.disabled = !csrfToken;
     }
   }
 
