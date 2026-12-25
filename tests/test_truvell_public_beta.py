@@ -11,10 +11,12 @@ from lta.providers import ProviderResponse
 
 
 @pytest.fixture()
-def beta_client(tmp_path):
+def beta_client(tmp_path, monkeypatch):
     beta_key = secrets.token_urlsafe(32)
+    tenant_api_key = secrets.token_urlsafe(32)
     pepper = secrets.token_bytes(32)
-    key_hash = hash_api_key(beta_key, pepper)
+    monkeypatch.setenv("LTA_PUBLIC_BETA_BOOTSTRAP_KEY", beta_key)
+    key_hash = hash_api_key(tenant_api_key, pepper)
     tenant = TenantConfig(
         tenant_id="truvell-public-beta",
         key_hash=key_hash,
@@ -37,6 +39,7 @@ def beta_client(tmp_path):
     )
     app = lta_app.create_app(settings)
     app.state.test_beta_key = beta_key
+    app.state.test_tenant_api_key = tenant_api_key
     with TestClient(app, raise_server_exceptions=False) as client:
         yield client, app
 
@@ -49,7 +52,7 @@ def _create_session(client: TestClient, key: str | None = None):
     beta_key = key or client.app.state.test_beta_key
     return client.post(
         "/api/public/session",
-        headers={"X-API-Key": beta_key, "Origin": _origin()},
+        headers={"X-Public-Beta-Key": beta_key, "Origin": _origin()},
     )
 
 
@@ -78,7 +81,7 @@ def test_public_page_exposes_governed_mock_workspace_without_internal_identifier
     assert "truvell-public-beta" not in response.text
     assert "/api/public/session" in response.text
     assert "/api/public/chat" in response.text
-    assert "X-API-Key" in response.text
+    assert "X-Public-Beta-Key" in response.text
     assert "localStorage" not in response.text
     assert "sessionStorage" not in response.text
 
@@ -87,7 +90,7 @@ def test_policy_discovery_does_not_disclose_tenant_or_provider_configuration(bet
     client, _app = beta_client
     response = client.get(
         "/v1/policies",
-        headers={"X-API-Key": client.app.state.test_beta_key},
+        headers={"X-API-Key": client.app.state.test_tenant_api_key},
     )
     assert response.status_code == 200
     payload = response.json()
@@ -210,7 +213,7 @@ def test_public_session_rejects_cross_origin_exchange_and_chat(beta_client):
     exchange = client.post(
         "/api/public/session",
         headers={
-            "X-API-Key": client.app.state.test_beta_key,
+            "X-Public-Beta-Key": client.app.state.test_beta_key,
             "Origin": "https://attacker.example",
         },
     )
