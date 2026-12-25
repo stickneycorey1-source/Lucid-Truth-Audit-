@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import asyncio
-
 import pytest
 from fastapi.testclient import TestClient
 
@@ -65,6 +63,14 @@ def test_public_page_exposes_governed_mock_workspace(beta_client):
     assert "localStorage" not in response.text
     assert "sessionStorage" not in response.text
 
+
+
+def test_public_beta_tenant_discovery_reports_mock_mode(beta_client):
+    client, _app = beta_client
+    response = client.get("/v1/policies", headers={"X-API-Key": BETA_KEY})
+    assert response.status_code == 200
+    assert response.json()["tenant_id"] == "truvell-public-beta"
+    assert response.json()["provider_mode"] == "mock"
 
 def test_allowed_prompt_uses_lta_pipeline_and_mock_provider(beta_client, monkeypatch):
     client, _app = beta_client
