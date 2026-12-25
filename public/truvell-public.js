@@ -50,7 +50,7 @@
     try {
       const response = await fetch("/api/public/session", {
         method: "POST",
-        headers: {"X-API-Key": candidate},
+        headers: {"X-Public-Beta-Key": candidate},
         credentials: "same-origin",
         cache: "no-store"
       });
