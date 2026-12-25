@@ -771,7 +771,23 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 
     @fastapi_app.get("/public", include_in_schema=False)
     async def serve_truvell_public() -> FileResponse:
-        return FileResponse(public_dir / "truvell-public.html", media_type="text/html")
+        return FileResponse(
+            public_dir / "truvell-public.html",
+            media_type="text/html",
+            headers={
+                "Cache-Control": "no-store",
+                "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+                "Referrer-Policy": "no-referrer",
+            },
+        )
+
+    @fastapi_app.get("/truvell-public.js", include_in_schema=False)
+    async def serve_truvell_public_script() -> FileResponse:
+        return FileResponse(
+            public_dir / "truvell-public.js",
+            media_type="application/javascript",
+            headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+        )
 
     @fastapi_app.get("/simulator", include_in_schema=False)
     async def serve_business_simulator() -> FileResponse:
