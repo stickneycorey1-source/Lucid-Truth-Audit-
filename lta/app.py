@@ -1475,7 +1475,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     async def list_policies(
         tenant: TenantConfig = Depends(_authenticate_tenant),
     ) -> Dict[str, Any]:
-        return {"tenant_id": tenant.tenant_id, "policies": policy_engine.list_packs()}
+        return {"tenant_id": tenant.tenant_id, "provider_mode": "mock" if tenant.provider.strip().lower() in {"mock", "stub"} else "live", "policies": policy_engine.list_packs()}
 
     @fastapi_app.post("/v1/chat/completions")
     async def chat_completions(
