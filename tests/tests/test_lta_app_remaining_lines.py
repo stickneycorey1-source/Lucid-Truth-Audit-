@@ -175,7 +175,7 @@ def test_pipeline_redaction_output_guard_and_upstream_error(
         if mode["behavior"] == "error":
             raise UpstreamProviderError("upstream down")
         return ProviderResponse(
-            content="[LTA Verified Upstream Response] Clean response",
+            content="[Truvell deterministic mock response] Clean response",
             model=kwargs.get("model", "gpt-4o-mini"),
             provider="mock",
         )
