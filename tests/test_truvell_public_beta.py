@@ -37,7 +37,7 @@ def beta_client(tmp_path, monkeypatch):
         api_key_pepper=PEPPER,
     )
     app = lta_app.create_app(settings)
-    with TestClient(app) as client:
+    with TestClient(app, raise_server_exceptions=False) as client:
         yield client, app
 
 
