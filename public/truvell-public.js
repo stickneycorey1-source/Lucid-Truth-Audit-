@@ -8,6 +8,12 @@
   const sendButton = document.getElementById("send");
   const messages = document.getElementById("messages");
   let csrfToken = "";
+  let chatPending = false;
+  let sessionGeneration = 0;
+
+  function safePolicyLabel(value) {
+    return typeof value === "string" && /^[A-Za-z0-9_.-]{1,64}$/.test(value) ? value : "";
+  }
 
   function setStatus(message, kind) {
     connectionStatus.textContent = message;
@@ -28,6 +34,7 @@
   }
 
   function resetSession(message) {
+    sessionGeneration += 1;
     csrfToken = "";
     apiKeyInput.value = "";
     apiKeyInput.hidden = false;
@@ -58,6 +65,7 @@
       if (!response.ok || typeof data.csrf_token !== "string" || !data.csrf_token) {
         throw new Error("Access was not accepted. Check the staging key or ask the beta administrator.");
       }
+      sessionGeneration += 1;
       csrfToken = data.csrf_token;
       apiKeyInput.hidden = true;
       connectButton.hidden = true;
@@ -74,25 +82,34 @@
 
   async function disconnect() {
     const token = csrfToken;
+    if (!token) {
+      resetSession("Disconnected.");
+      return;
+    }
     disconnectButton.disabled = true;
     try {
-      if (token) {
-        await fetch("/api/public/session", {
-          method: "DELETE",
-          headers: {"X-CSRF-Token": token},
-          credentials: "same-origin",
-          cache: "no-store"
-        });
+      const response = await fetch("/api/public/session", {
+        method: "DELETE",
+        headers: {"X-CSRF-Token": token},
+        credentials: "same-origin",
+        cache: "no-store"
+      });
+      if (!response.ok && response.status !== 401) {
+        throw new Error("Unable to confirm session revocation.");
       }
+      resetSession("Disconnected. The server-side beta session has been revoked.");
+    } catch (_error) {
+      setStatus("Unable to confirm session revocation. Check your connection and try Disconnect again.", "error");
     } finally {
       disconnectButton.disabled = false;
-      resetSession("Disconnected. The server-side beta session has been revoked.");
     }
   }
 
   async function send() {
     const prompt = promptInput.value.trim();
-    if (!prompt || !csrfToken) return;
+    if (!prompt || !csrfToken || chatPending) return;
+    chatPending = true;
+    const requestGeneration = sessionGeneration;
     promptInput.value = "";
     addMessage(prompt, "user", "You");
     sendButton.disabled = true;
@@ -111,8 +128,16 @@
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        if (response.status === 401 || response.status === 403) {
-          resetSession("Your beta session expired or could not be verified. Reconnect with your staging key.");
+        if (response.status === 401) {
+          if (requestGeneration === sessionGeneration) {
+            resetSession("Your beta session expired or could not be verified. Reconnect with your staging key.");
+          }
+          addMessage("Your beta session expired or could not be verified.", "blocked", "Blocked · LTA");
+          return;
+        }
+        if (response.status === 429) {
+          addMessage("Public beta rate limit reached. Wait briefly before sending another prompt.", "blocked", "Rate limited · LTA");
+          return;
         }
         addMessage("LTA rejected the request or a required security control is unavailable.", "blocked", "Blocked · LTA");
         return;
@@ -120,11 +145,15 @@
       const answer = data.choices?.[0]?.message?.content;
       if (typeof answer !== "string") throw new Error("LTA returned an unexpected response.");
       const audit = data.lta_audit || {};
-      const policy = [audit.policy_pack, audit.policy_version].filter(Boolean).join(" · ");
+      const policy = [
+        safePolicyLabel(audit.policy_pack),
+        safePolicyLabel(audit.policy_version)
+      ].filter(Boolean).join(" · ");
       addMessage(answer, "assistant", "Simulated mock response · LTA allowed" + (policy ? " · " + policy : ""));
     } catch (_error) {
       addMessage("The request could not be completed. Please try again.", "blocked", "Request error");
     } finally {
+      chatPending = false;
       sendButton.disabled = !csrfToken;
     }
   }

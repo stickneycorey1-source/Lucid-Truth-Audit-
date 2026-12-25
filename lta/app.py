@@ -675,6 +675,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     # multi-instance deployment must use a shared TTL-backed session store.
     fastapi_app.state.public_beta_sessions = {}
     public_beta_session_ttl = 30 * 60
+    public_beta_max_sessions = 256
     public_beta_cookie_name = "truvell_public_session"
 
     def _public_beta_capable(tenant: TenantConfig) -> bool:
@@ -687,6 +688,19 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         expected = str(request.base_url).rstrip("/")
         if not origin or not hmac.compare_digest(origin, expected):
             raise HTTPException(status_code=403, detail="Cross-origin request rejected")
+
+    def _require_https_unless_local_dev(request: Request) -> None:
+        env_name = (cfg.environment or "").strip().lower()
+        is_local_dev = bool(env_name) and env_name in {
+            "test",
+            "testing",
+            "local",
+            "development",
+        }
+        if request.url.scheme != "https" and not is_local_dev:
+            raise HTTPException(
+                status_code=400, detail="HTTPS is required for Public beta sessions"
+            )
 
     def _public_beta_session_tenant(
         request: Request,
@@ -1543,8 +1557,10 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         request: Request,
         x_public_beta_key: Optional[str] = Header(default=None, alias="X-Public-Beta-Key"),
     ) -> TenantConfig:
+        _require_same_origin(request)
+        _require_https_unless_local_dev(request)
         configured_key = (os.getenv("LTA_PUBLIC_BETA_BOOTSTRAP_KEY") or "").strip()
-        if len(configured_key) < 32:
+        if len(configured_key) < 32 or len(set(configured_key)) < 8:
             raise HTTPException(status_code=503, detail="Public beta bootstrap is not configured")
         candidate = (x_public_beta_key or "").strip()
         if not candidate or not hmac.compare_digest(candidate, configured_key):
@@ -1555,7 +1571,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                     auth_fail_limit_rpm,
                 )
             except RateLimiterUnavailable:
-                raise HTTPException(status_code=503, detail="Authentication rate limiting is unavailable")
+                raise HTTPException(status_code=503, detail="Authentication rate limiting is unavailable") from None
             if not allowed:
                 raise HTTPException(status_code=429, detail="Too many failed beta access attempts", headers={"X-RateLimit-Remaining": str(max(0, remaining))})
             raise HTTPException(status_code=403, detail="Public beta access was not accepted")
@@ -1570,10 +1586,12 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             raise HTTPException(status_code=403, detail="Public beta is restricted to the mock provider")
         try:
             allowed, remaining = await run_in_threadpool(
-                rate_limiter.check, tenant.tenant_id, tenant.rate_limit_rpm
+                rate_limiter.check,
+                f"public_beta_bootstrap:{tenant.tenant_id}",
+                tenant.rate_limit_rpm,
             )
         except RateLimiterUnavailable:
-            raise HTTPException(status_code=503, detail="Tenant rate limiting is unavailable")
+            raise HTTPException(status_code=503, detail="Tenant rate limiting is unavailable") from None
         request.state.rate_limit_remaining = remaining
         if not allowed:
             raise HTTPException(status_code=429, detail="Public beta rate limit exceeded", headers={"X-RateLimit-Remaining": str(max(0, remaining))})
@@ -1586,10 +1604,6 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         tenant: TenantConfig = Depends(_authenticate_public_beta_bootstrap),
     ) -> Dict[str, Any]:
         """Exchange the separate, limited bootstrap key for a scoped session."""
-        _require_same_origin(request)
-        if request.url.scheme != "https" and (cfg.environment or "").strip().lower() not in {"test", "testing", "local", "development"}:
-            raise HTTPException(status_code=400, detail="HTTPS is required for Public beta sessions")
-
         # Revoke any prior session presented by this browser before issuing a new one.
         prior_id = request.cookies.get(public_beta_cookie_name, "")
         if prior_id:
@@ -1599,6 +1613,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         for token, item in list(sessions.items()):
             if not isinstance(item, dict) or float(item.get("expires_at", 0)) <= now:
                 sessions.pop(token, None)
+        if len(sessions) >= public_beta_max_sessions:
+            raise HTTPException(status_code=503, detail="Public beta session capacity reached")
         session_id = secrets.token_urlsafe(32)
         csrf_token = secrets.token_urlsafe(32)
         sessions[session_id] = {
@@ -1622,7 +1638,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     async def delete_public_beta_session(
         request: Request,
         response: Response,
-        tenant: TenantConfig = Depends(_public_beta_session_tenant),
+        _tenant: TenantConfig = Depends(_public_beta_session_tenant),
     ) -> Dict[str, str]:
         session_id = request.cookies.get(public_beta_cookie_name, "")
         fastapi_app.state.public_beta_sessions.pop(session_id, None)
@@ -1668,6 +1684,23 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         tenant: TenantConfig = Depends(_public_beta_session_tenant),
     ) -> Dict[str, Any]:
         """Run Public beta requests through a scoped, cookie-backed mock session."""
+        try:
+            allowed, remaining = await run_in_threadpool(
+                rate_limiter.check,
+                f"public_beta_chat:{tenant.tenant_id}",
+                tenant.rate_limit_rpm,
+            )
+        except RateLimiterUnavailable:
+            raise HTTPException(
+                status_code=503, detail="Tenant rate limiting is unavailable"
+            ) from None
+        request.state.rate_limit_remaining = remaining
+        if not allowed:
+            raise HTTPException(
+                status_code=429,
+                detail="Public beta rate limit exceeded",
+                headers={"X-RateLimit-Remaining": str(max(0, remaining))},
+            )
         if (
             body.model != "lta-public-mock"
             or len(body.messages) != 1

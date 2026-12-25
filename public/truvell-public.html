@@ -27,8 +27,8 @@
   <p class="sub">A first working slice of Truvell Public. Connect with your staging beta access key and test the LTA-governed request path.</p>
   <section class="access" aria-label="Beta access">
     <input id="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="Dedicated beta access key" aria-label="Dedicated beta access key">
-    <button class="button" id="connect">Connect</button>
-    <button class="button secondary" id="disconnect" hidden>Disconnect</button>
+    <button type="button" class="button" id="connect">Connect</button>
+    <button type="button" class="button secondary" id="disconnect" hidden>Disconnect</button>
     <div class="status" id="connectionStatus" role="status" aria-live="polite">Your staging access key is exchanged for a short-lived, server-managed session.</div>
   </section>
   <section class="chat">
@@ -38,7 +38,7 @@
     </div>
     <div class="composer">
       <textarea id="prompt" maxlength="12000" placeholder="Ask Truvell something…" aria-label="Message" disabled></textarea>
-      <button class="button" id="send" disabled>Send ↗</button>
+      <button type="button" class="button" id="send" disabled>Send ↗</button>
     </div>
   </section>
   <p class="footnote">Mock output is simulated and is not a factual verification. Evidence viewer and reporting screens are intentionally deferred.</p>
