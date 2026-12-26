@@ -1764,9 +1764,9 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             body.model != "lta-public-mock"
             or len(body.messages) != 1
             or body.messages[0].role != "user"
-            or len(body.messages[0].content) > 12000
+            or len(body.messages[0].content) > 4000
         ):
-            raise HTTPException(status_code=422, detail="Public beta accepts one user message up to 12,000 characters")
+            raise HTTPException(status_code=422, detail="Public beta accepts one user message up to 4,000 characters")
         msgs = [{"role": "user", "content": body.messages[0].content}]
         return await _run_pipeline(
             request=request,
