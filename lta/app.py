@@ -14,6 +14,7 @@ import re
 import secrets
 import sqlite3
 import time
+import threading
 import unicodedata
 import uuid
 from urllib.parse import urlsplit
@@ -675,6 +676,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     # intentionally suitable only for the single-instance staging beta; a
     # multi-instance deployment must use a shared TTL-backed session store.
     fastapi_app.state.public_beta_sessions = {}
+    fastapi_app.state.public_beta_session_lock = threading.RLock()
     public_beta_session_ttl = 30 * 60
     public_beta_max_sessions = 256
     public_beta_cookie_name = "truvell_public_session"
@@ -690,7 +692,6 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             "test",
             "testing",
             "local",
-            "development",
         }
 
     def _public_beta_request_is_https(request: Request) -> bool:
@@ -763,30 +764,31 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     ) -> TenantConfig:
         _require_same_origin(request)
         session_id = request.cookies.get(public_beta_cookie_name, "")
-        session = fastapi_app.state.public_beta_sessions.get(session_id)
-        if not session_id or not isinstance(session, dict):
-            raise HTTPException(status_code=401, detail="Public beta session required")
-        if float(session.get("expires_at", 0)) <= time.time():
-            fastapi_app.state.public_beta_sessions.pop(session_id, None)
-            raise HTTPException(status_code=401, detail="Public beta session expired")
-        expected_csrf = str(session.get("csrf_token", ""))
-        if not x_csrf_token or not hmac.compare_digest(x_csrf_token, expected_csrf):
-            raise HTTPException(status_code=403, detail="CSRF validation failed")
-        tenant = session.get("tenant")
-        tenant_has_scope = (
-            tenant is not None
-            and hasattr(tenant, "tenant_id")
-            and _public_beta_capable(tenant)
-        )
-        mock_only = tenant_has_scope and str(getattr(tenant, "provider", "")).strip().lower() in {"mock", "stub"}
-        if not tenant_has_scope or not mock_only:
-            logger.warning(
-                "Public beta session rejected: tenant_type=%s scope=%s mock_only=%s",
-                type(tenant).__name__, tenant_has_scope, mock_only,
+        with fastapi_app.state.public_beta_session_lock:
+            session = fastapi_app.state.public_beta_sessions.get(session_id)
+            if not session_id or not isinstance(session, dict):
+                raise HTTPException(status_code=401, detail="Public beta session required")
+            if float(session.get("expires_at", 0)) <= time.time():
+                fastapi_app.state.public_beta_sessions.pop(session_id, None)
+                raise HTTPException(status_code=401, detail="Public beta session expired")
+            expected_csrf = str(session.get("csrf_token", ""))
+            if not x_csrf_token or not hmac.compare_digest(x_csrf_token, expected_csrf):
+                raise HTTPException(status_code=403, detail="CSRF validation failed")
+            tenant = session.get("tenant")
+            tenant_has_scope = (
+                tenant is not None
+                and hasattr(tenant, "tenant_id")
+                and _public_beta_capable(tenant)
             )
-            fastapi_app.state.public_beta_sessions.pop(session_id, None)
-            raise HTTPException(status_code=403, detail="Public beta session scope is invalid")
-        return tenant
+            mock_only = tenant_has_scope and str(getattr(tenant, "provider", "")).strip().lower() in {"mock", "stub"}
+            if not tenant_has_scope or not mock_only:
+                logger.warning(
+                    "Public beta session rejected: tenant_type=%s scope=%s mock_only=%s",
+                    type(tenant).__name__, tenant_has_scope, mock_only,
+                )
+                fastapi_app.state.public_beta_sessions.pop(session_id, None)
+                raise HTTPException(status_code=403, detail="Public beta session scope is invalid")
+            return tenant
 
     from fastapi.exceptions import RequestValidationError as _InnerReqValErr
     from fastapi.responses import JSONResponse as _InnerJsonResp
@@ -1660,23 +1662,24 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     ) -> Dict[str, Any]:
         """Exchange the separate, limited bootstrap key for a scoped session."""
         # Revoke any prior session presented by this browser before issuing a new one.
-        prior_id = request.cookies.get(public_beta_cookie_name, "")
-        if prior_id:
-            fastapi_app.state.public_beta_sessions.pop(prior_id, None)
         now = time.time()
         sessions = fastapi_app.state.public_beta_sessions
-        for token, item in list(sessions.items()):
-            if not isinstance(item, dict) or float(item.get("expires_at", 0)) <= now:
-                sessions.pop(token, None)
-        if len(sessions) >= public_beta_max_sessions:
-            raise HTTPException(status_code=503, detail="Public beta session capacity reached")
-        session_id = secrets.token_urlsafe(32)
-        csrf_token = secrets.token_urlsafe(32)
-        sessions[session_id] = {
-            "tenant": tenant,
-            "csrf_token": csrf_token,
-            "expires_at": now + public_beta_session_ttl,
-        }
+        with fastapi_app.state.public_beta_session_lock:
+            prior_id = request.cookies.get(public_beta_cookie_name, "")
+            if prior_id:
+                sessions.pop(prior_id, None)
+            for token, item in list(sessions.items()):
+                if not isinstance(item, dict) or float(item.get("expires_at", 0)) <= now:
+                    sessions.pop(token, None)
+            if len(sessions) >= public_beta_max_sessions:
+                raise HTTPException(status_code=503, detail="Public beta session capacity reached")
+            session_id = secrets.token_urlsafe(32)
+            csrf_token = secrets.token_urlsafe(32)
+            sessions[session_id] = {
+                "tenant": tenant,
+                "csrf_token": csrf_token,
+                "expires_at": now + public_beta_session_ttl,
+            }
         response.set_cookie(
             key=public_beta_cookie_name,
             value=session_id,
@@ -1696,7 +1699,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         _tenant: TenantConfig = Depends(_public_beta_session_tenant),
     ) -> Dict[str, str]:
         session_id = request.cookies.get(public_beta_cookie_name, "")
-        fastapi_app.state.public_beta_sessions.pop(session_id, None)
+        with fastapi_app.state.public_beta_session_lock:
+            fastapi_app.state.public_beta_sessions.pop(session_id, None)
         response.delete_cookie(
             key=public_beta_cookie_name,
             path="/api/public",
