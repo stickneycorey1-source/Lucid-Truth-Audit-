@@ -16,6 +16,7 @@ import sqlite3
 import time
 import unicodedata
 import uuid
+from urllib.parse import urlsplit
 from collections import Counter
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -683,24 +684,64 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         capabilities = metadata.get("capabilities", [])
         return isinstance(capabilities, list) and "public_beta" in capabilities
 
-    def _require_same_origin(request: Request) -> None:
-        origin = request.headers.get("origin", "").rstrip("/")
-        expected = str(request.base_url).rstrip("/")
-        if not origin or not hmac.compare_digest(origin, expected):
-            raise HTTPException(status_code=403, detail="Cross-origin request rejected")
-
-    def _require_https_unless_local_dev(request: Request) -> None:
+    def _public_beta_is_local_dev() -> bool:
         env_name = (cfg.environment or "").strip().lower()
-        is_local_dev = bool(env_name) and env_name in {
+        return bool(env_name) and env_name in {
             "test",
             "testing",
             "local",
             "development",
         }
-        if request.url.scheme != "https" and not is_local_dev:
+
+    def _public_beta_request_is_https(request: Request) -> bool:
+        if request.url.scheme.lower() == "https":
+            return True
+        # Enable only when the TLS edge overwrites X-Forwarded-Proto and
+        # clients cannot reach this application directly.
+        trust_proxy_proto = (
+            os.getenv("LTA_PUBLIC_BETA_TRUST_PROXY_PROTO", "").strip().lower()
+            in {"1", "true", "yes"}
+        )
+        forwarded_proto = request.headers.get("x-forwarded-proto", "").strip().lower()
+        return trust_proxy_proto and forwarded_proto == "https"
+
+    def _require_same_origin(request: Request) -> None:
+        origin = request.headers.get("origin", "").strip()
+        try:
+            parsed_origin = urlsplit(origin)
+            origin_host = parsed_origin.netloc.lower()
+            expected_host = request.headers.get("host", "").strip().lower()
+            valid_origin = (
+                parsed_origin.scheme.lower() in {"http", "https"}
+                and bool(origin_host)
+                and origin_host == expected_host
+                and parsed_origin.username is None
+                and parsed_origin.password is None
+                and not parsed_origin.path
+                and not parsed_origin.query
+                and not parsed_origin.fragment
+            )
+        except ValueError:
+            valid_origin = False
+            parsed_origin = None
+        if not valid_origin:
+            raise HTTPException(status_code=403, detail="Cross-origin request rejected")
+        if not _public_beta_is_local_dev():
+            if parsed_origin.scheme.lower() != "https" or not _public_beta_request_is_https(request):
+                raise HTTPException(
+                    status_code=400, detail="HTTPS is required for Public beta sessions"
+                )
+
+    def _require_https_unless_local_dev(request: Request) -> None:
+        if not _public_beta_is_local_dev() and not _public_beta_request_is_https(request):
             raise HTTPException(
                 status_code=400, detail="HTTPS is required for Public beta sessions"
             )
+
+    def _public_beta_cookie_secure(request: Request) -> bool:
+        # Secure is unconditional outside local development, including when
+        # TLS is terminated upstream and the ASGI request scheme is HTTP.
+        return request.url.scheme.lower() == "https" or not _public_beta_is_local_dev()
 
     def _public_beta_session_tenant(
         request: Request,
@@ -1560,7 +1601,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         _require_same_origin(request)
         _require_https_unless_local_dev(request)
         configured_key = (os.getenv("LTA_PUBLIC_BETA_BOOTSTRAP_KEY") or "").strip()
-        if len(configured_key) < 32 or len(set(configured_key)) < 8:
+        if len(configured_key) < 64 or len(set(configured_key)) < 12 or any(ch.isspace() for ch in configured_key):
             raise HTTPException(status_code=503, detail="Public beta bootstrap is not configured")
         candidate = (x_public_beta_key or "").strip()
         if not candidate or not hmac.compare_digest(candidate, configured_key):
@@ -1627,7 +1668,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             value=session_id,
             max_age=public_beta_session_ttl,
             httponly=True,
-            secure=request.url.scheme == "https",
+            secure=_public_beta_cookie_secure(request),
             samesite="strict",
             path="/api/public",
         )
@@ -1646,7 +1687,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             key=public_beta_cookie_name,
             path="/api/public",
             httponly=True,
-            secure=request.url.scheme == "https",
+            secure=_public_beta_cookie_secure(request),
             samesite="strict",
         )
         response.headers["Cache-Control"] = "no-store"
