@@ -645,3 +645,30 @@ def test_public_beta_rejects_forwarded_https_without_explicit_proxy_trust(
         )
         assert response.status_code == 400
 
+def test_development_environment_does_not_implicitly_disable_https_requirement(
+    beta_client: tuple[TestClient, Any],
+) -> None:
+    _client, app = beta_client
+    app.state.lta_runtime.settings.environment = "development"
+    with TestClient(app, base_url="http://testserver", raise_server_exceptions=False) as client:
+        response = client.post(
+            "/api/public/session",
+            headers={
+                "X-Public-Beta-Key": client.app.state.test_bootstrap_val,
+                "Origin": "https://testserver",
+            },
+        )
+        assert response.status_code == 400
+
+
+def test_public_beta_session_store_uses_thread_safe_lock(
+    beta_client: tuple[TestClient, Any],
+) -> None:
+    _client, app = beta_client
+    lock = app.state.public_beta_session_lock
+    assert lock.acquire(blocking=False)
+    try:
+        assert app.state.public_beta_session_lock is lock
+    finally:
+        lock.release()
+
