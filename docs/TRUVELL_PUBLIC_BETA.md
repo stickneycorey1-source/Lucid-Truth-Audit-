@@ -9,10 +9,10 @@ Use a dedicated staging deployment. Do not replace production tenant configurati
 Generate a high-entropy bootstrap key locally:
 
 ```bash
-python -c "import secrets; print(secrets.token_urlsafe(32))"
+python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
-Configure a persistent `LTA_API_KEY_PEPPER` of at least 32 UTF-8 bytes, generate a separate random bootstrap secret for `LTA_PUBLIC_BETA_BOOTSTRAP_KEY` (at least 32 characters), and add a dedicated entry to the staging `LTA_TENANTS_JSON` array. The bootstrap secret must not be the tenant API key and must not be accepted by general LTA endpoints. Preserve any existing staging tenant entries when editing the array:
+Configure a persistent `LTA_API_KEY_PEPPER` of at least 32 UTF-8 bytes, generate a separate random bootstrap secret for `LTA_PUBLIC_BETA_BOOTSTRAP_KEY` (exactly 64 base64url characters, generated with `secrets.token_urlsafe(48)`; the server rejects low-diversity keys), and add a dedicated entry to the staging `LTA_TENANTS_JSON` array. The bootstrap secret must not be the tenant API key and must not be accepted by general LTA endpoints. Preserve any existing staging tenant entries when editing the array:
 
 ```json
 [
@@ -35,7 +35,7 @@ Store the key and pepper only in the staging environment's secret configuration 
 
 ## Session and security model
 
-The browser submits the separate `LTA_PUBLIC_BETA_BOOTSTRAP_KEY` once to `POST /api/public/session` over HTTPS. This credential is not an LTA tenant API key and is not accepted by general gateway routes. Same-origin and HTTPS checks run before key verification (empty or unset environments fail closed requiring HTTPS). The server requires at least 32 characters with at least 8 distinct characters, compares in constant time, rate-limits failed attempts, uses a separate `public_beta_bootstrap:<tenant_id>` rate-limit bucket so bootstrap traffic cannot exhaust the tenant's general API quota, and selects the single configured tenant with the explicit server-side `public_beta` capability and mock/stub provider. Ambiguous or missing eligible tenants fail closed. The tenant identifier alone is not an authorization control.
+The browser submits the separate `LTA_PUBLIC_BETA_BOOTSTRAP_KEY` once to `POST /api/public/session` over HTTPS. This credential is not an LTA tenant API key and is not accepted by general gateway routes. Same-origin and HTTPS checks run before key verification (empty or unset environments fail closed requiring HTTPS). The server requires the 64-character base64url format emitted by `secrets.token_urlsafe(48)`, at least 24 distinct characters, and a Shannon character-distribution entropy score of at least 4.5 bits per character; this is a configuration-quality screen, not a proof of randomness. It compares in constant time, rate-limits failed attempts, uses a separate `public_beta_bootstrap:<tenant_id>` rate-limit bucket so bootstrap traffic cannot exhaust the tenant's general API quota, and selects the single configured tenant with the explicit server-side `public_beta` capability and mock/stub provider. Ambiguous or missing eligible tenants fail closed. The tenant identifier alone is not an authorization control.
 
 On success, the server issues a cryptographically random, 30-minute session identifier in a `Secure` (HTTPS), `HttpOnly`, `SameSite=Strict` cookie scoped to `/api/public`. The tenant API credential remains server-side and is never transmitted to the browser. A separate random CSRF token is returned to the page and must accompany chat and disconnect requests in the `X-CSRF-Token` header. State-changing endpoints require an exact same-origin `Origin` match. The browser never stores or resends the tenant API key after session exchange.
 
