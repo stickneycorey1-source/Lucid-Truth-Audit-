@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import secrets
 import time
 from pathlib import Path
 from typing import Any
@@ -18,7 +19,7 @@ from lta.rate_limiter import RateLimiterUnavailable
 def beta_client(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> Any:
-    bootstrap_val = os.urandom(32).hex()
+    bootstrap_val = secrets.token_urlsafe(48)
     gateway_val = os.urandom(24).hex()
     hmac_material = os.urandom(32)
     monkeypatch.setenv("LTA_PUBLIC_BETA_BOOTSTRAP_KEY", bootstrap_val)
@@ -168,7 +169,7 @@ def test_public_session_cookie_is_secure_over_https(
 def test_public_session_requires_https_when_environment_is_unset(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    bootstrap_val = os.urandom(32).hex()
+    bootstrap_val = secrets.token_urlsafe(48)
     gateway_val = os.urandom(24).hex()
     hmac_material = os.urandom(32)
     monkeypatch.setenv("LTA_PUBLIC_BETA_BOOTSTRAP_KEY", bootstrap_val)
@@ -214,6 +215,12 @@ def test_public_session_rejects_low_entropy_bootstrap_and_enforces_session_cap(
     monkeypatch.setenv("LTA_PUBLIC_BETA_BOOTSTRAP_KEY", "a" * 64)
     weak = _create_session(client, candidate="a" * 64)
     assert weak.status_code == 503
+
+    # Length and a superficial unique-character count are not sufficient.
+    low_entropy = "a" * 53 + "bcdefghijkl"
+    monkeypatch.setenv("LTA_PUBLIC_BETA_BOOTSTRAP_KEY", low_entropy)
+    rejected = _create_session(client, candidate=low_entropy)
+    assert rejected.status_code == 503
 
     monkeypatch.setenv("LTA_PUBLIC_BETA_BOOTSTRAP_KEY", saved)
     future = time.time() + 1800
