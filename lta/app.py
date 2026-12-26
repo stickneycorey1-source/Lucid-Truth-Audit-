@@ -705,6 +705,20 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         forwarded_proto = request.headers.get("x-forwarded-proto", "").strip().lower()
         return trust_proxy_proto and forwarded_proto == "https"
 
+    def _public_beta_bootstrap_key_is_strong(value: str) -> bool:
+        # Require the exact 64-character base64url form emitted by
+        # secrets.token_urlsafe(48), then reject low-diversity distributions.
+        if re.fullmatch(r"[A-Za-z0-9_-]{64}", value) is None:
+            return False
+        counts = Counter(value)
+        if len(counts) < 24:
+            return False
+        entropy = -sum(
+            (count / len(value)) * math.log2(count / len(value))
+            for count in counts.values()
+        )
+        return entropy >= 4.5
+
     def _require_same_origin(request: Request) -> None:
         origin = request.headers.get("origin", "").strip()
         try:
@@ -1600,8 +1614,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     ) -> TenantConfig:
         _require_same_origin(request)
         _require_https_unless_local_dev(request)
-        configured_key = (os.getenv("LTA_PUBLIC_BETA_BOOTSTRAP_KEY") or "").strip()
-        if len(configured_key) < 64 or len(set(configured_key)) < 12 or any(ch.isspace() for ch in configured_key):
+        configured_key = os.getenv("LTA_PUBLIC_BETA_BOOTSTRAP_KEY") or ""
+        if not _public_beta_bootstrap_key_is_strong(configured_key):
             raise HTTPException(status_code=503, detail="Public beta bootstrap is not configured")
         candidate = (x_public_beta_key or "").strip()
         if not candidate or not hmac.compare_digest(candidate, configured_key):
