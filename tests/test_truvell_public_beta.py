@@ -587,7 +587,7 @@ def test_public_request_rejects_non_user_role_wrong_model_and_oversized_payload(
         headers=headers,
         json={
             "model": "lta-public-mock",
-            "messages": [{"role": "user", "content": "x" * 12001}],
+            "messages": [{"role": "user", "content": "x" * 4001}],
         },
     )
     oversized_body = client.post(
