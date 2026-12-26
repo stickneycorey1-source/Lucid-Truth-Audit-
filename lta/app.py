@@ -11,10 +11,13 @@ import math
 import os
 from pathlib import Path
 import re
+import secrets
 import sqlite3
 import time
+import threading
 import unicodedata
 import uuid
+from urllib.parse import urlsplit
 from collections import Counter
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -669,6 +672,130 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         openapi_url=openapi_url,
         lifespan=_app_lifespan,
     )
+    # Short-lived, server-side Public beta sessions. This in-memory store is
+    # intentionally suitable only for the single-instance staging beta; a
+    # multi-instance deployment must use a shared TTL-backed session store.
+    fastapi_app.state.public_beta_sessions = {}
+    fastapi_app.state.public_beta_session_lock = threading.RLock()
+    if (cfg.environment or "").strip().lower() not in {"test", "testing", "local", "staging"}:
+        logger.warning("Public beta uses an in-memory session store; run single-instance staging only.")
+    public_beta_session_ttl = 30 * 60
+    public_beta_max_sessions = 256
+    public_beta_cookie_name = "truvell_public_session"
+
+    def _public_beta_capable(tenant: TenantConfig) -> bool:
+        metadata = tenant.metadata if isinstance(tenant.metadata, dict) else {}
+        capabilities = metadata.get("capabilities", [])
+        return isinstance(capabilities, list) and "public_beta" in capabilities
+
+    def _public_beta_is_local_dev() -> bool:
+        env_name = (cfg.environment or "").strip().lower()
+        return bool(env_name) and env_name in {
+            "test",
+            "testing",
+            "local",
+        }
+
+    def _public_beta_request_is_https(request: Request) -> bool:
+        if request.url.scheme.lower() == "https":
+            return True
+        # Enable only when the TLS edge overwrites X-Forwarded-Proto and
+        # clients cannot reach this application directly.
+        trust_proxy_proto = (
+            os.getenv("LTA_PUBLIC_BETA_TRUST_PROXY_PROTO", "").strip().lower()
+            in {"1", "true", "yes"}
+        )
+        forwarded_proto = request.headers.get("x-forwarded-proto", "").strip().lower()
+        return trust_proxy_proto and forwarded_proto == "https"
+
+    def _public_beta_bootstrap_key_is_strong(value: str) -> bool:
+        # Require the exact 64-character base64url form emitted by
+        # secrets.token_urlsafe(48), then reject low-diversity distributions.
+        if re.fullmatch(r"[A-Za-z0-9_-]{64}", value) is None:
+            return False
+        counts = Counter(value)
+        if len(counts) < 24:
+            return False
+        entropy = -sum(
+            (count / len(value)) * math.log2(count / len(value))
+            for count in counts.values()
+        )
+        return entropy >= 4.5
+
+    def _require_same_origin(request: Request) -> None:
+        origin = request.headers.get("origin", "").strip()
+        try:
+            parsed_origin = urlsplit(origin)
+            origin_host = parsed_origin.netloc.lower()
+            expected_host = request.headers.get("host", "").strip().lower()
+            valid_origin = (
+                parsed_origin.scheme.lower() in {"http", "https"}
+                and bool(origin_host)
+                and origin_host == expected_host
+                and parsed_origin.username is None
+                and parsed_origin.password is None
+                and not parsed_origin.path
+                and not parsed_origin.query
+                and not parsed_origin.fragment
+            )
+        except ValueError:
+            valid_origin = False
+            parsed_origin = None
+        if not valid_origin:
+            raise HTTPException(status_code=403, detail="Cross-origin request rejected")
+        if not _public_beta_is_local_dev():
+            if parsed_origin.scheme.lower() != "https" or not _public_beta_request_is_https(request):
+                raise HTTPException(
+                    status_code=400, detail="HTTPS is required for Public beta sessions"
+                )
+
+    def _require_https_unless_local_dev(request: Request) -> None:
+        if not _public_beta_is_local_dev() and not _public_beta_request_is_https(request):
+            raise HTTPException(
+                status_code=400, detail="HTTPS is required for Public beta sessions"
+            )
+
+    def _public_beta_cookie_secure(request: Request) -> bool:
+        # Secure is unconditional outside local development, including when
+        # TLS is terminated upstream and the ASGI request scheme is HTTP.
+        return request.url.scheme.lower() == "https" or not _public_beta_is_local_dev()
+
+    def _public_beta_session_tenant(
+        request: Request,
+        x_csrf_token: Optional[str] = Header(default=None, alias="X-CSRF-Token"),
+    ) -> TenantConfig:
+        _require_same_origin(request)
+        session_id = request.cookies.get(public_beta_cookie_name, "")
+        with fastapi_app.state.public_beta_session_lock:
+            session = fastapi_app.state.public_beta_sessions.get(session_id)
+            if not session_id or not isinstance(session, dict):
+                raise HTTPException(status_code=401, detail="Public beta session required")
+            if float(session.get("expires_at", 0)) <= time.time():
+                fastapi_app.state.public_beta_sessions.pop(session_id, None)
+                raise HTTPException(status_code=401, detail="Public beta session expired")
+            expected_csrf = session.get("csrf_token")
+            if (
+                not isinstance(expected_csrf, str)
+                or not expected_csrf
+                or not x_csrf_token
+                or not hmac.compare_digest(x_csrf_token, expected_csrf)
+            ):
+                raise HTTPException(status_code=403, detail="CSRF validation failed")
+            tenant = session.get("tenant")
+            tenant_has_scope = (
+                tenant is not None
+                and hasattr(tenant, "tenant_id")
+                and _public_beta_capable(tenant)
+            )
+            mock_only = tenant_has_scope and str(getattr(tenant, "provider", "")).strip().lower() in {"mock", "stub"}
+            if not tenant_has_scope or not mock_only:
+                logger.warning(
+                    "Public beta session rejected: tenant_type=%s scope=%s mock_only=%s",
+                    type(tenant).__name__, tenant_has_scope, mock_only,
+                )
+                fastapi_app.state.public_beta_sessions.pop(session_id, None)
+                raise HTTPException(status_code=403, detail="Public beta session scope is invalid")
+            return tenant
 
     from fastapi.exceptions import RequestValidationError as _InnerReqValErr
     from fastapi.responses import JSONResponse as _InnerJsonResp
@@ -725,6 +852,26 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     @fastapi_app.get("/dashboard", include_in_schema=False)
     async def serve_dashboard() -> FileResponse:
         return FileResponse(public_dir / "dashboard.html", media_type="text/html")
+
+    @fastapi_app.get("/public", include_in_schema=False)
+    async def serve_truvell_public() -> FileResponse:
+        return FileResponse(
+            public_dir / "truvell-public.html",
+            media_type="text/html",
+            headers={
+                "Cache-Control": "no-store",
+                "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+                "Referrer-Policy": "no-referrer",
+            },
+        )
+
+    @fastapi_app.get("/truvell-public.js", include_in_schema=False)
+    async def serve_truvell_public_script() -> FileResponse:
+        return FileResponse(
+            public_dir / "truvell-public.js",
+            media_type="application/javascript",
+            headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+        )
 
     @fastapi_app.get("/simulator", include_in_schema=False)
     async def serve_business_simulator() -> FileResponse:
@@ -1467,7 +1614,109 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     async def list_policies(
         tenant: TenantConfig = Depends(_authenticate_tenant),
     ) -> Dict[str, Any]:
-        return {"tenant_id": tenant.tenant_id, "policies": policy_engine.list_packs()}
+        # Do not disclose internal tenant identity or provider configuration.
+        return {"policies": policy_engine.list_packs()}
+
+    async def _authenticate_public_beta_bootstrap(
+        request: Request,
+        x_public_beta_key: Optional[str] = Header(default=None, alias="X-Public-Beta-Key"),
+    ) -> TenantConfig:
+        _require_same_origin(request)
+        _require_https_unless_local_dev(request)
+        configured_key = os.getenv("LTA_PUBLIC_BETA_BOOTSTRAP_KEY") or ""
+        if not _public_beta_bootstrap_key_is_strong(configured_key):
+            raise HTTPException(status_code=503, detail="Public beta bootstrap is not configured")
+        candidate = (x_public_beta_key or "").strip()
+        if not candidate or not hmac.compare_digest(candidate, configured_key):
+            try:
+                allowed, remaining = await run_in_threadpool(
+                    auth_fail_limiter.check,
+                    f"public_beta_bootstrap_fail:{_client_ip(request)}",
+                    auth_fail_limit_rpm,
+                )
+            except RateLimiterUnavailable:
+                raise HTTPException(status_code=503, detail="Authentication rate limiting is unavailable") from None
+            if not allowed:
+                raise HTTPException(status_code=429, detail="Too many failed beta access attempts", headers={"X-RateLimit-Remaining": str(max(0, remaining))})
+            raise HTTPException(status_code=403, detail="Public beta access was not accepted")
+
+        eligible = [tenant for tenant in cfg.tenants.values() if _public_beta_capable(tenant)]
+        if not eligible:
+            raise HTTPException(status_code=403, detail="Public beta capability is not enabled")
+        if len(eligible) != 1:
+            raise HTTPException(status_code=503, detail="Public beta tenant configuration is ambiguous")
+        tenant = eligible[0]
+        if tenant.provider.strip().lower() not in {"mock", "stub"}:
+            raise HTTPException(status_code=403, detail="Public beta is restricted to the mock provider")
+        try:
+            allowed, remaining = await run_in_threadpool(
+                rate_limiter.check,
+                f"public_beta_bootstrap:{tenant.tenant_id}",
+                tenant.rate_limit_rpm,
+            )
+        except RateLimiterUnavailable:
+            raise HTTPException(status_code=503, detail="Tenant rate limiting is unavailable") from None
+        request.state.rate_limit_remaining = remaining
+        if not allowed:
+            raise HTTPException(status_code=429, detail="Public beta rate limit exceeded", headers={"X-RateLimit-Remaining": str(max(0, remaining))})
+        return tenant
+
+    @fastapi_app.post("/api/public/session")
+    async def create_public_beta_session(
+        request: Request,
+        response: Response,
+        tenant: TenantConfig = Depends(_authenticate_public_beta_bootstrap),
+    ) -> Dict[str, Any]:
+        """Exchange the separate, limited bootstrap key for a scoped session."""
+        # Revoke any prior session presented by this browser before issuing a new one.
+        now = time.time()
+        sessions = fastapi_app.state.public_beta_sessions
+        with fastapi_app.state.public_beta_session_lock:
+            prior_id = request.cookies.get(public_beta_cookie_name, "")
+            if prior_id:
+                sessions.pop(prior_id, None)
+            for token, item in list(sessions.items()):
+                if not isinstance(item, dict) or float(item.get("expires_at", 0)) <= now:
+                    sessions.pop(token, None)
+            if len(sessions) >= public_beta_max_sessions:
+                raise HTTPException(status_code=503, detail="Public beta session capacity reached")
+            session_id = secrets.token_urlsafe(32)
+            csrf_token = secrets.token_urlsafe(32)
+            sessions[session_id] = {
+                "tenant": tenant,
+                "csrf_token": csrf_token,
+                "expires_at": now + public_beta_session_ttl,
+            }
+        response.set_cookie(
+            key=public_beta_cookie_name,
+            value=session_id,
+            max_age=public_beta_session_ttl,
+            httponly=True,
+            secure=_public_beta_cookie_secure(request),
+            samesite="strict",
+            path="/api/public",
+        )
+        response.headers["Cache-Control"] = "no-store"
+        return {"csrf_token": csrf_token, "expires_in": public_beta_session_ttl}
+
+    @fastapi_app.delete("/api/public/session")
+    async def delete_public_beta_session(
+        request: Request,
+        response: Response,
+        _tenant: TenantConfig = Depends(_public_beta_session_tenant),
+    ) -> Dict[str, str]:
+        session_id = request.cookies.get(public_beta_cookie_name, "")
+        with fastapi_app.state.public_beta_session_lock:
+            fastapi_app.state.public_beta_sessions.pop(session_id, None)
+        response.delete_cookie(
+            key=public_beta_cookie_name,
+            path="/api/public",
+            httponly=True,
+            secure=_public_beta_cookie_secure(request),
+            samesite="strict",
+        )
+        response.headers["Cache-Control"] = "no-store"
+        return {"status": "disconnected"}
 
     @fastapi_app.post("/v1/chat/completions")
     async def chat_completions(
@@ -1491,6 +1740,53 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             metadata=body.metadata,
             x_lta_policy=x_lta_policy,
             x_lta_provider=x_lta_provider,
+        )
+
+    @fastapi_app.post("/api/public/chat")
+    async def truvell_public_chat(
+        body: OpenAIChatCompletionRequest,
+        request: Request,
+        response: Response,
+        tenant: TenantConfig = Depends(_public_beta_session_tenant),
+    ) -> Dict[str, Any]:
+        """Run Public beta requests through a scoped, cookie-backed mock session."""
+        try:
+            allowed, remaining = await run_in_threadpool(
+                rate_limiter.check,
+                f"public_beta_chat:{tenant.tenant_id}",
+                tenant.rate_limit_rpm,
+            )
+        except RateLimiterUnavailable:
+            raise HTTPException(
+                status_code=503, detail="Tenant rate limiting is unavailable"
+            ) from None
+        request.state.rate_limit_remaining = remaining
+        if not allowed:
+            raise HTTPException(
+                status_code=429,
+                detail="Public beta rate limit exceeded",
+                headers={"X-RateLimit-Remaining": str(max(0, remaining))},
+            )
+        if (
+            body.model != "lta-public-mock"
+            or len(body.messages) != 1
+            or body.messages[0].role != "user"
+            or len(body.messages[0].content) > 4000
+        ):
+            raise HTTPException(status_code=422, detail="Public beta accepts one user message up to 4,000 characters")
+        msgs = [{"role": "user", "content": body.messages[0].content}]
+        return await _run_pipeline(
+            request=request,
+            response=response,
+            tenant=tenant,
+            endpoint="/api/public/chat",
+            messages=msgs,
+            model=body.model,
+            temperature=body.temperature,
+            max_tokens=body.max_tokens,
+            metadata=body.metadata,
+            x_lta_policy=None,
+            x_lta_provider=None,
         )
 
     @fastapi_app.post("/api/v1/guard")
