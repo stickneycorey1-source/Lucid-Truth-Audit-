@@ -18,7 +18,7 @@ from lta.rate_limiter import RateLimiterUnavailable
 def beta_client(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> Any:
-    bootstrap_val = os.urandom(24).hex()
+    bootstrap_val = os.urandom(32).hex()
     gateway_val = os.urandom(24).hex()
     hmac_material = os.urandom(32)
     monkeypatch.setenv("LTA_PUBLIC_BETA_BOOTSTRAP_KEY", bootstrap_val)
@@ -168,7 +168,7 @@ def test_public_session_cookie_is_secure_over_https(
 def test_public_session_requires_https_when_environment_is_unset(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    bootstrap_val = os.urandom(24).hex()
+    bootstrap_val = os.urandom(32).hex()
     gateway_val = os.urandom(24).hex()
     hmac_material = os.urandom(32)
     monkeypatch.setenv("LTA_PUBLIC_BETA_BOOTSTRAP_KEY", bootstrap_val)
@@ -197,7 +197,11 @@ def test_public_session_requires_https_when_environment_is_unset(
     with TestClient(app, raise_server_exceptions=False) as client:
         response = client.post(
             "/api/public/session",
-            headers={"X-Public-Beta-Key": bootstrap_val, "Origin": _origin()},
+            headers={
+                "X-Public-Beta-Key": bootstrap_val,
+                "Origin": "https://testserver",
+                "X-Forwarded-Proto": "https",
+            },
         )
         assert response.status_code == 400
 
@@ -207,8 +211,8 @@ def test_public_session_rejects_low_entropy_bootstrap_and_enforces_session_cap(
 ) -> None:
     client, app = beta_client
     saved = app.state.test_bootstrap_val
-    monkeypatch.setenv("LTA_PUBLIC_BETA_BOOTSTRAP_KEY", "a" * 32)
-    weak = _create_session(client, candidate="a" * 32)
+    monkeypatch.setenv("LTA_PUBLIC_BETA_BOOTSTRAP_KEY", "a" * 64)
+    weak = _create_session(client, candidate="a" * 64)
     assert weak.status_code == 503
 
     monkeypatch.setenv("LTA_PUBLIC_BETA_BOOTSTRAP_KEY", saved)
@@ -597,3 +601,40 @@ def test_public_beta_rejects_invalid_key(
     client, _app = beta_client
     response = _create_session(client, candidate="incorrect-beta-value")
     assert response.status_code in {403, 429}
+
+def test_public_beta_trusted_tls_proxy_sets_secure_cookie_and_accepts_https_origin(
+    beta_client: tuple[TestClient, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _client, app = beta_client
+    app.state.lta_runtime.settings.environment = "staging"
+    monkeypatch.setenv("LTA_PUBLIC_BETA_TRUST_PROXY_PROTO", "true")
+    with TestClient(app, base_url="http://testserver", raise_server_exceptions=False) as proxy_client:
+        response = proxy_client.post(
+            "/api/public/session",
+            headers={
+                "X-Public-Beta-Key": proxy_client.app.state.test_bootstrap_val,
+                "Origin": "https://testserver",
+                "X-Forwarded-Proto": "https",
+            },
+        )
+        assert response.status_code == 200, response.text
+        assert "secure" in response.headers["set-cookie"].lower()
+
+
+def test_public_beta_rejects_forwarded_https_without_explicit_proxy_trust(
+    beta_client: tuple[TestClient, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _client, app = beta_client
+    app.state.lta_runtime.settings.environment = "staging"
+    monkeypatch.delenv("LTA_PUBLIC_BETA_TRUST_PROXY_PROTO", raising=False)
+    with TestClient(app, base_url="http://testserver", raise_server_exceptions=False) as direct_client:
+        response = direct_client.post(
+            "/api/public/session",
+            headers={
+                "X-Public-Beta-Key": direct_client.app.state.test_bootstrap_val,
+                "Origin": "https://testserver",
+                "X-Forwarded-Proto": "https",
+            },
+        )
+        assert response.status_code == 400
+
