@@ -677,11 +677,16 @@ def test_public_session_rejects_missing_csrf_token_in_store(
     beta_client: tuple[TestClient, Any],
 ) -> None:
     client, app = beta_client
+    boot = client.post(
+        "/api/public/session",
+        headers={"X-Public-Beta-Key": app.state.test_bootstrap_val, "Origin": _origin()},
+    )
+    assert boot.status_code == 200
     session_id = next(iter(app.state.public_beta_sessions))
     app.state.public_beta_sessions[session_id].pop("csrf_token", None)
     response = client.post(
         "/api/public/chat",
-        headers={"Origin": "http://testserver", "X-CSRF-Token": ""},
+        headers={"Origin": _origin(), "X-CSRF-Token": ""},
         json={"model": "lta-public-mock", "messages": [{"role": "user", "content": "hi"}]},
     )
     assert response.status_code == 403
