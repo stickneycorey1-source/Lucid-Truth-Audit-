@@ -672,3 +672,16 @@ def test_public_beta_session_store_uses_thread_safe_lock(
     finally:
         lock.release()
 
+
+def test_public_session_rejects_missing_csrf_token_in_store(
+    beta_client: tuple[TestClient, Any],
+) -> None:
+    client, app = beta_client
+    session_id = next(iter(app.state.public_beta_sessions))
+    app.state.public_beta_sessions[session_id].pop("csrf_token", None)
+    response = client.post(
+        "/api/public/chat",
+        headers={"Origin": "http://testserver", "X-CSRF-Token": ""},
+        json={"model": "lta-public-mock", "messages": [{"role": "user", "content": "hi"}]},
+    )
+    assert response.status_code == 403

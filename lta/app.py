@@ -677,6 +677,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     # multi-instance deployment must use a shared TTL-backed session store.
     fastapi_app.state.public_beta_sessions = {}
     fastapi_app.state.public_beta_session_lock = threading.RLock()
+    if (cfg.environment or "").strip().lower() not in {"test", "testing", "local", "staging"}:
+        logger.warning("Public beta uses an in-memory session store; run single-instance staging only.")
     public_beta_session_ttl = 30 * 60
     public_beta_max_sessions = 256
     public_beta_cookie_name = "truvell_public_session"
@@ -771,8 +773,13 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             if float(session.get("expires_at", 0)) <= time.time():
                 fastapi_app.state.public_beta_sessions.pop(session_id, None)
                 raise HTTPException(status_code=401, detail="Public beta session expired")
-            expected_csrf = str(session.get("csrf_token", ""))
-            if not x_csrf_token or not hmac.compare_digest(x_csrf_token, expected_csrf):
+            expected_csrf = session.get("csrf_token")
+            if (
+                not isinstance(expected_csrf, str)
+                or not expected_csrf
+                or not x_csrf_token
+                or not hmac.compare_digest(x_csrf_token, expected_csrf)
+            ):
                 raise HTTPException(status_code=403, detail="CSRF validation failed")
             tenant = session.get("tenant")
             tenant_has_scope = (
