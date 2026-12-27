@@ -692,6 +692,45 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     public_beta_session_ttl = 30 * 60
     public_beta_max_sessions = 256
     public_beta_cookie_name = "truvell_public_session"
+    public_beta_allowed_origins: set[str] = set()
+    for raw_origin in os.getenv("LTA_PUBLIC_BETA_ALLOWED_ORIGINS", "").split(","):
+        candidate_origin = raw_origin.strip()
+        if not candidate_origin:
+            continue
+        try:
+            parsed_allowed_origin = urlsplit(candidate_origin)
+            valid_allowed_origin = (
+                parsed_allowed_origin.scheme.lower() in {"http", "https"}
+                and bool(parsed_allowed_origin.hostname)
+                and parsed_allowed_origin.username is None
+                and parsed_allowed_origin.password is None
+                and not parsed_allowed_origin.path
+                and not parsed_allowed_origin.query
+                and not parsed_allowed_origin.fragment
+                and parsed_allowed_origin.port is not None
+                or (
+                    parsed_allowed_origin.scheme.lower() in {"http", "https"}
+                    and bool(parsed_allowed_origin.hostname)
+                    and parsed_allowed_origin.username is None
+                    and parsed_allowed_origin.password is None
+                    and not parsed_allowed_origin.path
+                    and not parsed_allowed_origin.query
+                    and not parsed_allowed_origin.fragment
+                    and parsed_allowed_origin.port is None
+                )
+            )
+        except ValueError:
+            valid_allowed_origin = False
+        if not valid_allowed_origin or candidate_origin == "*":
+            raise RuntimeError("LTA_PUBLIC_BETA_ALLOWED_ORIGINS contains an invalid origin")
+        normalized_allowed_origin = (
+            f"{parsed_allowed_origin.scheme.lower()}://{parsed_allowed_origin.netloc.lower()}"
+        )
+        if public_beta_environment not in {"test", "testing", "local"} and not normalized_allowed_origin.startswith("https://"):
+            raise RuntimeError("Public beta allowed origins must use HTTPS outside local development")
+        public_beta_allowed_origins.add(normalized_allowed_origin)
+    if public_beta_enabled and not public_beta_allowed_origins:
+        raise RuntimeError("Public beta requires at least one valid LTA_PUBLIC_BETA_ALLOWED_ORIGINS entry")
     fastapi_app.state.public_beta_sessions = {}
     fastapi_app.state.public_beta_session_lock = threading.RLock()
     fastapi_app.state.public_beta_session_store = None
@@ -767,12 +806,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             valid_syntax = False
             normalized_origin = ""
 
-        configured_origins = {
-            item.strip().rstrip("/").lower()
-            for item in os.getenv("LTA_PUBLIC_BETA_ALLOWED_ORIGINS", "").split(",")
-            if item.strip()
-        }
-        if not valid_syntax or not configured_origins or normalized_origin not in configured_origins:
+        if not valid_syntax or normalized_origin not in public_beta_allowed_origins:
             raise HTTPException(status_code=403, detail="Cross-origin request rejected")
         if not _public_beta_is_local_dev():
             if parsed_origin.scheme.lower() != "https" or not _public_beta_request_is_https(request):
