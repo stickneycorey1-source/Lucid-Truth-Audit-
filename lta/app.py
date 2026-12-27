@@ -699,6 +699,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             continue
         try:
             parsed_allowed_origin = urlsplit(candidate_origin)
+            # Access .port to reject malformed numeric ports during startup.
+            _ = parsed_allowed_origin.port
             valid_allowed_origin = (
                 parsed_allowed_origin.scheme.lower() in {"http", "https"}
                 and bool(parsed_allowed_origin.hostname)
@@ -707,17 +709,6 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 and not parsed_allowed_origin.path
                 and not parsed_allowed_origin.query
                 and not parsed_allowed_origin.fragment
-                and parsed_allowed_origin.port is not None
-                or (
-                    parsed_allowed_origin.scheme.lower() in {"http", "https"}
-                    and bool(parsed_allowed_origin.hostname)
-                    and parsed_allowed_origin.username is None
-                    and parsed_allowed_origin.password is None
-                    and not parsed_allowed_origin.path
-                    and not parsed_allowed_origin.query
-                    and not parsed_allowed_origin.fragment
-                    and parsed_allowed_origin.port is None
-                )
             )
         except ValueError:
             valid_allowed_origin = False
