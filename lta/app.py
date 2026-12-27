@@ -725,23 +725,39 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     fastapi_app.state.public_beta_sessions = {}
     fastapi_app.state.public_beta_session_lock = threading.RLock()
     fastapi_app.state.public_beta_session_store = None
+    # A deliberately explicit, single-instance fallback for a free staging beta.
+    # Never enable this in production: sessions are process-local and disappear
+    # whenever the instance restarts or sleeps.
+    ephemeral_sessions_requested = (
+        os.getenv("LTA_PUBLIC_BETA_EPHEMERAL_SESSIONS", "").strip().lower()
+        in {"1", "true", "yes"}
+    )
+    if ephemeral_sessions_requested and public_beta_environment != "staging":
+        raise RuntimeError(
+            "LTA_PUBLIC_BETA_EPHEMERAL_SESSIONS is permitted only when LTA_ENV=staging"
+        )
     if public_beta_enabled and public_beta_environment not in {"test", "testing", "local"}:
-        if not (cfg.redis_url or "").strip():
-            raise RuntimeError(
-                "Public beta requires LTA_REDIS_URL for a shared Redis-backed session store."
+        if ephemeral_sessions_requested:
+            logger.warning(
+                "Public beta is using ephemeral in-memory sessions; deploy exactly one staging instance."
             )
-        try:
-            fastapi_app.state.public_beta_session_store = RedisPublicBetaSessionStore(
-                cfg.redis_url,
-                ttl_seconds=public_beta_session_ttl,
-                max_sessions=public_beta_max_sessions,
-                namespace=public_beta_environment,
-            )
-            fastapi_app.state.public_beta_session_store.ping()
-        except Exception as exc:
-            raise RuntimeError(
-                "Public beta shared Redis session store is unavailable; startup refused."
-            ) from exc
+        else:
+            if not (cfg.redis_url or "").strip():
+                raise RuntimeError(
+                    "Public beta requires LTA_REDIS_URL for a shared Redis-backed session store."
+                )
+            try:
+                fastapi_app.state.public_beta_session_store = RedisPublicBetaSessionStore(
+                    cfg.redis_url,
+                    ttl_seconds=public_beta_session_ttl,
+                    max_sessions=public_beta_max_sessions,
+                    namespace=public_beta_environment,
+                )
+                fastapi_app.state.public_beta_session_store.ping()
+            except Exception as exc:
+                raise RuntimeError(
+                    "Public beta shared Redis session store is unavailable; startup refused."
+                ) from exc
 
     def _public_beta_capable(tenant: TenantConfig) -> bool:
         metadata = tenant.metadata if isinstance(tenant.metadata, dict) else {}
