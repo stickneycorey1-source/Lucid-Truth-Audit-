@@ -672,11 +672,17 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         openapi_url=openapi_url,
         lifespan=_app_lifespan,
     )
-    # In-memory sessions are permitted only in isolated development/test.
-    # Staging and production must not start with process-local session state:
-    # it is neither shared across workers nor durable across restarts.
+    # Require shared sessions only when this deployment actually enables the
+    # Public beta capability. The governance API and Business interface must
+    # remain startable when Public beta is not configured.
     public_beta_environment = (cfg.environment or "").strip().lower()
-    if public_beta_environment not in {"test", "testing", "local"}:
+    public_beta_enabled = any(
+        isinstance(getattr(tenant, "metadata", None), dict)
+        and isinstance(tenant.metadata.get("capabilities", []), list)
+        and "public_beta" in tenant.metadata.get("capabilities", [])
+        for tenant in cfg.tenants.values()
+    )
+    if public_beta_enabled and public_beta_environment not in {"test", "testing", "local"}:
         raise RuntimeError(
             "Public beta requires a shared Redis-backed session store outside local/test; "
             "in-memory sessions are disabled."
