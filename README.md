@@ -187,7 +187,7 @@ Commercial pricing remains a **proposal**, not an active checkout or binding off
 
 The Public beta is a separate, mock-provider-only interface. It must not be enabled in a non-local deployment until shared Redis sessions and the required origin/TLS settings are configured. The beta uses:
 
-- `LTA_REDIS_URL`: private Redis connection URL used for shared session storage and the existing shared rate limiter. Keep the value in the deployment secret store; never commit it.
+- `LTA_REDIS_URL`: TLS-protected `rediss://` connection URL used for shared session storage and the existing shared rate limiter. Plaintext `redis://` URLs are rejected by the Public beta session store. Keep the value in the deployment secret store; never commit it.
 - `LTA_PUBLIC_BETA_ALLOWED_ORIGINS`: comma-separated exact browser origins, including scheme and optional port (for example, `https://beta.example.com`). Do not use wildcards.
 - `LTA_PUBLIC_BETA_BOOTSTRAP_KEY`: high-entropy, one-time-to-the-operator bootstrap credential used to exchange for a short-lived browser session. Store it as a secret and rotate it if exposed.
 
