@@ -8,7 +8,8 @@
   const sendButton = document.getElementById("send");
   const messages = document.getElementById("messages");
   let csrfToken = "";
-  let chatPending = false;
+  let activeChatController = null;
+  let chatPendingGeneration = null;
   let sessionGeneration = 0;
 
   function safePolicyLabel(value) {
@@ -35,6 +36,9 @@
 
   function resetSession(message) {
     sessionGeneration += 1;
+    if (activeChatController) activeChatController.abort();
+    activeChatController = null;
+    chatPendingGeneration = null;
     csrfToken = "";
     apiKeyInput.value = "";
     apiKeyInput.hidden = false;
@@ -65,6 +69,9 @@
       if (!response.ok || typeof data.csrf_token !== "string" || !data.csrf_token) {
         throw new Error("Access was not accepted. Check the staging key or ask the beta administrator.");
       }
+      if (activeChatController) activeChatController.abort();
+      activeChatController = null;
+      chatPendingGeneration = null;
       sessionGeneration += 1;
       csrfToken = data.csrf_token;
       apiKeyInput.hidden = true;
@@ -107,9 +114,15 @@
 
   async function send() {
     const prompt = promptInput.value.trim();
-    if (!prompt || !csrfToken || chatPending) return;
-    chatPending = true;
+    if (!prompt || !csrfToken || chatPendingGeneration === sessionGeneration) return;
+    if (prompt.length > 4000) {
+      setStatus("Prompts are limited to 4,000 characters in this beta.", "error");
+      return;
+    }
     const requestGeneration = sessionGeneration;
+    const controller = new AbortController();
+    activeChatController = controller;
+    chatPendingGeneration = requestGeneration;
     promptInput.value = "";
     addMessage(prompt, "user", "You");
     sendButton.disabled = true;
@@ -119,6 +132,7 @@
         headers: {"Content-Type": "application/json", "X-CSRF-Token": csrfToken},
         credentials: "same-origin",
         cache: "no-store",
+        signal: controller.signal,
         body: JSON.stringify({
           model: "lta-public-mock",
           messages: [{role: "user", content: prompt}],
@@ -127,6 +141,7 @@
         })
       });
       const data = await response.json().catch(() => ({}));
+      if (requestGeneration !== sessionGeneration) return;
       if (!response.ok) {
         if (response.status === 401) {
           if (requestGeneration === sessionGeneration) {
@@ -150,11 +165,16 @@
         safePolicyLabel(audit.policy_version)
       ].filter(Boolean).join(" · ");
       addMessage(answer, "assistant", "Simulated mock response · LTA allowed" + (policy ? " · " + policy : ""));
-    } catch (_error) {
-      addMessage("The request could not be completed. Please try again.", "blocked", "Request error");
+    } catch (error) {
+      if (requestGeneration === sessionGeneration && error?.name !== "AbortError") {
+        addMessage("The request could not be completed. Please try again.", "blocked", "Request error");
+      }
     } finally {
-      chatPending = false;
-      sendButton.disabled = !csrfToken;
+      if (activeChatController === controller) {
+        activeChatController = null;
+        chatPendingGeneration = null;
+        sendButton.disabled = !csrfToken;
+      }
     }
   }
 
