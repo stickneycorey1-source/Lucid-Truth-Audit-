@@ -5,6 +5,7 @@ import hashlib
 import json
 import re
 from typing import Any
+from urllib.parse import urlsplit
 
 import redis
 
@@ -41,6 +42,9 @@ class RedisPublicBetaSessionStore:
     ) -> None:
         if not isinstance(redis_url, str) or not redis_url.strip():
             raise ValueError("A Redis URL is required")
+        parsed_redis_url = urlsplit(redis_url.strip())
+        if parsed_redis_url.scheme.lower() != "rediss" or not parsed_redis_url.hostname:
+            raise ValueError("Public beta Redis must use a rediss:// URL with a hostname")
         if ttl_seconds < 1 or max_sessions < 1:
             raise ValueError("Session TTL and capacity must be positive")
         self._client = redis.Redis.from_url(
@@ -91,8 +95,22 @@ class RedisPublicBetaSessionStore:
         raw = self._client.get(f"{self._prefix}:session:{self._digest(session_id)}")
         if raw is None:
             return None
-        value = json.loads(raw)
-        return value if isinstance(value, dict) else None
+        try:
+            value = json.loads(raw)
+        except (TypeError, ValueError):
+            return None
+        if (
+            not isinstance(value, dict)
+            or set(value) != {"tenant_id", "csrf_token"}
+            or not isinstance(value.get("tenant_id"), str)
+            or not value["tenant_id"]
+            or len(value["tenant_id"]) > 128
+            or not isinstance(value.get("csrf_token"), str)
+            or not value["csrf_token"]
+            or len(value["csrf_token"]) > 256
+        ):
+            return None
+        return value
 
     def delete(self, session_id: str) -> None:
         digest = self._digest(session_id)
