@@ -31,7 +31,7 @@ class RedisPublicBetaSessionStore:
     The sorted-set capacity check and insertion are atomic in one Lua script.
     """
 
-    def __init__(self, redis_url: str, *, ttl_seconds: int = 1800, max_sessions: int = 256, namespace: str = "production") -> None:
+    def __init__(\n        self,\n        redis_url: str,\n        *,\n        ttl_seconds: int = 1800,\n        max_sessions: int = 256,\n        namespace: str = "production",\n    ) -> None:
         if not isinstance(redis_url, str) or not redis_url.strip():
             raise ValueError("A Redis URL is required")
         if ttl_seconds < 1 or max_sessions < 1:
@@ -45,7 +45,7 @@ class RedisPublicBetaSessionStore:
         )
         self._ttl = int(ttl_seconds)
         self._max = int(max_sessions)
-        safe_namespace = re.sub(r"[^a-zA-Z0-9_-]", "-", str(namespace or "production").strip())[:48] or "production"
+        safe_namespace = (\n            re.sub(r"[^a-zA-Z0-9_-]", "-", str(namespace or "production").strip())[:48]\n            or "production"\n        )
         self._prefix = f"truvell:{safe_namespace}:public-beta"
         self._index = f"{self._prefix}:sessions"
 
@@ -78,7 +78,7 @@ class RedisPublicBetaSessionStore:
         return bool(result)
 
     def get(self, session_id: str) -> dict[str, Any] | None:
-        raw = self._client.get(f"truvell:public-beta:session:{self._digest(session_id)}")
+        raw = self._client.get(f"{self._prefix}:session:{self._digest(session_id)}")
         if raw is None:
             return None
         value = json.loads(raw)
@@ -87,7 +87,7 @@ class RedisPublicBetaSessionStore:
     def delete(self, session_id: str) -> None:
         digest = self._digest(session_id)
         pipe = self._client.pipeline(transaction=True)
-        pipe.delete(f"truvell:public-beta:session:{digest}")
+        pipe.delete(f"{self._prefix}:session:{digest}")
         pipe.zrem(self._index, digest)
         pipe.execute()
 
