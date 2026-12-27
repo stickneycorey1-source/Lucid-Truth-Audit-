@@ -31,7 +31,7 @@ Configure a persistent `LTA_API_KEY_PEPPER` of at least 32 UTF-8 bytes, generate
 ]
 ```
 
-Store the key and pepper only in the staging environment's secret configuration or a local ignored environment file. Never commit either value. Restart the staging service after changing environment variables.
+Store the key and pepper only in the staging environment's secret configuration or a local ignored environment file. Never commit either value. Restart the staging service after changing environment variables. Because the bootstrap key is entered by an authorized tester in a browser, it is necessarily visible to that browser user and in developer tools; it is not embedded in the page's JavaScript. Configure the reverse proxy, APM, and request diagnostics not to record the `X-Public-Beta-Key` header. Restrict distribution to trusted beta testers and rotate the bootstrap key between cohorts or immediately if exposure is suspected. This shared bootstrap credential is only for the private mock beta; it is not a substitute for per-user authentication in a production service.
 
 ## Session and security model
 
