@@ -672,13 +672,17 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         openapi_url=openapi_url,
         lifespan=_app_lifespan,
     )
-    # Short-lived, server-side Public beta sessions. This in-memory store is
-    # intentionally suitable only for the single-instance staging beta; a
-    # multi-instance deployment must use a shared TTL-backed session store.
+    # In-memory sessions are permitted only in isolated development/test.
+    # Staging and production must not start with process-local session state:
+    # it is neither shared across workers nor durable across restarts.
+    public_beta_environment = (cfg.environment or "").strip().lower()
+    if public_beta_environment not in {"test", "testing", "local"}:
+        raise RuntimeError(
+            "Public beta requires a shared Redis-backed session store outside local/test; "
+            "in-memory sessions are disabled."
+        )
     fastapi_app.state.public_beta_sessions = {}
     fastapi_app.state.public_beta_session_lock = threading.RLock()
-    if (cfg.environment or "").strip().lower() not in {"test", "testing", "local", "staging"}:
-        logger.warning("Public beta uses an in-memory session store; run single-instance staging only.")
     public_beta_session_ttl = 30 * 60
     public_beta_max_sessions = 256
     public_beta_cookie_name = "truvell_public_session"
@@ -697,16 +701,10 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         }
 
     def _public_beta_request_is_https(request: Request) -> bool:
-        if request.url.scheme.lower() == "https":
-            return True
-        # Enable only when the TLS edge overwrites X-Forwarded-Proto and
-        # clients cannot reach this application directly.
-        trust_proxy_proto = (
-            os.getenv("LTA_PUBLIC_BETA_TRUST_PROXY_PROTO", "").strip().lower()
-            in {"1", "true", "yes"}
-        )
-        forwarded_proto = request.headers.get("x-forwarded-proto", "").strip().lower()
-        return trust_proxy_proto and forwarded_proto == "https"
+        # Use the ASGI scheme established by the server's explicitly trusted
+        # proxy configuration. Never make a security decision from a raw,
+        # client-supplied X-Forwarded-Proto header here.
+        return request.url.scheme.lower() == "https"
 
     def _public_beta_bootstrap_key_is_strong(value: str) -> bool:
         # Require the exact 64-character base64url form emitted by
@@ -726,22 +724,29 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         origin = request.headers.get("origin", "").strip()
         try:
             parsed_origin = urlsplit(origin)
-            origin_host = parsed_origin.netloc.lower()
-            expected_host = request.headers.get("host", "").strip().lower()
-            valid_origin = (
+            valid_syntax = (
                 parsed_origin.scheme.lower() in {"http", "https"}
-                and bool(origin_host)
-                and origin_host == expected_host
+                and bool(parsed_origin.netloc)
                 and parsed_origin.username is None
                 and parsed_origin.password is None
                 and not parsed_origin.path
                 and not parsed_origin.query
                 and not parsed_origin.fragment
             )
+            normalized_origin = (
+                f"{parsed_origin.scheme.lower()}://{parsed_origin.netloc.lower()}"
+                if valid_syntax else ""
+            )
         except ValueError:
-            valid_origin = False
-            parsed_origin = None
-        if not valid_origin:
+            valid_syntax = False
+            normalized_origin = ""
+
+        configured_origins = {
+            item.strip().rstrip("/").lower()
+            for item in os.getenv("LTA_PUBLIC_BETA_ALLOWED_ORIGINS", "").split(",")
+            if item.strip()
+        }
+        if not valid_syntax or not configured_origins or normalized_origin not in configured_origins:
             raise HTTPException(status_code=403, detail="Cross-origin request rejected")
         if not _public_beta_is_local_dev():
             if parsed_origin.scheme.lower() != "https" or not _public_beta_request_is_https(request):
