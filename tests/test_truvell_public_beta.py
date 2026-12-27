@@ -683,3 +683,54 @@ def test_public_session_rejects_missing_csrf_token_in_store(
         json={"model": "lta-public-mock", "messages": [{"role": "user", "content": "hi"}]},
     )
     assert response.status_code == 403
+
+
+
+def test_ephemeral_sessions_require_normalized_staging_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bootstrap_val = secrets.token_urlsafe(48)
+    gateway_val = os.urandom(24).hex()
+    hmac_material = os.urandom(32)
+    monkeypatch.setenv("LTA_PUBLIC_BETA_BOOTSTRAP_KEY", bootstrap_val)
+    monkeypatch.setenv("LTA_PUBLIC_BETA_ALLOWED_ORIGINS", "https://testserver")
+    monkeypatch.setenv("LTA_PUBLIC_BETA_EPHEMERAL_SESSIONS", "true")
+    digest = hash_api_key(gateway_val, hmac_material)
+    tenant = TenantConfig(
+        tenant_id="truvell-public-beta",
+        key_hash=digest,
+        key_hash_version=HASH_VERSION,
+        role="client",
+        policy_pack="general_enterprise",
+        provider="mock",
+        upstream_model="lta-public-mock",
+        rate_limit_rpm=5,
+        metadata={"capabilities": ["public_beta"]},
+    )
+
+    # Whitespace and case normalization must not weaken the staging-only guard.
+    staging_settings = Settings(
+        policy_dir="policy_packs",
+        audit_db_url=f"sqlite:///{tmp_path / 'ephemeral-staging-audit.db'}",
+        redis_url="",
+        environment="  StAgInG  ",
+        default_provider="mock",
+        tenants={digest: tenant},
+        api_key_pepper=hmac_material,
+    )
+    staging_app = lta_app.create_app(staging_settings)
+    assert staging_app.state.public_beta_session_store is None
+    assert staging_app.state.public_beta_sessions == {}
+
+    for environment in ("production", "production ", "prod", ""):
+        rejected_settings = Settings(
+            policy_dir="policy_packs",
+            audit_db_url=f"sqlite:///{tmp_path / ('rejected-' + str(len(environment)) + '.db')}",
+            redis_url="",
+            environment=environment,
+            default_provider="mock",
+            tenants={digest: tenant},
+            api_key_pepper=hmac_material,
+        )
+        with pytest.raises(RuntimeError, match="permitted only"):
+            lta_app.create_app(rejected_settings)
