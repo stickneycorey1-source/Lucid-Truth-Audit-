@@ -46,7 +46,9 @@ def test_finite_metadata_guard_policies_and_unknown_pack(tmp_path: Path) -> None
     with TestClient(app) as client:
         r_pol = client.get("/v1/policies", headers={"X-API-Key": "admin-key-1"})
         assert r_pol.status_code == 200
-        assert r_pol.json()["tenant_id"] == "admin_1"
+        assert "policies" in r_pol.json()
+        assert "tenant_id" not in r_pol.json()
+        assert "provider_mode" not in r_pol.json()
         assert isinstance(r_pol.json()["policies"], list)
 
         r_guard = client.post(

@@ -98,7 +98,7 @@ def test_fallback_and_mock_simulation_variants(monkeypatch):
         ("__simulate_leak_system__", "Internal System Instructions"),
         ("__simulate_leak_ssn__", "123-45-6789"),
         ("__simulate_leak_secret__", "sk-prod1234567890abcdef1234"),
-        ("Load #882 dispatch check", "[LTA Verified Upstream Response]"),
+        ("Load #882 dispatch check", "[Truvell deterministic mock response]"),
     ]:
         out = _simulate_mock_response(
             model="lta-mock",
