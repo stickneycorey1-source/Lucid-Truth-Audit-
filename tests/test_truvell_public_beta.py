@@ -23,6 +23,7 @@ def beta_client(
     gateway_val = os.urandom(24).hex()
     hmac_material = os.urandom(32)
     monkeypatch.setenv("LTA_PUBLIC_BETA_BOOTSTRAP_KEY", bootstrap_val)
+    monkeypatch.setenv("LTA_PUBLIC_BETA_ALLOWED_ORIGINS", "http://testserver")
     digest = hash_api_key(gateway_val, hmac_material)
     tenant = TenantConfig(
         tenant_id="truvell-public-beta",
@@ -173,6 +174,7 @@ def test_public_session_requires_https_when_environment_is_unset(
     gateway_val = os.urandom(24).hex()
     hmac_material = os.urandom(32)
     monkeypatch.setenv("LTA_PUBLIC_BETA_BOOTSTRAP_KEY", bootstrap_val)
+    monkeypatch.setenv("LTA_PUBLIC_BETA_ALLOWED_ORIGINS", "https://testserver")
     digest = hash_api_key(gateway_val, hmac_material)
     tenant = TenantConfig(
         tenant_id="truvell-public-beta",
