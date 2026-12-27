@@ -469,6 +469,12 @@ async def _app_lifespan(fastapi_app: FastAPI):
                 runtime.audit_ledger.close()
             except Exception as exc:
                 logger.warning("Error closing audit ledger during shutdown: %s", exc)
+        session_store = getattr(fastapi_app.state, "public_beta_session_store", None)
+        if session_store is not None:
+            try:
+                session_store.close()
+            except Exception as exc:
+                logger.warning("Error closing Public beta session store: %s", exc)
         logger.info("Truvell shutdown complete")
 
 
