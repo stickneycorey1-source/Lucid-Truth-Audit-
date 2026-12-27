@@ -167,7 +167,7 @@ def test_public_session_cookie_is_secure_over_https(
         assert "secure" in response.headers["set-cookie"].lower()
 
 
-def test_public_session_requires_https_when_environment_is_unset(
+def test_public_beta_refuses_unknown_environment_without_shared_sessions(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     bootstrap_val = secrets.token_urlsafe(48)
@@ -196,17 +196,8 @@ def test_public_session_requires_https_when_environment_is_unset(
         tenants={digest: tenant},
         api_key_pepper=hmac_material,
     )
-    app = lta_app.create_app(settings)
-    with TestClient(app, raise_server_exceptions=False) as client:
-        response = client.post(
-            "/api/public/session",
-            headers={
-                "X-Public-Beta-Key": bootstrap_val,
-                "Origin": "https://testserver",
-                "X-Forwarded-Proto": "https",
-            },
-        )
-        assert response.status_code == 400
+    with pytest.raises(RuntimeError, match="shared Redis-backed session store"):
+        lta_app.create_app(settings)
 
 
 def test_public_session_rejects_low_entropy_bootstrap_and_enforces_session_cap(
