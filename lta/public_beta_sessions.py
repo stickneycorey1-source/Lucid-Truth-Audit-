@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from typing import Any
 
 import redis
@@ -30,7 +31,7 @@ class RedisPublicBetaSessionStore:
     The sorted-set capacity check and insertion are atomic in one Lua script.
     """
 
-    def __init__(self, redis_url: str, *, ttl_seconds: int = 1800, max_sessions: int = 256) -> None:
+    def __init__(self, redis_url: str, *, ttl_seconds: int = 1800, max_sessions: int = 256, namespace: str = "production") -> None:
         if not isinstance(redis_url, str) or not redis_url.strip():
             raise ValueError("A Redis URL is required")
         if ttl_seconds < 1 or max_sessions < 1:
@@ -44,7 +45,9 @@ class RedisPublicBetaSessionStore:
         )
         self._ttl = int(ttl_seconds)
         self._max = int(max_sessions)
-        self._index = "truvell:public-beta:sessions"
+        safe_namespace = re.sub(r"[^a-zA-Z0-9_-]", "-", str(namespace or "production").strip())[:48] or "production"
+        self._prefix = f"truvell:{safe_namespace}:public-beta"
+        self._index = f"{self._prefix}:sessions"
 
     @staticmethod
     def _digest(session_id: str) -> str:
@@ -65,7 +68,7 @@ class RedisPublicBetaSessionStore:
             _CREATE_SESSION,
             2,
             self._index,
-            f"truvell:public-beta:session:{digest}",
+            f"{self._prefix}:session:{digest}",
             int(time.time()),
             self._max,
             self._ttl,
