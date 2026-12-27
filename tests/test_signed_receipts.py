@@ -251,6 +251,30 @@ def test_duplicate_json_keys_are_rejected(signed_case):
         verify_receipt_json(raw_receipt, raw_trust, expected_binding=binding, now=NOW)
 
 
+def test_duplicate_trust_bundle_keys_are_rejected_when_bundle_is_otherwise_valid(signed_case):
+    _, receipt, trust, binding = signed_case
+    valid_trust_json = json.dumps(trust)
+    duplicate_trust_json = valid_trust_json.replace(
+        '"schema_version": 1',
+        '"schema_version": 1, "schema_version": 1',
+        1,
+    )
+
+    assert verify_receipt_json(
+        json.dumps(receipt).encode(),
+        valid_trust_json.encode(),
+        expected_binding=binding,
+        now=NOW,
+    )["signature_valid"] is True
+    with pytest.raises(ReceiptError, match="json_duplicate_key"):
+        verify_receipt_json(
+            json.dumps(receipt).encode(),
+            duplicate_trust_json.encode(),
+            expected_binding=binding,
+            now=NOW,
+        )
+
+
 def test_utf8_bom_is_rejected(signed_case):
     _, receipt, trust, binding = signed_case
     raw_receipt = b"\xef\xbb\xbf" + json.dumps(receipt).encode()
