@@ -705,6 +705,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 cfg.redis_url,
                 ttl_seconds=public_beta_session_ttl,
                 max_sessions=public_beta_max_sessions,
+                namespace=public_beta_environment,
             )
             fastapi_app.state.public_beta_session_store.ping()
         except Exception as exc:
