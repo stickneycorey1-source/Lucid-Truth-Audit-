@@ -23,7 +23,7 @@ def beta_client(
     gateway_val = os.urandom(24).hex()
     hmac_material = os.urandom(32)
     monkeypatch.setenv("LTA_PUBLIC_BETA_BOOTSTRAP_KEY", bootstrap_val)
-    monkeypatch.setenv("LTA_PUBLIC_BETA_ALLOWED_ORIGINS", "http://testserver")
+    monkeypatch.setenv("LTA_PUBLIC_BETA_ALLOWED_ORIGINS", "http://testserver,https://testserver")
     digest = hash_api_key(gateway_val, hmac_material)
     tenant = TenantConfig(
         tenant_id="truvell-public-beta",
@@ -602,7 +602,7 @@ def test_public_beta_rejects_invalid_key(
     response = _create_session(client, candidate="incorrect-beta-value")
     assert response.status_code in {403, 429}
 
-def test_public_beta_trusted_tls_proxy_sets_secure_cookie_and_accepts_https_origin(
+def test_public_beta_rejects_forwarded_https_even_when_legacy_proxy_flag_is_set(
     beta_client: tuple[TestClient, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _client, app = beta_client
@@ -617,8 +617,8 @@ def test_public_beta_trusted_tls_proxy_sets_secure_cookie_and_accepts_https_orig
                 "X-Forwarded-Proto": "https",
             },
         )
-        assert response.status_code == 200, response.text
-        assert "secure" in response.headers["set-cookie"].lower()
+        # A raw forwarded header is not proof of TLS termination by a trusted proxy.
+        assert response.status_code == 400, response.text
 
 
 def test_public_beta_rejects_forwarded_https_without_explicit_proxy_trust(
