@@ -698,7 +698,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     if public_beta_enabled and public_beta_environment not in {"test", "testing", "local"}:
         if not (cfg.redis_url or "").strip():
             raise RuntimeError(
-                "Public beta requires LTA_REDIS_URL for shared Redis-backed sessions."
+                "Public beta requires LTA_REDIS_URL for a shared Redis-backed session store."
             )
         try:
             fastapi_app.state.public_beta_session_store = RedisPublicBetaSessionStore(
