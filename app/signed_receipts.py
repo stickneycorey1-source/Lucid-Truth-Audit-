@@ -298,6 +298,17 @@ def _validate_trust_bundle(trust_bundle: Any) -> tuple[dict[str, Any], bytes]:
     return bundle, canonical
 
 
+def validate_trust_bundle(trust_bundle: Any) -> dict[str, Any]:
+    """Validate a server-provisioned trust bundle before accepting submissions."""
+    bundle, _ = _validate_trust_bundle(trust_bundle)
+    for key in bundle["keys"]:
+        _validate_key(key)
+    key_ids = [key["key_id"] for key in bundle["keys"]]
+    if len(set(key_ids)) != len(key_ids):
+        raise ReceiptError("trust_key_id_duplicate")
+    return bundle
+
+
 def _validate_key(key: Any) -> dict[str, Any]:
     if not isinstance(key, dict) or set(key) != KEY_FIELDS:
         raise ReceiptError("trust_key_schema_invalid")

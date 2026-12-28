@@ -101,6 +101,7 @@ class EvidenceChainStore:
         tenant_id: str,
         payload: Dict[str, Any],
         evidence_id: Optional[str] = None,
+        receipt_nonce: Optional[tuple[str, str]] = None,
     ) -> Dict[str, Any]:
         if not tenant_id or not tenant_id.strip():
             raise ValueError("tenant_id must be a non-empty string")
@@ -253,6 +254,20 @@ class EvidenceChainStore:
         with closing(self._connect()) as conn:
             try:
                 conn.execute("BEGIN IMMEDIATE")
+                if receipt_nonce is not None:
+                    key_id, nonce = receipt_nonce
+                    conn.execute(
+                        "CREATE TABLE IF NOT EXISTS receipt_nonces ("
+                        "key_id TEXT NOT NULL, nonce TEXT NOT NULL, consumed_at TEXT NOT NULL,"
+                        "PRIMARY KEY(key_id, nonce))"
+                    )
+                    try:
+                        conn.execute(
+                            "INSERT INTO receipt_nonces(key_id, nonce, consumed_at) VALUES (?, ?, ?)",
+                            (key_id, nonce, created_at),
+                        )
+                    except sqlite3.IntegrityError as exc:
+                        raise ValueError("receipt_replay") from exc
                 previous = conn.execute(
                     """
                     SELECT entry_hash FROM evidence_records
