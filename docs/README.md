@@ -10,6 +10,7 @@ Welcome to the documentation set for Truvell / Lucid-Truth-Audit (LTA).
 - [Remote storage validation record](TURSO_REMOTE_STORAGE_VALIDATION.md)
 - [Project overview and quick start](../README.md)
 - [Architecture and trust boundaries](ARCHITECTURE.md)
+- [Truvell identity and access foundation](IDENTITY_AND_ACCESS.md)
 - [API guide](API.md)
 - [Deployment guide](DEPLOYMENT.md)
 - [Security and data handling](SECURITY_AND_DATA_HANDLING.md)
