@@ -17,22 +17,71 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none';">
   <title>Truvell | Evidence before assurance</title>
   <style>
-    :root{color-scheme:dark;--bg:#090c0b;--panel:#111714;--panel2:#151e19;--line:#26352d;--text:#edf4ef;--muted:#a0afa5;--green:#b6f36a;--green2:#83c94b;--max:1160px}
-    *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:radial-gradient(ellipse at 78% 0%,#1b2a1c 0,transparent 36%),var(--bg);color:var(--text);font:16px/1.6 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
-    a{color:inherit;text-decoration:none}.wrap{width:min(var(--max),calc(100% - 40px));margin:auto}.top{position:sticky;top:0;z-index:5;background:#090c0beF;border-bottom:1px solid var(--line);backdrop-filter:blur(16px)}
-    nav{height:76px;display:flex;align-items:center;justify-content:space-between;gap:24px}.brand{font-weight:800;letter-spacing:-.04em;font-size:1.12rem}.brand b{color:var(--green)}.links{display:flex;align-items:center;gap:25px;color:var(--muted);font-size:.9rem}.links a:hover{color:var(--green)}
-    .button{display:inline-flex;align-items:center;justify-content:center;gap:9px;padding:12px 18px;border:1px solid var(--green);border-radius:8px;background:var(--green);color:#10170d;font-weight:800;font-size:.9rem}.button:hover{background:#c8ff83}.button.ghost{background:transparent;color:var(--text);border-color:#4a5c4f}.button.ghost:hover{border-color:var(--green);color:var(--green)}
-    .hero{padding:100px 0 82px;display:grid;grid-template-columns:1.08fr .92fr;gap:64px;align-items:center}.eyebrow{color:var(--green);font-size:.76rem;font-weight:800;letter-spacing:.16em;text-transform:uppercase}.hero h1{font-size:clamp(2.8rem,6vw,5.2rem);line-height:1.02;letter-spacing:-.065em;margin:20px 0 24px;max-width:760px}.hero h1 span{color:var(--green)}.lead{color:#bdc9c0;font-size:1.13rem;max-width:650px}.actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:32px}.note{font-size:.8rem;color:var(--muted);margin-top:18px}
+    :root{color-scheme:dark;--bg:#090c0b;--panel:#111714;--panel2:#151e19;--line:#26352d;--text:#edf4ef;--muted:#a0afa5;--green:#b6f36a;--green2:#83c94b;--error:#ff9b8e;--max:1160px}
+    *{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:92px}body{margin:0;background:radial-gradient(ellipse at 78% 0%,#1b2a1c 0,transparent 36%),var(--bg);color:var(--text);font:16px/1.6 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+    section[id],main[id]{scroll-margin-top:84px}
+    a{color:inherit;text-decoration:none}
+    :where(a:any-link,button,.button,input,select,textarea,summary):focus-visible{outline:3px solid var(--green);outline-offset:3px}
+    .skip-link:where(:not(:focus,:focus-within,:active)){position:absolute;clip-path:inset(50%);overflow:hidden;width:1px;height:1px;margin:-1px;padding:0;border:0;white-space:nowrap}
+    .skip-link:focus{position:fixed;inset-block-start:12px;inset-inline-start:12px;z-index:100;padding:10px 16px;border-radius:8px;background:var(--green);color:#10170d;font-weight:800;font-size:.9rem;outline:3px solid var(--text);outline-offset:2px}
+    .wrap{width:min(var(--max),calc(100% - 40px));margin:auto}.top{position:sticky;top:0;z-index:5;background:#090c0beF;border-bottom:1px solid var(--line);backdrop-filter:blur(16px)}
+    nav{height:76px;display:flex;align-items:center;justify-content:space-between;gap:18px}.brand{font-weight:800;letter-spacing:-.04em;font-size:1.12rem;white-space:nowrap;flex-shrink:0}.brand b{color:var(--green)}
+    .links{display:flex;align-items:center;gap:16px;color:var(--muted);font-size:.87rem;list-style:none;margin:0;padding:0}.links a{white-space:nowrap}.links a:hover{color:var(--green)}
+    .mobile-nav{display:none;position:relative;flex-shrink:0}
+    .mobile-nav summary{list-style:none;display:inline-flex;align-items:center;gap:8px;min-block-size:42px;padding:0 14px;border:1px solid #4a5c4f;border-radius:8px;background:var(--panel);color:var(--text);font-weight:700;font-size:.88rem;cursor:pointer;user-select:none}
+    .mobile-nav summary::-webkit-details-marker{display:none}
+    .mobile-nav summary::after{content:"▾";color:var(--green);font-size:.82rem}
+    .mobile-nav[open] summary{border-color:var(--green);color:var(--green)}
+    .mobile-nav[open] summary::after{content:"▴"}
+    .mobile-nav-list{list-style:none;margin:0;padding:10px;position:absolute;inset-inline-end:0;inset-block-start:calc(100% + 10px);inline-size:min(300px,calc(100dvw - 28px));max-block-size:calc(100dvh - 96px);overflow:auto;background:#0e1410;border:1px solid var(--line);border-radius:12px;box-shadow:0 24px 60px #000a;display:grid;gap:4px}
+    .mobile-nav-list a{display:flex;align-items:center;min-block-size:42px;padding:8px 12px;border-radius:8px;color:var(--text);font-size:.92rem}
+    .mobile-nav-list a:hover{background:#18231b;color:var(--green)}
+    .mobile-nav-list .button{width:100%;margin-top:6px;color:#10170d}
+    .mobile-nav-list .button:hover{background:#c8ff83;color:#10170d}
+    .button{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-block-size:44px;padding:11px 18px;border:1px solid var(--green);border-radius:8px;background:var(--green);color:#10170d;font-weight:800;font-size:.9rem;cursor:pointer}.button:hover{background:#c8ff83}.button:disabled{opacity:.6;cursor:wait}.button.ghost{background:transparent;color:var(--text);border-color:#4a5c4f}.button.ghost:hover{border-color:var(--green);color:var(--green)}
+    .hero{padding:100px 0 82px;display:grid;grid-template-columns:1.08fr .92fr;gap:64px;align-items:center}.eyebrow{color:var(--green);font-size:.76rem;font-weight:800;letter-spacing:.16em;text-transform:uppercase}.hero h1{font-size:clamp(2.8rem,6vw,5.2rem);line-height:1.02;letter-spacing:-.065em;margin:20px 0 24px;max-width:760px}.hero h1 span{color:var(--green)}.lead{color:#bdc9c0;font-size:1.13rem;max-width:650px}.actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:32px;justify-content:flex-start}.cta .actions{justify-content:center;margin-top:0}.note{font-size:.82rem;color:var(--muted);margin-top:18px}
     .visual{border:1px solid var(--line);border-radius:16px;padding:22px;background:linear-gradient(145deg,#17221b,#0e1310);box-shadow:0 30px 90px #0008}.visual-head{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding-bottom:16px;margin-bottom:18px}.live{color:var(--green);font-size:.76rem}.metric{display:grid;grid-template-columns:1fr 1fr;gap:12px}.tile{background:#0b100d;border:1px solid var(--line);border-radius:10px;padding:16px}.tile small{display:block;color:var(--muted);font-size:.74rem}.tile strong{display:block;font-size:1.55rem;margin-top:8px;letter-spacing:-.04em}.tile em{display:block;color:var(--green);font-style:normal;font-size:.73rem;margin-top:4px}.trace{margin-top:14px;padding:14px;border:1px solid var(--line);border-radius:10px;font: .77rem/1.8 ui-monospace,SFMono-Regular,monospace;color:#c2d0c6}.trace span{color:var(--green)}
-    section{padding:78px 0;border-top:1px solid #1d2921}.section-head{max-width:720px;margin-bottom:32px}.section-head h2{font-size:clamp(2rem,4vw,3rem);letter-spacing:-.05em;line-height:1.1;margin:12px 0}.section-head p{color:var(--muted)}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}.card{background:linear-gradient(160deg,#141c17,#0f1411);border:1px solid var(--line);border-radius:12px;padding:24px}.icon{color:var(--green);font-size:1.25rem}.card h3{margin:12px 0 8px;font-size:1.08rem}.card p{margin:0;color:var(--muted);font-size:.92rem}.split{display:grid;grid-template-columns:1fr 1fr;gap:50px;align-items:center}.list{list-style:none;margin:22px 0 0;padding:0}.list li{padding:12px 0;border-bottom:1px solid var(--line);color:#c8d3cb}.list li:before{content:"✓";color:var(--green);margin-right:12px}.callout{background:#111a14;border:1px solid #354b37;border-radius:14px;padding:28px}.callout strong{color:var(--green)}.callout p{color:var(--muted)}
-    .disclaimer{font-size:.85rem;color:var(--muted);border-left:2px solid var(--green);padding:4px 0 4px 16px}.price-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}.price{background:linear-gradient(160deg,#141c17,#0f1411);border:1px solid var(--line);border-radius:12px;padding:24px}.price h3{margin:0 0 8px}.price .amount{font-size:2rem;font-weight:800;letter-spacing:-.05em;color:var(--green)}.price p,.price li{color:var(--muted);font-size:.9rem}.price ul{padding-left:18px}.tag{font-size:.72rem;color:var(--green);letter-spacing:.1em;text-transform:uppercase}.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.form-card{background:linear-gradient(160deg,#141c17,#0f1411);border:1px solid var(--line);border-radius:12px;padding:24px}.form-card h3{margin-top:0}.form-card label{display:block;font-size:.86rem;color:#c8d3cb;margin:12px 0 5px}.form-card input,.form-card select,.form-card textarea{width:100%;padding:11px 12px;border:1px solid #3a4a40;border-radius:7px;background:#0b100d;color:var(--text);font:inherit}.form-card textarea{min-height:110px;resize:vertical}.form-card .consent{display:flex;gap:10px;align-items:flex-start;font-size:.8rem;color:var(--muted)}.form-card .consent input{width:auto;margin-top:5px}.form-status{min-height:1.5em;font-size:.86rem;color:var(--muted)}.form-status.success{color:var(--green)}.form-status.error{color:#ff9b8e}.honeypot{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}.cta{padding:70px 0;text-align:center}.cta h2{font-size:clamp(2rem,4vw,3.3rem);letter-spacing:-.05em;margin:10px 0}.cta p{color:var(--muted);max-width:660px;margin:0 auto 25px}.footer{border-top:1px solid var(--line);padding:28px 0;color:var(--muted);font-size:.8rem}.footrow{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
-    @media(max-width:850px){.hero,.split{grid-template-columns:1fr;gap:34px}.hero{padding:70px 0}.grid,.price-grid{grid-template-columns:1fr 1fr}.form-grid{grid-template-columns:1fr}.links a:not(.button){display:none}}@media(max-width:560px){.wrap{width:min(100% - 28px,var(--max))}nav{height:66px}.grid,.price-grid{grid-template-columns:1fr}.hero h1{font-size:2.9rem}.visual{padding:14px}.tile{padding:12px}.links{gap:8px}.button{padding:10px 13px;font-size:.82rem}}
+    section{padding:78px 0;border-top:1px solid #1d2921}.section-head{max-width:720px;margin-bottom:32px}.section-head h2{font-size:clamp(2rem,4vw,3rem);letter-spacing:-.05em;line-height:1.1;margin:12px 0}.section-head p{color:var(--muted)}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}.card{background:linear-gradient(160deg,#141c17,#0f1411);border:1px solid var(--line);border-radius:12px;padding:24px}.icon{color:var(--green);font-size:1.25rem}.card h3{margin:12px 0 8px;font-size:1.08rem}.card p{margin:0;color:var(--muted);font-size:.92rem}.card a{color:var(--green);text-decoration:underline;text-underline-offset:3px}.split{display:grid;grid-template-columns:1fr 1fr;gap:50px;align-items:center}.list{list-style:none;margin:22px 0 0;padding:0}.list li{padding:12px 0;border-bottom:1px solid var(--line);color:#c8d3cb}.list li:before{content:"✓";color:var(--green);margin-right:12px}.callout{background:#111a14;border:1px solid #354b37;border-radius:14px;padding:28px}.callout+.callout{margin-top:18px}.callout strong{color:var(--green)}.callout p{color:var(--muted)}.callout p a{color:var(--green);text-decoration:underline;text-underline-offset:3px}
+    .disclaimer{font-size:.85rem;color:var(--muted);border-left:2px solid var(--green);padding:4px 0 4px 16px}.price-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}.price{background:linear-gradient(160deg,#141c17,#0f1411);border:1px solid var(--line);border-radius:12px;padding:24px}.price h3{margin:0 0 8px}.price .amount{font-size:2rem;font-weight:800;letter-spacing:-.05em;color:var(--green)}.price p,.price li{color:var(--muted);font-size:.9rem}.price ul{padding-left:18px}.tag{font-size:.72rem;color:var(--green);letter-spacing:.1em;text-transform:uppercase}.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.form-card{background:linear-gradient(160deg,#141c17,#0f1411);border:1px solid var(--line);border-radius:12px;padding:24px}.form-card h3{margin-top:0}.form-card label{display:block;font-size:.86rem;color:#c8d3cb;margin:14px 0 5px}.field-hint{display:block;font-size:.78rem;color:var(--muted);margin:0 0 6px}.form-card input,.form-card select,.form-card textarea{width:100%;padding:11px 12px;border:1px solid #3a4a40;border-radius:7px;background:#0b100d;color:var(--text);font:inherit}.form-card :is(input,select,textarea):user-invalid{border-color:var(--error)}.form-card textarea{min-height:110px;resize:vertical}.form-card .consent{display:flex;gap:10px;align-items:flex-start;margin:14px 0 8px}.form-card .consent input{width:auto;min-width:18px;min-height:18px;margin-top:3px;accent-color:var(--green)}.form-card .consent label{margin:0;font-size:.82rem;color:var(--muted);cursor:pointer}.form-status{min-height:1.5em;font-size:.86rem;color:var(--muted)}.form-status.success{color:var(--green)}.form-status.error{color:var(--error)}.honeypot{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}.cta{padding:70px 0;text-align:center}.cta h2{font-size:clamp(2rem,4vw,3.3rem);letter-spacing:-.05em;margin:10px 0}.cta p{color:var(--muted);max-width:660px;margin:0 auto 25px}.footer{border-top:1px solid var(--line);padding:28px 0;color:var(--muted);font-size:.8rem}.footrow{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}.footer a{text-decoration:underline;text-underline-offset:3px}
+    @media(max-width:1080px){.links{display:none}.mobile-nav{display:block}}
+    @media(max-width:850px){.hero,.split{grid-template-columns:1fr;gap:34px}.hero{padding:70px 0}.grid,.price-grid{grid-template-columns:1fr 1fr}.form-grid{grid-template-columns:1fr}}
+    @media(max-width:560px){.wrap{width:min(100% - 28px,var(--max))}nav{height:66px}.grid,.price-grid{grid-template-columns:1fr}.hero h1{font-size:2.9rem}.visual{padding:14px}.tile{padding:12px}.button{padding:10px 13px;font-size:.84rem}}
+    @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
   </style>
 </head>
 <body>
-<header class="top"><nav class="wrap" aria-label="Main navigation">
+<a class="skip-link" href="#top">Skip to main content</a>
+<header class="top"><nav class="wrap" aria-label="Primary">
   <a class="brand" href="#top">LUCID<span><b>-TRUTH-AUDIT</b></span></a>
-  <div class="links"><a href="#platform">Platform</a><a href="#evidence">Evidence model</a><a href="#validation">Validation</a><a href="https://truvell.live/glossary">Glossary</a><a href="#governance">Governance</a><a href="#pricing">Pricing</a><a href="#pilot">Pilot</a><a href="#contact">Contact</a><a href="https://github.com/stickneycorey1-source/Lucid-Truth-Audit-">Source</a><a class="button" href="https://truvell.live/dashboard">Open dashboard ↗</a></div>
+  <ul class="links">
+    <li><a href="#platform">Platform</a></li>
+    <li><a href="#evidence">Evidence</a></li>
+    <li><a href="#validation">Validation</a></li>
+    <li><a href="/glossary">Glossary</a></li>
+    <li><a href="/simulator">Business Simulator</a></li>
+    <li><a href="/public">Public Beta</a></li>
+    <li><a href="#pricing">Pricing</a></li>
+    <li><a href="#contact">Contact</a></li>
+    <li><a href="https://github.com/stickneycorey1-source/Lucid-Truth-Audit-">Source</a></li>
+    <li><a class="button" href="/dashboard">Open dashboard <span aria-hidden="true">↗</span></a></li>
+  </ul>
+  <details class="mobile-nav">
+    <summary>Menu</summary>
+    <ul class="mobile-nav-list">
+      <li><a href="#platform">Platform</a></li>
+      <li><a href="#evidence">Evidence</a></li>
+      <li><a href="#validation">Validation</a></li>
+      <li><a href="#governance">Governance</a></li>
+      <li><a href="/glossary">Glossary</a></li>
+      <li><a href="/simulator">Business Simulator</a></li>
+      <li><a href="/public">Public Beta</a></li>
+      <li><a href="#pricing">Pricing</a></li>
+      <li><a href="#pilot">Pilot</a></li>
+      <li><a href="#contact">Contact</a></li>
+      <li><a href="https://github.com/stickneycorey1-source/Lucid-Truth-Audit-">Source</a></li>
+      <li><a class="button" href="/dashboard">Open dashboard <span aria-hidden="true">↗</span></a></li>
+    </ul>
+  </details>
 </nav></header>
 <main id="top">
   <div class="wrap hero">
@@ -40,11 +89,11 @@
       <div class="eyebrow">AI security · governance · evidence</div>
       <h1>Evidence before <span>assurance.</span></h1>
       <p class="lead">A security and governance gateway designed to put deterministic controls, tenant-aware records, and verifiable audit evidence around applications that use large language models.</p>
-      <div class="actions"><a class="button" href="https://truvell.live/dashboard">Explore the dashboard ↗</a><a class="button ghost" href="https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/API_REFERENCE.md">Read API reference</a></div>
-      <p class="note">Built for AI governance, risk and compliance teams, developers, auditors, and technical reviewers.</p>
+      <div class="actions"><a class="button" href="/dashboard">Open dashboard <span aria-hidden="true">↗</span></a><a class="button ghost" href="/public">Public Beta</a><a class="button ghost" href="/simulator">Business Simulator</a><a class="button ghost" href="https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/API_REFERENCE.md">Read API reference</a></div>
+      <p class="note">Built for AI governance, risk and compliance teams, developers, auditors, and technical reviewers. Public Beta is a key-gated deterministic mock preview, not live model inference; Business Simulator uses synthetic illustrative inputs.</p>
     </div>
     <aside class="visual" aria-label="Illustrative governance dashboard preview">
-      <div class="visual-head"><strong>Evidence control plane</strong><span class="live">● CONTROL LAYER</span></div>
+      <div class="visual-head"><strong>Evidence control plane</strong><span class="live"><span aria-hidden="true">●</span> CONTROL LAYER</span></div>
       <div class="metric">
         <div class="tile"><small>Request controls</small><strong>01</strong><em>Authentication + policy</em></div>
         <div class="tile"><small>Evidence integrity</small><strong>02</strong><em>Hash-linked records</em></div>
@@ -81,8 +130,8 @@
       <article class="card"><div class="icon">02 / PRODUCTION READINESS</div><h3>Dependencies healthy at verification</h3><p>The production readiness endpoint reported the service ready at the time of verification. This is a point-in-time observation, not a durability or recovery test.</p><p><a href="https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/TURSO_REMOTE_STORAGE_VALIDATION.md">Read the validation record ↗</a></p></article>
       <article class="card"><div class="icon">03 / OPEN GATES</div><h3>Production claims remain bounded</h3><p>One Render instance is reported. This readiness check does not establish multi-instance availability, backup restoration, or disaster-recovery acceptance.</p><p><a href="https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/issues/50">Track release gates ↗</a></p></article>
     </div>
-    <div class="callout" style="margin-top:18px"><strong>Production deployment verified.</strong><p>Read-only production checks on 2026-12-19 reported healthy service and readiness responses and the expected runtime version, 2.4.2. The hosting platform reported the deployment live and aligned with the main branch at verification time. Public <code>/openapi.json</code> remains disabled by design. These are point-in-time observations, not an uptime or durability guarantee. One Render instance is reported; multi-instance availability, backup restoration, and disaster-recovery acceptance are not established.</p><p><a href="https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/VALIDATION_AND_BENCHMARKS.md">Read validation and benchmark methodology ↗</a></p></div>
-    <div class="callout" style="margin-top:18px"><strong>Latest GitHub release: v2.4.3.</strong><p>v2.4.3 is deployed and verified on api.truvell.live (2026-12-23, commit 860d27c). The v2.4.3 patch release (pre-execution audit intent gate, global hash-chain verification, and startup validation hardening) is documented in <a href="docs/RELEASE_NOTES_v2.4.3.md">docs/RELEASE_NOTES_v2.4.3.md</a>.</p></div>
+    <div class="callout"><strong>Production deployment verified.</strong><p>Read-only production checks on 2026-12-19 reported healthy service and readiness responses and the expected runtime version, 2.4.2. The hosting platform reported the deployment live and aligned with the main branch at verification time. Public <code>/openapi.json</code> remains disabled by design. These are point-in-time observations, not an uptime or durability guarantee. One Render instance is reported; multi-instance availability, backup restoration, and disaster-recovery acceptance are not established.</p><p><a href="https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/VALIDATION_AND_BENCHMARKS.md">Read validation and benchmark methodology ↗</a></p></div>
+    <div class="callout"><strong>Latest GitHub release: v2.4.3.</strong><p>v2.4.3 is deployed and verified on api.truvell.live (2026-12-23, commit 860d27c). The v2.4.3 patch release (pre-execution audit intent gate, global hash-chain verification, and startup validation hardening) is documented in <a href="docs/RELEASE_NOTES_v2.4.3.md">docs/RELEASE_NOTES_v2.4.3.md</a>.</p></div>
   </div></section>
   <section id="governance"><div class="wrap split">
     <div><div class="eyebrow">Governance support</div><h2>Structure the work. Keep conclusions reviewable.</h2><p class="lead">The deployed gateway exposes authenticated policy listing, guarded requests, shadow ingestion, and audit-chain verification. These runtime controls can contribute technical evidence to a wider governance process; this deployment is not a complete AI-system register or requirement-assessment platform.</p></div>
@@ -114,47 +163,48 @@
     <div class="section-head"><div class="eyebrow">Design partner program</div><h2>Apply for a structured LTA pilot.</h2><p>The proposed pilot runs 4–6 weeks and evaluates one AI application with one integration. The scope and success criteria are agreed before work begins.</p></div>
     <div class="split">
       <div class="callout"><strong>What the pilot evaluates</strong><ul class="list"><li>Security-control behavior against agreed test cases</li><li>Integration and deployment effort</li><li>Audit-record integrity and evidence quality</li><li>Operational performance and practical gaps</li><li>Findings report and technical closeout</li></ul><p>Do not include production prompts, customer data, credentials, or regulated personal information in this application.</p></div>
-      <form class="form-card" data-inquiry-form>
+      <form class="form-card" data-inquiry-form aria-labelledby="pilot-form-title">
         <input type="hidden" name="kind" value="pilot">
         <div class="honeypot" aria-hidden="true"><label>Leave this field empty<input name="website" tabindex="-1" autocomplete="off"></label></div>
-        <h3>Pilot application</h3>
+        <h3 id="pilot-form-title">Pilot application</h3>
         <label for="pilot-name">Name</label><input id="pilot-name" name="name" autocomplete="name" required maxlength="120">
-        <label for="pilot-email">Business email</label><input id="pilot-email" name="email" type="email" autocomplete="email" required maxlength="254">
+        <label for="pilot-email">Business email</label><input id="pilot-email" name="email" type="email" inputmode="email" autocomplete="email" autocorrect="off" autocapitalize="none" spellcheck="false" required maxlength="254">
         <label for="pilot-org">Organization</label><input id="pilot-org" name="organization" autocomplete="organization" required maxlength="160">
-        <label for="pilot-role">Role (optional)</label><input id="pilot-role" name="role" maxlength="120">
+        <label for="pilot-role">Role (optional)</label><input id="pilot-role" name="role" autocomplete="organization-title" maxlength="120">
         <label for="pilot-deployment">Deployment context</label><select id="pilot-deployment" name="deployment"><option value="">Select one</option><option>Self-hosted</option><option>Cloud-hosted</option><option>Hybrid</option><option>Evaluating options</option></select>
-        <label for="pilot-usecase">AI application and intended use</label><textarea id="pilot-usecase" name="use_case" required minlength="20" maxlength="2400"></textarea>
+        <label for="pilot-usecase">AI application and intended use</label><span id="pilot-usecase-hint" class="field-hint">Required, 20–2,400 characters.</span><textarea id="pilot-usecase" name="use_case" aria-describedby="pilot-usecase-hint" required minlength="20" maxlength="2400"></textarea>
         <label for="pilot-timeline">Desired timeline</label><input id="pilot-timeline" name="timeline" maxlength="100" placeholder="e.g. Q1 2027">
         <label for="pilot-outcomes">Expected outcomes</label><textarea id="pilot-outcomes" name="expected_outcomes" maxlength="1200"></textarea>
-        <label class="consent"><input type="checkbox" name="consent" required><span>I agree that these details may be stored and reviewed to respond to this inquiry. I have not included sensitive data.</span></label>
+        <div class="consent"><input id="pilot-consent" type="checkbox" name="consent" required><label for="pilot-consent">I agree that these details may be stored and reviewed to respond to this inquiry. I have not included sensitive data.</label></div>
         <p class="form-status" data-form-status aria-live="polite"></p><button class="button" type="submit">Submit pilot application</button>
       </form>
     </div>
   </div></section>
   <section id="contact"><div class="wrap">
     <div class="section-head"><div class="eyebrow">Commercial inquiry</div><h2>Request a scoped quote.</h2><p>Use this form for implementation, integration, private deployment, or future subscription questions.</p></div>
-    <form class="form-card" data-inquiry-form>
+    <form class="form-card" data-inquiry-form aria-labelledby="quote-form-title">
       <input type="hidden" name="kind" value="quote">
       <div class="honeypot" aria-hidden="true"><label>Leave this field empty<input name="website" tabindex="-1" autocomplete="off"></label></div>
+      <h3 id="quote-form-title">Quote request</h3>
       <div class="form-grid">
         <div><label for="quote-name">Name</label><input id="quote-name" name="name" autocomplete="name" required maxlength="120"></div>
-        <div><label for="quote-email">Business email</label><input id="quote-email" name="email" type="email" autocomplete="email" required maxlength="254"></div>
+        <div><label for="quote-email">Business email</label><input id="quote-email" name="email" type="email" inputmode="email" autocomplete="email" autocorrect="off" autocapitalize="none" spellcheck="false" required maxlength="254"></div>
         <div><label for="quote-org">Organization</label><input id="quote-org" name="organization" autocomplete="organization" required maxlength="160"></div>
-        <div><label for="quote-role">Role (optional)</label><input id="quote-role" name="role" maxlength="120"></div>
+        <div><label for="quote-role">Role (optional)</label><input id="quote-role" name="role" autocomplete="organization-title" maxlength="120"></div>
         <div><label for="quote-deployment">Deployment context</label><select id="quote-deployment" name="deployment"><option value="">Select one</option><option>Self-hosted</option><option>Cloud-hosted</option><option>Hybrid</option><option>Evaluating options</option></select></div>
         <div><label for="quote-timeline">Timeline</label><input id="quote-timeline" name="timeline" maxlength="100"></div>
       </div>
-      <label for="quote-usecase">What do you need?</label><textarea id="quote-usecase" name="use_case" required minlength="20" maxlength="2400"></textarea>
+      <label for="quote-usecase">What do you need?</label><span id="quote-usecase-hint" class="field-hint">Required, 20–2,400 characters.</span><textarea id="quote-usecase" name="use_case" aria-describedby="quote-usecase-hint" required minlength="20" maxlength="2400"></textarea>
       <label for="quote-outcomes">Desired outcomes (optional)</label><textarea id="quote-outcomes" name="expected_outcomes" maxlength="1200"></textarea>
-      <label class="consent"><input type="checkbox" name="consent" required><span>I agree that these details may be stored and reviewed to respond to this inquiry. I have not included sensitive data.</span></label>
+      <div class="consent"><input id="quote-consent" type="checkbox" name="consent" required><label for="quote-consent">I agree that these details may be stored and reviewed to respond to this inquiry. I have not included sensitive data.</label></div>
       <p class="form-status" data-form-status aria-live="polite"></p><button class="button" type="submit">Request a quote</button>
     </form>
     <p class="note">Submissions are stored for administrator review. Records become eligible for deletion after 90 days and are purged on the next submission or administrator review. No automatic email confirmation is sent. <a href="https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/INQUIRY_PRIVACY.md">Read the inquiry privacy and retention notice.</a> Do not submit prompts, customer records, credentials, or regulated personal data.</p><p class="note">Site operator and privacy contact: <a href="mailto:stickneycorey1@gmail.com">Corey Stickney · stickneycorey1@gmail.com</a>.</p>
   </div></section>
 
-  <div class="wrap cta"><div class="eyebrow">Truvell</div><h2>Bring your evidence into view.</h2><p>Inspect the live service, review the source, or open the authenticated governance dashboard with an authorized tenant or administrator key.</p><a class="button" href="https://truvell.live/dashboard">Open secure dashboard ↗</a></div>
+  <div class="wrap cta"><div class="eyebrow">Truvell</div><h2>Bring your evidence into view.</h2><p>Inspect the live service, review the source, or open the authenticated governance dashboard with an authorized tenant or administrator key.</p><div class="actions"><a class="button" href="/dashboard">Open dashboard <span aria-hidden="true">↗</span></a><a class="button ghost" href="/public">Public Beta</a><a class="button ghost" href="/simulator">Business Simulator</a></div></div>
 </main>
-<footer class="footer"><div class="wrap footrow"><span>© Truvell · Evidence-oriented AI security and governance</span><span>Operator: Corey Stickney · <a href="mailto:stickneycorey1@gmail.com">Privacy contact</a> · <a href="https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/INQUIRY_PRIVACY.md">Privacy notice</a> · <a href="https://truvell.live/healthz">API health</a> · <a href="https://truvell.live/readyz">Readiness</a> · <a href="https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/VALIDATION_AND_BENCHMARKS.md">Validation evidence</a> · <a href="https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/AGENTS.md">Agent instructions</a> · <a href="https://truvell.live/glossary">Glossary</a> · <a href="https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/OVERVIEW.md">Overview</a> · <a href="https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/PRICING.md">Pricing</a> · <a href="https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/SECURITY.md">Security</a> · <a href="https://github.com/stickneycorey1-source/Lucid-Truth-Audit-">GitHub</a></span></div></footer>
+<footer class="footer"><div class="wrap footrow"><span>© Truvell · Evidence-oriented AI security and governance</span><span>Operator: Corey Stickney · <a href="mailto:stickneycorey1@gmail.com">Privacy contact</a> · <a href="https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/INQUIRY_PRIVACY.md">Privacy notice</a> · <a href="/dashboard">Open dashboard</a> · <a href="/simulator">Business Simulator</a> · <a href="/public">Public Beta</a> (mock preview) · <a href="/healthz">API health</a> · <a href="/readyz">Readiness</a> · <a href="https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/VALIDATION_AND_BENCHMARKS.md">Validation evidence</a> · <a href="https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/AGENTS.md">Agent instructions</a> · <a href="/glossary">Glossary</a> · <a href="https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/OVERVIEW.md">Overview</a> · <a href="https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/docs/PRICING.md">Pricing</a> · <a href="https://github.com/stickneycorey1-source/Lucid-Truth-Audit-/blob/main/SECURITY.md">Security</a> · <a href="https://github.com/stickneycorey1-source/Lucid-Truth-Audit-">GitHub</a></span></div></footer>
   <script src="/intake.js" defer></script>
 </body>
 </html>
