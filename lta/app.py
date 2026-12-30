@@ -743,6 +743,13 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 "Public beta shared Redis session store is unavailable; startup refused."
             ) from exc
 
+    def _public_beta_provider_allowed(provider: str) -> bool:
+        norm = str(provider or "").strip().lower()
+        if norm in {"mock", "stub"}:
+            return True
+        allow_live_gemini = os.getenv("LTA_PUBLIC_BETA_ALLOW_LIVE_GEMINI", "").strip().lower() in {"1", "true", "yes"}
+        return norm == "gemini" and allow_live_gemini
+
     def _public_beta_capable(tenant: TenantConfig) -> bool:
         metadata = tenant.metadata if isinstance(tenant.metadata, dict) else {}
         capabilities = metadata.get("capabilities", [])
@@ -855,11 +862,11 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         else:
             tenant = session.get("tenant")
         tenant_has_scope = tenant is not None and _public_beta_capable(tenant)
-        mock_only = tenant_has_scope and str(getattr(tenant, "provider", "")).strip().lower() in {"mock", "stub"}
-        if not tenant_has_scope or not mock_only:
+        provider_allowed = tenant_has_scope and _public_beta_provider_allowed(getattr(tenant, "provider", ""))
+        if not tenant_has_scope or not provider_allowed:
             logger.warning(
-                "Public beta session rejected: tenant_scope=%s mock_only=%s",
-                tenant_has_scope, mock_only,
+                "Public beta session rejected: tenant_scope=%s provider_allowed=%s",
+                tenant_has_scope, provider_allowed,
             )
             if store is not None:
                 await run_in_threadpool(store.delete, session_id)
@@ -1718,8 +1725,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         if len(eligible) != 1:
             raise HTTPException(status_code=503, detail="Public beta tenant configuration is ambiguous")
         tenant = eligible[0]
-        if tenant.provider.strip().lower() not in {"mock", "stub"}:
-            raise HTTPException(status_code=403, detail="Public beta is restricted to the mock provider")
+        if not _public_beta_provider_allowed(tenant.provider):
+            raise HTTPException(status_code=403, detail="Public beta provider is not permitted")
         try:
             allowed, remaining = await run_in_threadpool(
                 rate_limiter.check,
@@ -1867,13 +1874,19 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         ):
             raise HTTPException(status_code=422, detail="Public beta accepts one user message up to 4,000 characters")
         msgs = [{"role": "user", "content": body.messages[0].content}]
+        resolved_model = body.model
+        if tenant.provider.strip().lower() == "gemini":
+            candidate_model = (getattr(tenant, "upstream_model", "") or "").strip()
+            if not candidate_model or candidate_model.lower() == "lta-public-mock":
+                candidate_model = os.getenv("LTA_GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+            resolved_model = candidate_model
         return await _run_pipeline(
             request=request,
             response=response,
             tenant=tenant,
             endpoint="/api/public/chat",
             messages=msgs,
-            model=body.model,
+            model=resolved_model,
             temperature=body.temperature,
             max_tokens=body.max_tokens,
             metadata=body.metadata,
