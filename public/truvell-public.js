@@ -164,7 +164,9 @@
         safePolicyLabel(audit.policy_pack),
         safePolicyLabel(audit.policy_version)
       ].filter(Boolean).join(" · ");
-      addMessage(answer, "assistant", "Simulated mock response · LTA allowed" + (policy ? " · " + policy : ""));
+      const isMock = !audit.provider || /^(mock|stub)$/i.test(String(audit.provider));
+      const label = (isMock ? "Simulated mock response" : "Live preview response") + " · LTA allowed" + (policy ? " · " + policy : "");
+      addMessage(answer, "assistant", label);
     } catch (error) {
       if (requestGeneration === sessionGeneration && error?.name !== "AbortError") {
         addMessage("The request could not be completed. Please try again.", "blocked", "Request error");

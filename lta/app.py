@@ -748,7 +748,10 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         if norm in {"mock", "stub"}:
             return True
         allow_live_gemini = os.getenv("LTA_PUBLIC_BETA_ALLOW_LIVE_GEMINI", "").strip().lower() in {"1", "true", "yes"}
-        return norm == "gemini" and allow_live_gemini
+        if norm == "gemini" and allow_live_gemini:
+            logger.warning("Public beta live Gemini opt-in active (LTA_PUBLIC_BETA_ALLOW_LIVE_GEMINI=true)")
+            return True
+        return False
 
     def _public_beta_capable(tenant: TenantConfig) -> bool:
         metadata = tenant.metadata if isinstance(tenant.metadata, dict) else {}
@@ -1879,7 +1882,11 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             candidate_model = (getattr(tenant, "upstream_model", "") or "").strip()
             if not candidate_model or candidate_model.lower() == "lta-public-mock":
                 candidate_model = os.getenv("LTA_GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+            if re.fullmatch(r"gemini-[0-9]+(?:\.[0-9]+)?-[a-z0-9-]+", candidate_model) is None:
+                logger.warning("Public beta rejected invalid Gemini model configuration")
+                raise HTTPException(status_code=503, detail="Public beta model configuration is invalid")
             resolved_model = candidate_model
+            logger.warning("Public beta dispatching opt-in live Gemini request: model=%s", resolved_model)
         return await _run_pipeline(
             request=request,
             response=response,

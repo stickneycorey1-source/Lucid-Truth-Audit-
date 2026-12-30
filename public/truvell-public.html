@@ -32,19 +32,19 @@
     <div class="status" id="connectionStatus" role="status" aria-live="polite">Your staging access key is exchanged for a short-lived, server-managed session.</div>
   </section>
   <section class="chat">
-    <div class="chathead"><div><strong>New conversation</strong><br><small>Requests pass through LTA before mock execution</small></div><span class="mock-pill">DETERMINISTIC MOCK</span></div>
+    <div class="chathead"><div><strong>New conversation</strong><br><small>Requests pass through LTA before mock execution</small></div><span class="mock-pill">MOCK / OPT-IN PREVIEW</span></div>
     <div class="messages" id="messages" aria-live="polite">
-      <div class="msg assistant"><span class="tag">Truvell · Welcome</span>This is a controlled beta, not a live model. Connect your dedicated beta key, then try a normal prompt or a prompt-injection test.</div>
+      <div class="msg assistant"><span class="tag">Truvell · Welcome</span>This is a controlled beta (mock by default; opt-in live preview when enabled by the administrator). Connect your dedicated beta key, then try a normal prompt or a prompt-injection test.</div>
     </div>
     <div class="composer">
       <textarea id="prompt" maxlength="4000" placeholder="Ask Truvell something…" aria-label="Message" disabled></textarea>
       <button type="button" class="button" id="send" disabled>Send ↗</button>
     </div>
   </section>
-  <p class="footnote">Mock output is simulated and is not a factual verification. Evidence viewer and reporting screens are intentionally deferred.</p>
-  <div class="truth"><span class="dot"></span><span><strong style="color:#d9e4f5">Truthfulness boundary</strong> — This beta tests policy enforcement and request flow. The deterministic mock does not browse the web, retrieve sources, or establish whether an answer is true.</span></div>
+  <p class="footnote">Responses are for governed preview testing and are not independent factual verification. Evidence viewer and reporting screens are intentionally deferred.</p>
+  <div class="truth"><span class="dot"></span><span><strong style="color:#d9e4f5">Truthfulness boundary</strong> — This beta tests policy enforcement and request flow. Default mock output is simulated; even when live preview is enabled, outputs are not independently fact-checked.</span></div>
 </section>
-<footer><span>Truvell Public · Mock beta</span><span>Shared governance · LTA</span></footer>
+<footer><span>Truvell Public · Governed beta</span><span>Shared governance · LTA</span></footer>
 </main>
 </div>
 <script src="/truvell-public.js" defer></script>
