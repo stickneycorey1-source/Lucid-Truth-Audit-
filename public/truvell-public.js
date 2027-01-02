@@ -252,7 +252,7 @@
       if (requestGeneration !== sessionGeneration) return;
       if (!response.ok) {
         const failure = classifyPublicError(data, response.status);
-        renderUnconfirmedReceipt(failure.message + " HTTP " + response.status + ".");
+        renderUnconfirmedReceipt(failure.message);
         if (response.status === 401) {
           if (requestGeneration === sessionGeneration) resetSession(failure.message);
         }
