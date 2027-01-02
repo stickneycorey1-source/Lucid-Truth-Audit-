@@ -42,7 +42,7 @@ function svgNode(tag,attrs,text) {
  if(text!==undefined) node.textContent=String(text);
  return node;
 }
-function clearSvg(id) { const svg=$(id);while(svg.firstChild)svg.removeChild(svg.firstChild);return svg; }
+function clearSvg(id) { const svg=$(id);svg.replaceChildren();return svg; }
 function chartText(svg,x,y,text,anchor) { svg.append(svgNode("text",{x,y,"text-anchor":anchor||"middle"},text)); }
 function renderPerformanceChart(projection) {
  const svg=clearSvg("performanceChart"),W=900,H=300,L=66,R=18,T=18,B=42,plotW=W-L-R,plotH=H-T-B;
