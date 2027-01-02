@@ -755,7 +755,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         ).strip()
         approval_ref_valid = re.fullmatch(r"[A-Z0-9][A-Z0-9._-]{5,63}", approval_ref) is not None
         if norm == "gemini" and allow_live_gemini and approval_ref_valid:
-            logger.info("Public beta live Gemini opt-in approved; approval_ref=%s", approval_ref)
+            logger.info("Public beta live Gemini opt-in approved by deployment configuration")
             return True
         if norm == "gemini" and allow_live_gemini and not approval_ref_valid:
             logger.error("Public beta live Gemini opt-in rejected: approval reference missing or invalid")
