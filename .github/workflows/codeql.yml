@@ -13,7 +13,7 @@ name: "CodeQL Advanced"
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "feat/public-beta-live-gemini-optin" ]
   pull_request:
     branches: [ "main" ]
   schedule:
