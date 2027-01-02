@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from urllib.parse import urlsplit
 
 import lta.app as lta_app
 from lta.config import HASH_VERSION, Settings, TenantConfig, hash_api_key
@@ -122,11 +123,15 @@ def _assert_skip_link(doc: _DocumentInspector, expected_target: str) -> None:
 def _assert_docs_url_fixed(doc: _DocumentInspector) -> None:
     hrefs = [attrs.get("href") or "" for attrs in doc.by_tag("a")]
     github_docs_links = [
-        href for href in hrefs if "github.com" in href and "/docs" in href
+        urlsplit(href)
+        for href in hrefs
+        if urlsplit(href).scheme == "https"
+        and urlsplit(href).hostname == "github.com"
+        and "/docs" in urlsplit(href).path
     ]
     assert github_docs_links
-    assert all("Lucid-Truth-Audit-" in href for href in github_docs_links)
-    assert all("/Truvell/" not in href for href in github_docs_links)
+    assert all("Lucid-Truth-Audit-" in parsed.path for parsed in github_docs_links)
+    assert all("/Truvell/" not in parsed.path for parsed in github_docs_links)
 
 
 @pytest.fixture
