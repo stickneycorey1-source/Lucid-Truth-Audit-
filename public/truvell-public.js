@@ -96,6 +96,30 @@
     auditReceiptDetails.append(detail);
   }
 
+  function classifyPublicError(data, status) {
+    const detail = data && data.detail && typeof data.detail === "object" ? data.detail : {};
+    const vector = typeof detail.vector === "string" ? detail.vector : "";
+    if (status === 401) return {label: "Session expired", message: "Your beta session expired or could not be verified. Reconnect with your staging key."};
+    if (status === 429) return {label: "Rate limited", message: "Public beta rate limit reached. Wait briefly before sending another prompt."};
+    if (vector === "policy.input_blocked" || vector === "policy.output_blocked" ||
+        vector.startsWith("security.") || vector.startsWith("domain.")) {
+      return {label: "Governance control blocked", message: "A configured governance or security control blocked this request. Review the prompt or request context and try again if appropriate."};
+    }
+    if (vector === "audit.pre_execution_unavailable" || vector.startsWith("resilience.")) {
+      return {label: "Security dependency unavailable", message: "A required audit or resilience control is unavailable. The gateway did not confirm provider execution; try again later."};
+    }
+    if (vector === "upstream.provider_error") {
+      return {label: "Provider error", message: "The model provider did not complete the request. Try again later."};
+    }
+    if (vector === "policy.unknown_pack" || vector === "auth.unconfigured") {
+      return {label: "Gateway configuration issue", message: "The gateway configuration did not permit this request. Contact the beta administrator."};
+    }
+    if (status >= 500) {
+      return {label: "Service error", message: "The gateway could not complete the request. No successful response receipt was returned."};
+    }
+    return {label: "Request not completed", message: "The gateway did not return a successful response. The available error details do not establish that a policy blocked the request."};
+  }
+
   function resetSession(message) {
     sessionGeneration += 1;
     if (activeChatController) activeChatController.abort();
@@ -205,19 +229,12 @@
       const data = await response.json().catch(() => ({}));
       if (requestGeneration !== sessionGeneration) return;
       if (!response.ok) {
-        renderUnconfirmedReceipt("The request returned HTTP " + response.status + ". The UI cannot classify this as a policy block without a successful structured receipt.");
+        const failure = classifyPublicError(data, response.status);
+        renderUnconfirmedReceipt(failure.message + " HTTP " + response.status + ".");
         if (response.status === 401) {
-          if (requestGeneration === sessionGeneration) {
-            resetSession("Your beta session expired or could not be verified. Reconnect with your staging key.");
-          }
-          addMessage("Your beta session expired or could not be verified.", "blocked", "Blocked · LTA");
-          return;
+          if (requestGeneration === sessionGeneration) resetSession(failure.message);
         }
-        if (response.status === 429) {
-          addMessage("Public beta rate limit reached. Wait briefly before sending another prompt.", "blocked", "Rate limited · LTA");
-          return;
-        }
-        addMessage("LTA rejected the request or a required security control is unavailable.", "blocked", "Blocked · LTA");
+        addMessage(failure.message, "blocked", failure.label + " · LTA");
         return;
       }
       const answer = data.choices?.[0]?.message?.content;
