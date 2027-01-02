@@ -264,6 +264,7 @@ def test_allowed_prompt_uses_lta_pipeline_and_mock_provider(
     response = _chat(client, "Explain what a policy gateway does.")
     assert response.status_code == 200, response.text
     assert response.json()["choices"][0]["message"]["content"] == "Deterministic mock answer."
+    assert response.json()["lta_audit"]["provider"] == "mock"
     assert len(calls) == 1
     assert calls[0]["provider"] == "mock"
 
@@ -656,6 +657,7 @@ def test_public_beta_allows_supported_gemini_model_aliases(
     monkeypatch.setattr(lta_app, "call_upstream", fake_call_upstream)
     response = _chat(client, "Test the governed Gemini preview.")
     assert response.status_code == 200, response.text
+    assert response.json()["lta_audit"]["provider"] == "gemini"
     assert len(calls) == 1
     assert calls[0]["provider"] == "gemini"
     assert calls[0]["model"] == model_name

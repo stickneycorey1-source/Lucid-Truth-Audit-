@@ -267,7 +267,7 @@
         safePolicyLabel(audit.policy_version)
       ].filter(Boolean).join(" · ");
       const provider = typeof audit.provider === "string" ? audit.provider.toLowerCase() : "";
-      const responseMode = provider === "mock" || provider === "stub"
+      const responseMode = provider === "mock" || provider === "stub" || provider.endsWith(":simulated")
         ? "Simulated response (gateway-reported)"
         : provider === "gemini"
           ? "Live Gemini preview (gateway-reported)"
