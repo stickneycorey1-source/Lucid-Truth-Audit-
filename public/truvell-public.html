@@ -3,48 +3,88 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#0b1020">
-<title>Truvell Public — Governed AI preview</title>
+<meta name="theme-color" content="#16181d">
+<meta name="description" content="Truvell is a governed AI preview. Test the request path and see what policy enforcement can—and cannot—verify.">
+<title>Truvell — Public preview</title>
 <style>
-:root{color-scheme:dark;--bg:#0b1020;--panel:#111a2e;--panel2:#16243d;--line:#293955;--text:#edf3ff;--muted:#9aabc5;--mint:#75e3c2;--red:#ff9b9b;--gold:#f4ca76}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -18%,#203a5a 0,transparent 55%),var(--bg);color:var(--text);font:15px/1.55 Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif}
-.shell{min-height:100vh;display:grid;grid-template-columns:245px 1fr}.side{border-right:1px solid var(--line);padding:26px 18px;background:#080e1bd9}.brand{font-size:24px;font-weight:850;letter-spacing:-.06em;padding:0 10px 30px}.brand span{color:var(--mint)}.eyebrow{font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);padding:12px}.nav{display:block;padding:10px 12px;margin:3px 0;border-radius:10px;color:#c4d1e6;text-decoration:none}.nav.active,.nav:hover{background:#1a2942;color:white}.side-note{margin-top:42px;padding:14px;border:1px solid var(--line);border-radius:14px;color:var(--muted);font-size:12px}.main{min-height:100vh;display:flex;flex-direction:column}.top{height:70px;padding:0 34px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between}.top small{color:var(--muted)}.pill{border:1px solid #31594f;background:#102b2a;color:var(--mint);padding:6px 11px;border-radius:30px;font-size:11px}.content{width:min(900px,calc(100% - 44px));margin:42px auto 28px;flex:1}.hello{font-size:clamp(30px,4vw,45px);line-height:1.08;letter-spacing:-.05em;margin:0 0 10px}.sub{color:var(--muted);margin:0 0 26px}.access{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#10192b;border:1px solid var(--line);border-radius:14px;padding:13px;margin-bottom:16px}.access input{min-width:220px;flex:1;background:#0b1324;color:var(--text);border:1px solid var(--line);border-radius:9px;padding:11px 12px;font:inherit}.button{border:0;border-radius:10px;padding:11px 16px;background:var(--mint);color:#08221c;font-weight:750;cursor:pointer}.button.secondary{background:#243550;color:var(--text);border:1px solid var(--line)}.button:disabled{opacity:.55;cursor:wait}.status{width:100%;font-size:12px;color:var(--muted);min-height:18px}.status.error{color:var(--red)}.status.good{color:var(--mint)}.chat{border:1px solid var(--line);border-radius:19px;background:#10192bdb;min-height:420px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 22px 70px #0004}.chathead{padding:15px 19px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}.chathead small{color:var(--muted)}.mock-pill{font-size:11px;color:var(--gold);border:1px solid #655332;background:#292315;padding:5px 9px;border-radius:20px}.messages{padding:24px;display:flex;flex-direction:column;gap:16px;flex:1;min-height:260px}.msg{max-width:84%;padding:13px 15px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere}.assistant{background:#17243b;border:1px solid #2a3b59;align-self:flex-start}.user{background:#16463f;border:1px solid #287663;align-self:flex-end}.blocked{background:#321f2a;border:1px solid #75414c;align-self:flex-start}.tag{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.12em;margin-bottom:6px;color:var(--mint)}.blocked .tag{color:var(--red)}.composer{padding:16px;border-top:1px solid var(--line);display:flex;gap:10px}.composer textarea{resize:vertical;min-height:54px;max-height:150px;flex:1;background:#0b1324;color:var(--text);border:1px solid var(--line);border-radius:11px;padding:13px;font:inherit}.footnote{color:var(--muted);font-size:12px;margin:14px 2px 0}.truth{display:flex;gap:9px;color:var(--muted);font-size:12px;margin-top:17px}.dot{width:7px;height:7px;background:var(--gold);border-radius:50%;margin-top:6px;flex:none}footer{padding:18px 34px;border-top:1px solid var(--line);color:#71829e;font-size:11px;display:flex;justify-content:space-between;gap:15px}footer a{color:#9fc0ff;text-decoration:none}
-@media(max-width:760px){.shell{grid-template-columns:1fr}.side{display:none}.top{padding:0 17px}.content{width:calc(100% - 26px);margin:28px auto}.messages{padding:15px}.msg{max-width:96%}.composer{padding:11px}.button{padding:10px 12px}footer{padding:15px;flex-direction:column}}
+:root{color-scheme:dark;--bg:#16181d;--panel:#1d2027;--panel2:#22262e;--line:#343943;--text:#f5f5f2;--muted:#a5a9b1;--soft:#737984;--green:#75d5a9;--green-deep:#17382a;--red:#ffaaa4;--gold:#e9c982;--radius:18px}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 70% -20%,#303a37 0,transparent 42%),var(--bg);color:var(--text);font:15px/1.55 Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif}
+a{color:inherit}.app{min-height:100vh;display:grid;grid-template-columns:248px minmax(0,1fr)}
+.sidebar{display:flex;flex-direction:column;padding:27px 18px 20px;border-right:1px solid var(--line);background:#121418}
+.brand{display:flex;align-items:center;gap:11px;padding:0 10px 35px;text-decoration:none}.brand-mark{width:32px;height:32px;display:grid;place-items:center;border:1px solid #4c8b6d;border-radius:11px;background:#1a3025;color:var(--green);font-size:18px;font-weight:800}.brand-name{font-size:23px;font-weight:780;letter-spacing:-.065em}.brand-name span{color:var(--green)}
+.side-label{padding:0 11px;color:var(--soft);font-size:10px;font-weight:750;letter-spacing:.16em;text-transform:uppercase}
+.nav{display:flex;align-items:center;gap:11px;margin-top:9px;padding:11px 12px;border:1px solid transparent;border-radius:11px;color:#d3d5d8;text-decoration:none;font-size:13px}.nav.active{background:#252a30;border-color:#383e47;color:#fff}.nav-icon{width:18px;color:var(--green);text-align:center;font-size:16px}
+.sidebar-bottom{margin-top:auto}.side-card{padding:15px;border:1px solid var(--line);border-radius:14px;background:#191c22}.side-card strong{display:block;margin-bottom:5px;font-size:12px}.side-card p{margin:0;color:var(--muted);font-size:11px;line-height:1.55}.side-foot{padding:17px 10px 0;color:var(--soft);font-size:10px}
+.main{min-width:0;display:flex;flex-direction:column}.topbar{height:70px;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 clamp(18px,4vw,54px);border-bottom:1px solid var(--line);background:#17191edb}.top-title{font-size:13px;font-weight:700}.top-title span{color:var(--soft);font-weight:450}.top-meta{display:flex;align-items:center;gap:12px}.preview-pill{display:inline-flex;align-items:center;gap:7px;padding:6px 10px;border:1px solid #3c5949;border-radius:30px;background:#1b2b22;color:#a4e4bd;font-size:10px;font-weight:750;letter-spacing:.04em}.preview-pill:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--green);box-shadow:0 0 10px #75d5a9}
+.workspace{width:min(1240px,100%);margin:0 auto;padding:38px clamp(18px,4vw,54px) 30px;flex:1}.intro{display:flex;align-items:flex-end;justify-content:space-between;gap:25px;margin-bottom:24px}.kicker{margin:0 0 9px;color:var(--green);font-size:10px;font-weight:800;letter-spacing:.17em;text-transform:uppercase}.hello{max-width:650px;margin:0;font-size:clamp(31px,4.1vw,49px);line-height:1.04;letter-spacing:-.055em;font-weight:760}.hello em{color:var(--green);font-style:normal}.sub{max-width:630px;margin:13px 0 0;color:var(--muted);font-size:14px}.intro-note{max-width:190px;padding:12px 14px;border-left:2px solid #568c6b;color:var(--muted);font-size:11px}.intro-note strong{display:block;margin-bottom:3px;color:var(--text);font-size:12px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 278px;gap:17px;align-items:start}.primary{min-width:0}.access{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:9px;align-items:center;margin-bottom:14px;padding:13px;border:1px solid var(--line);border-radius:15px;background:#1c2026}.access-label{grid-column:1/-1;display:flex;justify-content:space-between;gap:12px;color:#d9dbde;font-size:11px;font-weight:700}.access-label span{color:var(--soft);font-weight:450}.access input{width:100%;min-width:0;padding:11px 13px;border:1px solid #3a404a;border-radius:10px;outline:none;background:#14171c;color:var(--text);font:inherit;font-size:13px}.access input:focus,.composer textarea:focus{border-color:#6aab83;box-shadow:0 0 0 3px #75d5a91a}.button{padding:10px 15px;border:1px solid transparent;border-radius:10px;background:var(--green);color:#10251a;font:inherit;font-size:12px;font-weight:800;cursor:pointer}.button.secondary{border-color:#414751;background:#282d35;color:var(--text)}.button:disabled{opacity:.55;cursor:wait}.status{grid-column:1/-1;min-height:17px;color:var(--muted);font-size:11px}.status.error{color:var(--red)}.status.good{color:var(--green)}
+.chat{min-height:470px;display:flex;flex-direction:column;overflow:hidden;border:1px solid #3a4049;border-radius:var(--radius);background:linear-gradient(145deg,#20242b,#1a1d23);box-shadow:0 20px 55px #0002}.chathead{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:16px 19px;border-bottom:1px solid var(--line)}.chat-title{display:flex;align-items:center;gap:11px}.chat-symbol{width:34px;height:34px;display:grid;place-items:center;border:1px solid #41634d;border-radius:11px;background:#203329;color:var(--green);font-weight:800}.chat-title strong{display:block;font-size:13px}.chat-title small{display:block;margin-top:2px;color:var(--muted);font-size:10px}.mode-pill{padding:5px 8px;border:1px solid #665a3d;border-radius:20px;background:#302a1e;color:#e8ce91;font-size:9px;font-weight:800;letter-spacing:.05em;white-space:nowrap}.messages{display:flex;flex:1;flex-direction:column;gap:14px;min-height:300px;padding:22px}.msg{max-width:86%;padding:13px 15px;border:1px solid #39424a;border-radius:13px;background:#272d34;color:#edf0ed;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}.assistant{align-self:flex-start}.user{align-self:flex-end;border-color:#35674d;background:#1d3b2b}.blocked{align-self:flex-start;border-color:#75464a;background:#39272b}.tag{display:block;margin-bottom:6px;color:var(--green);font-size:9px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}.blocked .tag{color:var(--red)}.composer{display:flex;gap:10px;padding:14px;border-top:1px solid var(--line);background:#191c22}.composer textarea{min-height:54px;max-height:150px;flex:1;resize:vertical;padding:12px 13px;border:1px solid #3a404a;border-radius:11px;outline:none;background:#12151a;color:var(--text);font:inherit;font-size:13px}.composer .button{align-self:flex-end;min-height:42px}.composer-hint{padding:0 16px 12px;background:#191c22;color:var(--soft);font-size:10px}
+.rail{display:flex;flex-direction:column;gap:13px}.rail-card{padding:16px;border:1px solid var(--line);border-radius:15px;background:#1c2026}.rail-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:13px}.rail-head strong{font-size:12px}.rail-head span{color:var(--soft);font-size:9px;text-transform:uppercase;letter-spacing:.08em}.step{display:grid;grid-template-columns:25px 1fr;gap:9px;padding:9px 0;border-top:1px solid #30353d}.step:first-of-type{border-top:0}.step-num{width:23px;height:23px;display:grid;place-items:center;border:1px solid #476650;border-radius:8px;background:#203329;color:var(--green);font-size:10px;font-weight:800}.step strong{display:block;font-size:11px}.step p{margin:3px 0 0;color:var(--muted);font-size:10px;line-height:1.45}.boundary{border-color:#665a3d;background:#28251e}.boundary .rail-head{margin-bottom:7px}.boundary .rail-head strong{color:#e8ce91}.boundary p{margin:0;color:#c9c0aa;font-size:10px;line-height:1.6}.boundary strong{color:#f2e5c7}.footnote{margin:13px 2px 0;color:var(--soft);font-size:10px}footer{display:flex;justify-content:space-between;gap:15px;padding:16px clamp(18px,4vw,54px);border-top:1px solid var(--line);color:var(--soft);font-size:10px}footer a{color:#a5c9b1;text-decoration:none}
+@media(max-width:980px){.layout{grid-template-columns:minmax(0,1fr) 240px}.intro-note{display:none}}
+@media(max-width:760px){.app{grid-template-columns:1fr}.sidebar{display:none}.topbar{height:60px;padding:0 16px}.workspace{padding:27px 13px 22px}.intro{margin-bottom:19px}.hello{font-size:36px}.sub{font-size:12px}.layout{grid-template-columns:1fr}.rail{display:grid;grid-template-columns:1fr 1fr}.rail-card{padding:13px}.access{grid-template-columns:minmax(0,1fr) auto}.access input{grid-column:1/-1}.access-label{grid-column:1/-1}.access .status{grid-column:1/-1}.chat{min-height:430px}.messages{padding:14px;min-height:270px}.msg{max-width:96%}.composer{padding:10px}.composer .button{padding:10px 12px}footer{padding:14px;flex-direction:column}}
+@media(max-width:430px){.rail{grid-template-columns:1fr}.mode-pill{font-size:8px}.chathead{padding:13px}.chat-title small{max-width:180px}}
 </style>
 </head>
 <body>
-<div class="shell">
-<aside class="side">
-  <div class="brand">truvell<span>.</span></div>
-  <div class="eyebrow">Workspace</div>
-  <a class="nav active" href="/public">✳ &nbsp; New conversation</a>
-  <div class="side-note"><strong style="color:#dbe7fa">Governed by LTA</strong><br>Every chat request is sent to the existing LTA gateway. Policy checks run before the mock provider can be called.</div>
+<div class="app">
+<aside class="sidebar">
+  <a class="brand" href="/public" aria-label="Truvell Public home"><span class="brand-mark" aria-hidden="true">✳</span><span class="brand-name">truvell<span>.</span></span></a>
+  <div class="side-label">Workspace</div>
+  <a class="nav active" href="/public" aria-current="page"><span class="nav-icon" aria-hidden="true">✳</span>New conversation</a>
+  <div class="sidebar-bottom">
+    <div class="side-card"><strong>Governed by LTA</strong><p>Requests pass through the Lucid-Truth-Audit gateway before provider execution. Policy enforcement and audit recording are separate from proving an answer true.</p></div>
+    <div class="side-foot">TRUVELL PUBLIC · CONTROLLED BETA</div>
+  </div>
 </aside>
 <main class="main">
-<header class="top"><div><strong>Truvell Public</strong> <small> / Beta workspace</small></div><div class="pill">● Controlled preview</div></header>
-<section class="content">
-  <h1 class="hello">AI you can<br>put to the test.</h1>
-  <p class="sub">A first working slice of Truvell Public. Connect with your staging beta access key and test the LTA-governed request path.</p>
-  <section class="access" aria-label="Beta access">
-    <input id="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="Dedicated beta access key" aria-label="Dedicated beta access key">
-    <button type="button" class="button" id="connect">Connect</button>
-    <button type="button" class="button secondary" id="disconnect" hidden>Disconnect</button>
-    <div class="status" id="connectionStatus" role="status" aria-live="polite">Your staging access key is exchanged for a short-lived, server-managed session.</div>
-  </section>
-  <section class="chat">
-    <div class="chathead"><div><strong>New conversation</strong><br><small>Requests pass through LTA before mock execution</small></div><span class="mock-pill">MOCK / OPT-IN PREVIEW</span></div>
-    <div class="messages" id="messages" aria-live="polite">
-      <div class="msg assistant"><span class="tag">Truvell · Welcome</span>This is a controlled beta (mock by default; opt-in live preview when enabled by the administrator). Connect your dedicated beta key, then try a normal prompt or a prompt-injection test.</div>
+<header class="topbar"><div class="top-title">Truvell Public <span>/ Beta workspace</span></div><div class="top-meta"><span class="preview-pill">CONTROLLED PREVIEW</span></div></header>
+<section class="workspace">
+  <div class="intro">
+    <div><p class="kicker">Evidence before assurance</p><h1 class="hello">AI you can <em>put to the test.</em></h1><p class="sub">Explore a governed AI request path. Truvell applies policy controls before execution and makes the limits of this preview clear.</p></div>
+    <div class="intro-note"><strong>A more accountable AI experience</strong>Start with a prompt. See whether the request is allowed—and understand what that result does not prove.</div>
+  </div>
+  <div class="layout">
+    <div class="primary">
+      <section class="access" aria-label="Beta access">
+        <div class="access-label">Secure beta access <span>Key is exchanged for a short-lived session</span></div>
+        <input id="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="Enter dedicated beta access key" aria-label="Dedicated beta access key">
+        <button type="button" class="button" id="connect">Connect</button>
+        <button type="button" class="button secondary" id="disconnect" hidden>Disconnect</button>
+        <div class="status" id="connectionStatus" role="status" aria-live="polite">Your key is not stored in this page after the connection attempt.</div>
+      </section>
+      <section class="chat" aria-label="Truvell conversation">
+        <div class="chathead">
+          <div class="chat-title"><span class="chat-symbol" aria-hidden="true">✳</span><div><strong>New conversation</strong><small>Governance checks run before provider execution</small></div></div>
+          <span class="mode-pill">MOCK / OPT-IN PREVIEW</span>
+        </div>
+        <div class="messages" id="messages" aria-live="polite">
+          <div class="msg assistant"><span class="tag">Truvell · Welcome</span>This is a controlled beta: mock by default, with opt-in live preview only when enabled by the administrator. Connect your dedicated beta key to test a normal prompt or a prompt-injection attempt.</div>
+        </div>
+        <div class="composer">
+          <textarea id="prompt" maxlength="4000" placeholder="Ask Truvell something…" aria-label="Message" disabled></textarea>
+          <button type="button" class="button" id="send" disabled>Send ↗</button>
+        </div>
+        <div class="composer-hint">Enter to send · Shift + Enter for a new line · 4,000 character limit</div>
+      </section>
+      <p class="footnote">This preview demonstrates governed request handling. It does not independently fact-check model responses. Evidence viewer and reporting screens are not yet included.</p>
     </div>
-    <div class="composer">
-      <textarea id="prompt" maxlength="4000" placeholder="Ask Truvell something…" aria-label="Message" disabled></textarea>
-      <button type="button" class="button" id="send" disabled>Send ↗</button>
-    </div>
-  </section>
-  <p class="footnote">Responses are for governed preview testing and are not independent factual verification. Evidence viewer and reporting screens are intentionally deferred.</p>
-  <div class="truth"><span class="dot"></span><span><strong style="color:#d9e4f5">Truthfulness boundary</strong> — This beta tests policy enforcement and request flow. Default mock output is simulated; even when live preview is enabled, outputs are not independently fact-checked.</span></div>
+    <aside class="rail" aria-label="Governance information">
+      <section class="rail-card">
+        <div class="rail-head"><strong>How the request is handled</strong><span>Overview</span></div>
+        <div class="step"><span class="step-num">01</span><div><strong>Request received</strong><p>Your prompt enters the controlled Truvell session.</p></div></div>
+        <div class="step"><span class="step-num">02</span><div><strong>Policy evaluated</strong><p>LTA applies the configured governance controls.</p></div></div>
+        <div class="step"><span class="step-num">03</span><div><strong>Execution decision</strong><p>Allowed requests proceed; rejected requests are blocked.</p></div></div>
+        <div class="step"><span class="step-num">04</span><div><strong>Response returned</strong><p>The preview labels the response path where available.</p></div></div>
+      </section>
+      <section class="rail-card boundary">
+        <div class="rail-head"><strong>What this result means</strong><span>Important</span></div>
+        <p><strong>Allowed</strong> means the request passed the configured gateway controls. It does <strong>not</strong> mean the answer is accurate, sourced, safe in every context, or independently verified.</p>
+      </section>
+    </aside>
+  </div>
 </section>
-<footer><span>Truvell Public · Governed beta</span><span>Shared governance · LTA</span></footer>
+<footer><span>Truvell Public · Governed beta</span><span>Shared governance foundation · LTA</span></footer>
 </main>
 </div>
 <script src="/truvell-public.js" defer></script>
