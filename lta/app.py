@@ -1637,7 +1637,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         # Keep this field scoped to the public endpoint so other API responses
         # do not disclose provider configuration as a side effect.
         if endpoint == "/api/public/chat":
-            lta_audit_meta["provider"] = provider_name
+            lta_audit_meta["provider"] = upstream_resp.provider or provider_name
 
         if endpoint == "/api/v1/guard":
             return {
