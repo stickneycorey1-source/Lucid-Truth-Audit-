@@ -611,6 +611,7 @@ def test_public_beta_allows_supported_gemini_model_aliases(
 ) -> None:
     client, app = beta_client
     monkeypatch.setenv("LTA_PUBLIC_BETA_ALLOW_LIVE_GEMINI", "true")
+    monkeypatch.setenv("LTA_PUBLIC_BETA_LIVE_GEMINI_APPROVAL_ID", "SEC-APPROVED-2027-01")
     digest, old_tenant = next(iter(app.state.lta_runtime.settings.tenants.items()))
     app.state.lta_runtime.settings.tenants[digest] = TenantConfig(
         tenant_id=old_tenant.tenant_id,
@@ -676,6 +677,7 @@ def test_public_beta_rejects_unrecognized_gemini_model_aliases(
 ) -> None:
     client, app = beta_client
     monkeypatch.setenv("LTA_PUBLIC_BETA_ALLOW_LIVE_GEMINI", "true")
+    monkeypatch.setenv("LTA_PUBLIC_BETA_LIVE_GEMINI_APPROVAL_ID", "SEC-APPROVED-2027-01")
     digest, old_tenant = next(iter(app.state.lta_runtime.settings.tenants.items()))
     app.state.lta_runtime.settings.tenants[digest] = TenantConfig(
         tenant_id=old_tenant.tenant_id,
@@ -707,6 +709,7 @@ def test_public_beta_rejects_non_gemini_model_configuration(
 ) -> None:
     client, app = beta_client
     monkeypatch.setenv("LTA_PUBLIC_BETA_ALLOW_LIVE_GEMINI", "true")
+    monkeypatch.setenv("LTA_PUBLIC_BETA_LIVE_GEMINI_APPROVAL_ID", "SEC-APPROVED-2027-01")
     digest, old_tenant = next(iter(app.state.lta_runtime.settings.tenants.items()))
     app.state.lta_runtime.settings.tenants[digest] = TenantConfig(
         tenant_id=old_tenant.tenant_id,
