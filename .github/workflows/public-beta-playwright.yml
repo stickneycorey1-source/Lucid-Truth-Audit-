@@ -1,14 +1,6 @@
 name: Truvell Public Beta Playwright
 
 on:
-  push:
-    branches:
-      - feat/truvell-public-interface-refresh
-    paths:
-      - "public/truvell-public.html"
-      - "public/truvell-public.js"
-      - "tests/e2e/**"
-      - ".github/workflows/public-beta-playwright.yml"
   pull_request:
     branches:
       - feat/public-beta-live-gemini-optin
