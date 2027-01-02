@@ -64,8 +64,12 @@ if (typeof betaKey !== "string" || betaKey.length < 32) {
 
     await page.locator("#prompt").fill("Explain what Truvell does in one sentence.");
     await page.locator("#send").click();
-    await page.locator("#messages .assistant").first().waitFor({ state: "visible", timeout: 15000 });
-    const allowedLabel = await page.locator("#messages .assistant").first().innerText();
+    await page.waitForFunction(
+      () => document.querySelectorAll("#messages .assistant").length >= 2,
+      null,
+      { timeout: 15000 }
+    );
+    const allowedLabel = await page.locator("#messages .assistant").last().innerText();
     if (!allowedLabel.includes("Simulated response (gateway-reported)")) {
       throw new Error("Mock response was not accurately labeled");
     }
