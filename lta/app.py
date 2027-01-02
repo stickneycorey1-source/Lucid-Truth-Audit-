@@ -1882,7 +1882,12 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             candidate_model = (getattr(tenant, "upstream_model", "") or "").strip()
             if not candidate_model or candidate_model.lower() == "lta-public-mock":
                 candidate_model = os.getenv("LTA_GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
-            if re.fullmatch(r"gemini-[a-z0-9]+(?:[.-][a-z0-9]+)*", candidate_model) is None:
+            if re.fullmatch(
+                r"gemini-(?:flash(?:-lite)?-latest|pro-latest|"
+                r"[0-9]+(?:\\.[0-9]+)?-(?:flash(?:-lite)?|pro)"
+                r"(?:-(?:preview(?:-[0-9]{2}-[0-9]{2})?|exp|latest))?)",
+                candidate_model,
+            ) is None:
                 logger.warning("Public beta rejected invalid Gemini model configuration")
                 raise HTTPException(status_code=503, detail="Public beta model configuration is invalid")
             resolved_model = candidate_model
