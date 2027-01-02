@@ -75,7 +75,7 @@ def _is_supported_gemini_model(model_name: str) -> bool:
     """Return whether a configured Gemini model matches the supported identifier grammar."""
     return re.fullmatch(
         r"gemini-(?:flash(?:-lite)?-latest|pro-latest|"
-        r"[0-9]+(?:\\.[0-9]+)?-(?:flash(?:-lite)?|pro)"
+        r"[0-9]+(?:\.[0-9]+)?-(?:flash(?:-lite)?|pro)"
         r"(?:-(?:preview(?:-[0-9]{2}-[0-9]{2})?|exp|latest))?)",
         model_name,
     ) is not None
