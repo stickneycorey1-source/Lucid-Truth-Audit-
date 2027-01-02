@@ -9,6 +9,7 @@
   const messages = document.getElementById("messages");
   const auditReceiptStatus = document.getElementById("auditReceiptStatus");
   const auditReceiptDetails = document.getElementById("auditReceiptDetails");
+  const executionMode = document.getElementById("executionMode");
   let csrfToken = "";
   let activeChatController = null;
   let chatPendingGeneration = null;
@@ -148,6 +149,7 @@
     activeChatController = null;
     chatPendingGeneration = null;
     csrfToken = "";
+    if (executionMode) executionMode.textContent = "MOCK PREVIEW";
     apiKeyInput.value = "";
     apiKeyInput.hidden = false;
     connectButton.hidden = false;
@@ -182,6 +184,11 @@
       chatPendingGeneration = null;
       sessionGeneration += 1;
       csrfToken = data.csrf_token;
+      if (executionMode) {
+        executionMode.textContent = data.execution_mode === "live_gemini_opt_in"
+          ? "LIVE GEMINI OPT-IN · PROVIDER CONFIRMED PER RESPONSE"
+          : "MOCK PREVIEW";
+      }
       apiKeyInput.hidden = true;
       connectButton.hidden = true;
       disconnectButton.hidden = false;
