@@ -18,7 +18,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: truvell-public-beta-authenticated-\${{ github.event.pull_request.number || github.ref }}
+  group: truvell-public-beta-authenticated-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -38,20 +38,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes redis-server openssl
-          openssl req -x509 -newkey rsa:2048 -nodes \\
-            -keyout /tmp/truvell-test.key \\
-            -out /tmp/truvell-test.crt \\
-            -days 1 \\
-            -subj "/CN=127.0.0.1" \\
-            -addext "subjectAltName=IP:127.0.0.1,DNS:localhost"
-          redis-server \\
-            --port 0 \\
-            --tls-port 6380 \\
-            --tls-cert-file /tmp/truvell-test.crt \\
-            --tls-key-file /tmp/truvell-test.key \\
-            --tls-ca-cert-file /tmp/truvell-test.crt \\
-            --tls-auth-clients no \\
-            --daemonize yes
+          openssl req -x509 -newkey rsa:2048 -nodes              -keyout /tmp/truvell-test.key              -out /tmp/truvell-test.crt              -days 1              -subj "/CN=127.0.0.1"              -addext "subjectAltName=IP:127.0.0.1,DNS:localhost"
+          redis-server              --port 0              --tls-port 6380              --tls-cert-file /tmp/truvell-test.crt              --tls-key-file /tmp/truvell-test.key              --tls-ca-cert-file /tmp/truvell-test.crt              --tls-auth-clients no              --daemonize yes
           for attempt in $(seq 1 20); do
             if redis-cli --tls --cacert /tmp/truvell-test.crt -p 6380 ping | grep -q PONG; then
               exit 0
