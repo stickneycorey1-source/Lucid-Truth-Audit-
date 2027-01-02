@@ -40,8 +40,11 @@ jobs:
       - name: Install Redis and TLS tooling
         run: |
           sudo apt-get update
-          sudo apt-get install --yes redis-server openssl
+          sudo apt-get install --yes redis-server openssl libnss3-tools
           openssl req -x509 -newkey rsa:2048 -nodes              -keyout /tmp/truvell-test.key              -out /tmp/truvell-test.crt              -days 1              -subj "/CN=127.0.0.1"              -addext "subjectAltName=IP:127.0.0.1,DNS:localhost"
+          mkdir -p "$HOME/.pki/nssdb"
+          certutil -N --empty-password -d "sql:$HOME/.pki/nssdb"
+          certutil -A -d "sql:$HOME/.pki/nssdb" -n "Truvell E2E Test CA" -t "C,," -i /tmp/truvell-test.crt
           redis-server              --port 0              --tls-port 6380              --tls-cert-file /tmp/truvell-test.crt              --tls-key-file /tmp/truvell-test.key              --tls-ca-cert-file /tmp/truvell-test.crt              --tls-auth-clients no              --daemonize yes
           for attempt in $(seq 1 20); do
             if redis-cli --tls --cacert /tmp/truvell-test.crt -p 6380 ping | grep -q PONG; then
@@ -52,7 +55,13 @@ jobs:
           exit 1
 
       - name: Generate synthetic beta credential
-        run: python -c 'import secrets; key = secrets.token_urlsafe(48); print("TRUVELL_PUBLIC_BETA_KEY=" + key); print("LTA_PUBLIC_BETA_BOOTSTRAP_KEY=" + key)' >> "$GITHUB_ENV"
+        run: |
+          key="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+          printf 'TRUVELL_PUBLIC_BETA_KEY=%s\n' "$key" >> "$GITHUB_ENV"
+          printf 'LTA_PUBLIC_BETA_BOOTSTRAP_KEY=%s\n' "$key" >> "$GITHUB_ENV"
+          audit_dir="$(mktemp -d /tmp/truvell-e2e-audit.XXXXXX)"
+          chmod 700 "$audit_dir"
+          printf 'TRUVELL_E2E_AUDIT_DB=%s/audit.db\n' "$audit_dir" >> "$GITHUB_ENV"
 
       - name: Install Python dependencies
         run: |
@@ -61,7 +70,7 @@ jobs:
 
       - name: Test Redis-backed session store
         env:
-          LTA_PUBLIC_BETA_TEST_REDIS_URL: rediss://127.0.0.1:6380/15?ssl_cert_reqs=none
+          LTA_PUBLIC_BETA_TEST_REDIS_URL: rediss://127.0.0.1:6380/15?ssl_cert_reqs=required&ssl_ca_certs=%2Ftmp%2Ftruvell-test.crt
         run: pytest -q tests/test_public_beta_redis_sessions.py
 
       - name: Install pinned Playwright
@@ -74,14 +83,14 @@ jobs:
       - name: Start isolated staging-mode HTTPS test server
         env:
           PYTHONPATH: .
-          LTA_REDIS_URL: rediss://127.0.0.1:6380/15?ssl_cert_reqs=none
+          LTA_REDIS_URL: rediss://127.0.0.1:6380/15?ssl_cert_reqs=required&ssl_ca_certs=%2Ftmp%2Ftruvell-test.crt
           LTA_PUBLIC_BETA_ALLOWED_ORIGINS: https://127.0.0.1:8443
           TRUVELL_TLS_CERT: /tmp/truvell-test.crt
           TRUVELL_TLS_KEY: /tmp/truvell-test.key
         run: |
           python tests/e2e/public-beta-test-server.py > /tmp/truvell-public-beta-e2e.log 2>&1 &
           for attempt in $(seq 1 30); do
-            if curl --insecure --fail --silent --max-time 2 https://127.0.0.1:8443/healthz >/dev/null; then
+            if curl --cacert /tmp/truvell-test.crt --fail --silent --max-time 2 https://127.0.0.1:8443/healthz >/dev/null; then
               exit 0
             fi
             sleep 1
