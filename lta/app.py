@@ -1815,7 +1815,16 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             path="/api/public",
         )
         response.headers["Cache-Control"] = "no-store"
-        return {"csrf_token": csrf_token, "expires_in": public_beta_session_ttl}
+        execution_mode = (
+            "live_gemini_opt_in"
+            if str(getattr(tenant, "provider", "")).strip().lower() == "gemini"
+            else "mock"
+        )
+        return {
+            "csrf_token": csrf_token,
+            "expires_in": public_beta_session_ttl,
+            "execution_mode": execution_mode,
+        }
 
     @fastapi_app.delete("/api/public/session")
     async def delete_public_beta_session(
