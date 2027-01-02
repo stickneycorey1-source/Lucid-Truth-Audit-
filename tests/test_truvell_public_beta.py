@@ -645,7 +645,7 @@ def test_public_beta_allows_supported_gemini_model_aliases(
     "model_name",
     [
         "gemini-2.5-flash/../../other",
-        r"gemini-2.5-flash\\other",
+        r"gemini-2.5-flash\other",
         "gemini-2.5-flash?route=other",
         "gemini-internal",
         "gemini-a.b.c.d.e",
