@@ -595,6 +595,82 @@ def test_public_request_rejects_non_user_role_wrong_model_and_oversized_payload(
     assert calls == []
 
 
+@pytest.mark.parametrize(
+    "model_name",
+    [
+        "gemini-flash-latest",
+        "gemini-2.5-flash",
+        "gemini-2.5-pro-preview-06-05",
+        "gemini-3-flash-preview",
+    ],
+)
+def test_public_beta_allows_supported_gemini_model_aliases(
+    beta_client: tuple[TestClient, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    model_name: str,
+) -> None:
+    client, app = beta_client
+    monkeypatch.setenv("LTA_PUBLIC_BETA_ALLOW_LIVE_GEMINI", "true")
+    digest, old_tenant = next(iter(app.state.lta_runtime.settings.tenants.items()))
+    app.state.lta_runtime.settings.tenants[digest] = TenantConfig(
+        tenant_id=old_tenant.tenant_id,
+        key_hash=old_tenant.key_hash,
+        key_hash_version=HASH_VERSION,
+        role="client",
+        policy_pack="general_enterprise",
+        provider="gemini",
+        upstream_model=model_name,
+        rate_limit_rpm=10,
+        metadata={"capabilities": ["public_beta"]},
+    )
+    calls: list[dict[str, Any]] = []
+
+    async def fake_call_upstream(**kwargs: Any) -> ProviderResponse:
+        calls.append(kwargs)
+        return ProviderResponse(
+            content="Gemini preview response.",
+            provider="gemini",
+            model=model_name,
+        )
+
+    monkeypatch.setattr(lta_app, "call_upstream", fake_call_upstream)
+    response = _chat(client, "Test the governed Gemini preview.")
+    assert response.status_code == 200, response.text
+    assert len(calls) == 1
+    assert calls[0]["provider"] == "gemini"
+    assert calls[0]["model"] == model_name
+
+
+def test_public_beta_rejects_non_gemini_model_configuration(
+    beta_client: tuple[TestClient, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, app = beta_client
+    monkeypatch.setenv("LTA_PUBLIC_BETA_ALLOW_LIVE_GEMINI", "true")
+    digest, old_tenant = next(iter(app.state.lta_runtime.settings.tenants.items()))
+    app.state.lta_runtime.settings.tenants[digest] = TenantConfig(
+        tenant_id=old_tenant.tenant_id,
+        key_hash=old_tenant.key_hash,
+        key_hash_version=HASH_VERSION,
+        role="client",
+        policy_pack="general_enterprise",
+        provider="gemini",
+        upstream_model="openai-gpt-4o",
+        rate_limit_rpm=10,
+        metadata={"capabilities": ["public_beta"]},
+    )
+    calls: list[dict[str, Any]] = []
+
+    async def fake_call_upstream(**kwargs: Any) -> ProviderResponse:
+        calls.append(kwargs)
+        return ProviderResponse(content="must not execute", provider="gemini", model="openai-gpt-4o")
+
+    monkeypatch.setattr(lta_app, "call_upstream", fake_call_upstream)
+    response = _chat(client, "This must fail closed.")
+    assert response.status_code == 503
+    assert calls == []
+
+
 def test_public_beta_rejects_invalid_key(
     beta_client: tuple[TestClient, Any],
 ) -> None:
