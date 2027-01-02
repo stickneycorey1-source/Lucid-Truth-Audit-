@@ -185,7 +185,7 @@ Commercial pricing remains a **proposal**, not an active checkout or binding off
 
 ## Public beta deployment boundary
 
-The Public beta is a separate, mock-provider-only interface. It must not be enabled in a non-local deployment until shared Redis sessions and the required origin/TLS settings are configured. The beta uses:
+The Public beta is a separate, mock-provider-only interface. Every non-local deployment, including staging, requires shared Redis-backed sessions and the required origin/TLS settings. Process-local ephemeral sessions are not supported for the public beta; `LTA_PUBLIC_BETA_EPHEMERAL_SESSIONS` causes startup to fail so stale staging configuration cannot weaken session isolation. The beta uses:
 
 - `LTA_REDIS_URL`: TLS-protected `rediss://` connection URL used for shared session storage and the existing shared rate limiter. Plaintext `redis://` URLs are rejected by the Public beta session store. Keep the value in the deployment secret store; never commit it.
 - `LTA_PUBLIC_BETA_ALLOWED_ORIGINS`: comma-separated exact browser origins, including scheme and optional port (for example, `https://beta.example.com`). Do not use wildcards.

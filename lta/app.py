@@ -725,6 +725,17 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     fastapi_app.state.public_beta_sessions = {}
     fastapi_app.state.public_beta_session_lock = threading.RLock()
     fastapi_app.state.public_beta_session_store = None
+    # Public beta sessions must use shared storage in every non-local deployment.
+    # Reject the retired ephemeral flag explicitly so stale staging configuration
+    # cannot silently re-enable process-local session state.
+    ephemeral_sessions_requested = (
+        os.getenv("LTA_PUBLIC_BETA_EPHEMERAL_SESSIONS", "").strip().lower()
+        in {"1", "true", "yes"}
+    )
+    if ephemeral_sessions_requested:
+        raise RuntimeError(
+            "LTA_PUBLIC_BETA_EPHEMERAL_SESSIONS is unsupported; configure LTA_REDIS_URL."
+        )
     if public_beta_enabled and public_beta_environment not in {"test", "testing", "local"}:
         if not (cfg.redis_url or "").strip():
             raise RuntimeError(
