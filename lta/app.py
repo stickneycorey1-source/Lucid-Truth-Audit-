@@ -747,10 +747,18 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         norm = str(provider or "").strip().lower()
         if norm in {"mock", "stub"}:
             return True
-        allow_live_gemini = os.getenv("LTA_PUBLIC_BETA_ALLOW_LIVE_GEMINI", "").strip().lower() in {"1", "true", "yes"}
-        if norm == "gemini" and allow_live_gemini:
-            logger.warning("Public beta live Gemini opt-in active (LTA_PUBLIC_BETA_ALLOW_LIVE_GEMINI=true)")
+        allow_live_gemini = os.getenv(
+            "LTA_PUBLIC_BETA_ALLOW_LIVE_GEMINI", ""
+        ).strip().lower() in {"1", "true", "yes"}
+        approval_ref = os.getenv(
+            "LTA_PUBLIC_BETA_LIVE_GEMINI_APPROVAL_ID", ""
+        ).strip()
+        approval_ref_valid = re.fullmatch(r"[A-Z0-9][A-Z0-9._-]{5,63}", approval_ref) is not None
+        if norm == "gemini" and allow_live_gemini and approval_ref_valid:
+            logger.info("Public beta live Gemini opt-in approved; approval_ref=%s", approval_ref)
             return True
+        if norm == "gemini" and allow_live_gemini and not approval_ref_valid:
+            logger.error("Public beta live Gemini opt-in rejected: approval reference missing or invalid")
         return False
 
     def _public_beta_capable(tenant: TenantConfig) -> bool:
