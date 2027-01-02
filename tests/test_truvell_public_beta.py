@@ -679,6 +679,7 @@ def test_public_beta_rejects_unrecognized_gemini_model_aliases(
     monkeypatch.setattr(lta_app, "call_upstream", fake_call_upstream)
     response = _chat(client, "This model identifier must be rejected.")
     assert response.status_code == 503
+    assert response.json()["detail"] == "Public beta model configuration is invalid"
     assert calls == []
 
 
