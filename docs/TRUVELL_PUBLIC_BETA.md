@@ -66,3 +66,9 @@ python -m pytest -q
 ```
 
 The focused tests cover successful mock dispatch, policy-blocked no-dispatch, policy and pre-execution audit failure no-dispatch, wrong capability/provider, missing/invalid CSRF, cross-origin rejection, session expiry and revocation, invalid credentials, role/model/content validation, and request-size enforcement.
+
+## Optional live Gemini model identifiers
+
+When an administrator explicitly enables the live-Gemini preview, the server accepts only these model identifier forms: `gemini-flash-latest`, `gemini-flash-lite-latest`, `gemini-pro-latest`, and versioned `gemini-<version>-flash`, `gemini-<version>-flash-lite`, or `gemini-<version>-pro` identifiers with supported `preview`, `exp`, or `latest` suffixes. Preview dates use the `preview-MM-DD` form. Matching is a full-string allowlist check; path separators, query strings, extra suffixes, and unrecognized aliases are rejected before provider dispatch. The provider remains opt-in and server-controlled; clients cannot choose an arbitrary upstream model.
+
+Automated regression tests exercise both accepted aliases and rejected path-traversal, backslash, query-string, malformed, and unknown identifiers. These checks validate configuration syntax and dispatch gating; they do not validate model output or establish factual correctness.
