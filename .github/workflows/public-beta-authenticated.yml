@@ -49,7 +49,7 @@ jobs:
           exit 1
 
       - name: Generate synthetic beta credential
-        run: python -c 'import secrets; print("TRUVELL_PUBLIC_BETA_KEY=" + secrets.token_urlsafe(48))' >> "$GITHUB_ENV"
+        run: python -c 'import secrets; key = secrets.token_urlsafe(48); print("TRUVELL_PUBLIC_BETA_KEY=" + key); print("LTA_PUBLIC_BETA_BOOTSTRAP_KEY=" + key)' >> "$GITHUB_ENV"
 
       - name: Install Python dependencies
         run: |
@@ -71,7 +71,6 @@ jobs:
       - name: Start isolated staging-mode HTTPS test server
         env:
           LTA_REDIS_URL: rediss://127.0.0.1:6380/15?ssl_cert_reqs=none
-          LTA_PUBLIC_BETA_BOOTSTRAP_KEY: ${{ env.TRUVELL_PUBLIC_BETA_KEY }}
           LTA_PUBLIC_BETA_ALLOWED_ORIGINS: https://127.0.0.1:8443
           TRUVELL_TLS_CERT: /tmp/truvell-test.crt
           TRUVELL_TLS_KEY: /tmp/truvell-test.key
@@ -89,5 +88,4 @@ jobs:
       - name: Run authenticated public beta browser lifecycle
         env:
           TRUVELL_PUBLIC_URL: https://127.0.0.1:8443/public
-          TRUVELL_PUBLIC_BETA_KEY: ${{ env.TRUVELL_PUBLIC_BETA_KEY }}
         run: node tests/e2e/public-beta-authenticated.cjs
