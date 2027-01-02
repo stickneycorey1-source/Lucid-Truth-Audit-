@@ -117,6 +117,8 @@ def test_public_page_exposes_governed_mock_workspace_without_internal_identifier
     assert 'vector.startsWith("security.")' not in script.text
     assert 'vector.startsWith("domain.")' not in script.text
     assert "Live Gemini preview (gateway-reported)" in script.text
+    assert 'id="executionMode"' in response.text
+    assert "LIVE GEMINI OPT-IN · PROVIDER CONFIRMED PER RESPONSE" in script.text
     assert "Provider mode not confirmed" in script.text
     assert "The available error details do not establish that a policy blocked the request." in script.text
     assert "textContent" in script.text
@@ -145,6 +147,7 @@ def test_session_exchange_sets_http_only_scoped_cookie_and_returns_csrf(
     response = _create_session(client)
     assert response.status_code == 200
     assert response.json()["expires_in"] == 1800
+    assert response.json()["execution_mode"] == "mock"
     assert len(response.json()["csrf_token"]) >= 32
     cookie = response.headers["set-cookie"].lower()
     assert "httponly" in cookie
