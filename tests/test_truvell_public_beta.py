@@ -108,6 +108,11 @@ def test_public_page_exposes_governed_mock_workspace_without_internal_identifier
     assert "sessionGeneration" in script.text
     assert "renderAuditReceipt" in script.text
     assert "renderUnconfirmedReceipt" in script.text
+    assert "classifyPublicError" in script.text
+    assert "audit.pre_execution_unavailable" in script.text
+    assert "upstream.provider_error" in script.text
+    assert "Governance control blocked" in script.text
+    assert "The available error details do not establish that a policy blocked the request." in script.text
     assert "textContent" in script.text
     assert "innerHTML" not in script.text
 
