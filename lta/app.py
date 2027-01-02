@@ -1884,7 +1884,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 candidate_model = os.getenv("LTA_GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
             if re.fullmatch(
                 r"gemini-(?:flash(?:-lite)?-latest|pro-latest|"
-                r"[0-9]+(?:\\.[0-9]+)?-(?:flash(?:-lite)?|pro)"
+                r"[0-9]+(?:\.[0-9]+)?-(?:flash(?:-lite)?|pro)"
                 r"(?:-(?:preview(?:-[0-9]{2}-[0-9]{2})?|exp|latest))?)",
                 candidate_model,
             ) is None:
