@@ -66,3 +66,10 @@ python -m pytest -q
 ```
 
 The focused tests cover successful mock dispatch, policy-blocked no-dispatch, policy and pre-execution audit failure no-dispatch, wrong capability/provider, missing/invalid CSRF, cross-origin rejection, session expiry and revocation, invalid credentials, role/model/content validation, and request-size enforcement.
+
+
+## Optional live Gemini model identifiers
+
+When an administrator explicitly enables the live-Gemini preview, both LTA_PUBLIC_BETA_ALLOW_LIVE_GEMINI=true and a deployment-controlled LTA_PUBLIC_BETA_LIVE_GEMINI_APPROVAL_ID are required. The approval ID must be 6–64 uppercase letters, digits, dots, underscores, or hyphens and is validated at runtime but is not written to application logs. This is an operational approval reference, not a cryptographic control: access to deployment environment settings must remain restricted to authorized operators. The server accepts only these model identifier forms: gemini-flash-latest, gemini-flash-lite-latest, gemini-pro-latest, and versioned gemini-<version>-flash, gemini-<version>-flash-lite, or gemini-<version>-pro identifiers with supported preview, exp, or latest suffixes. Preview dates use the preview-MM-DD form. Matching is a full-string allowlist check; path separators, query strings, extra suffixes, and unrecognized aliases are rejected before provider dispatch. The provider remains opt-in and server-controlled; clients cannot choose an arbitrary upstream model.
+
+Automated regression tests exercise both accepted aliases and rejected path-traversal, backslash, query-string, malformed, and unknown identifiers. These checks validate configuration syntax and dispatch gating; they do not validate model output or establish factual correctness.
