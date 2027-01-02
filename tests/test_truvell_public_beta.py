@@ -644,17 +644,8 @@ def test_public_beta_allows_supported_gemini_model_aliases(
 @pytest.mark.parametrize(
     "model_name",
     [
-        "gemini-internal",
-        "gemini-a.b.c.d.e",
-        "gemini-2.5-flash-extra-route",
-        "gemini-2.5-pro-preview-06-05-extra",
-            ],
-)
-@pytest.mark.parametrize(
-    "model_name",
-    [
         "gemini-2.5-flash/../../other",
-        "gemini-2.5-flash\\\\other",
+        r"gemini-2.5-flash\\other",
         "gemini-2.5-flash?route=other",
         "gemini-internal",
         "gemini-a.b.c.d.e",
@@ -666,6 +657,15 @@ def test_gemini_model_validator_rejects_unsafe_or_unrecognized_identifiers(
     assert lta_app._is_supported_gemini_model(model_name) is False
 
 
+@pytest.mark.parametrize(
+    "model_name",
+    [
+        "gemini-internal",
+        "gemini-a.b.c.d.e",
+        "gemini-2.5-flash-extra-route",
+        "gemini-2.5-pro-preview-06-05-extra",
+    ],
+)
 def test_public_beta_rejects_unrecognized_gemini_model_aliases(
     beta_client: tuple[TestClient, Any],
     monkeypatch: pytest.MonkeyPatch,
