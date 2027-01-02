@@ -94,6 +94,8 @@ def test_public_page_exposes_governed_mock_workspace_without_internal_identifier
     assert 'type="button"' in response.text
     assert "localStorage" not in response.text
     assert "sessionStorage" not in response.text
+    assert 'id="auditReceiptStatus"' in response.text
+    assert 'id="auditReceiptDetails"' in response.text
     csp = response.headers.get("content-security-policy", "")
     assert "script-src 'self'" in csp
     assert "object-src 'none'" in csp
@@ -104,6 +106,15 @@ def test_public_page_exposes_governed_mock_workspace_without_internal_identifier
     assert "/api/public/chat" in script.text
     assert "chatPending" in script.text
     assert "sessionGeneration" in script.text
+    assert "renderAuditReceipt" in script.text
+    assert "renderUnconfirmedReceipt" in script.text
+    assert "classifyPublicError" in script.text
+    assert "audit.pre_execution_unavailable" in script.text
+    assert "upstream.provider_error" in script.text
+    assert "Governance control blocked" in script.text
+    assert "The available error details do not establish that a policy blocked the request." in script.text
+    assert "textContent" in script.text
+    assert "innerHTML" not in script.text
 
 
 def test_policy_discovery_does_not_disclose_tenant_or_provider_configuration(
