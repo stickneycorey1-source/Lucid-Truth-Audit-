@@ -7,6 +7,8 @@
   const promptInput = document.getElementById("prompt");
   const sendButton = document.getElementById("send");
   const messages = document.getElementById("messages");
+  const auditReceiptStatus = document.getElementById("auditReceiptStatus");
+  const auditReceiptDetails = document.getElementById("auditReceiptDetails");
   let csrfToken = "";
   let activeChatController = null;
   let chatPendingGeneration = null;
@@ -32,6 +34,66 @@
     item.append(tag, body);
     messages.append(item);
     item.scrollIntoView({block:"nearest", behavior:"smooth"});
+  }
+
+  function setReceiptStatus(message, kind) {
+    auditReceiptStatus.textContent = message;
+    auditReceiptStatus.className = "receipt-status" + (kind ? " " + kind : "");
+  }
+
+  function renderAuditReceipt(data) {
+    const audit = data && typeof data.lta_audit === "object" && data.lta_audit ? data.lta_audit : {};
+    const action = typeof audit.action === "string" && /^(ALLOW|ALLOW_REDACTED)$/.test(audit.action)
+      ? audit.action
+      : "ALLOW (action label unavailable)";
+    const entryHash = typeof audit.entry_hash === "string" && /^[a-f0-9]{64}$/i.test(audit.entry_hash)
+      ? audit.entry_hash
+      : "";
+    const policy = safePolicyLabel(audit.policy_pack) || "Not supplied";
+    const version = safePolicyLabel(audit.policy_version) || "Not supplied";
+    const redactions = Array.isArray(audit.redactions)
+      ? audit.redactions.filter(item => safePolicyLabel(item)).slice(0, 12)
+      : [];
+    const latency = typeof audit.latency_ms === "number" && Number.isFinite(audit.latency_ms) && audit.latency_ms >= 0
+      ? audit.latency_ms.toFixed(2) + " ms"
+      : "Not supplied";
+    const model = typeof data.model === "string" && /^[A-Za-z0-9_.-]{1,96}$/.test(data.model)
+      ? data.model
+      : "Not supplied";
+    const requestId = typeof data.id === "string" && /^chatcmpl-[A-Za-z0-9_-]{1,96}$/.test(data.id)
+      ? data.id
+      : "Not supplied";
+
+    auditReceiptDetails.replaceChildren();
+    const rows = [
+      ["Gateway decision", action],
+      ["Policy pack", policy],
+      ["Policy version", version],
+      ["Provider model", model],
+      ["Redaction markers", redactions.length ? redactions.join(", ") : "None reported"],
+      ["Processing time", latency],
+      ["Request reference", requestId],
+      ["Audit entry hash", entryHash ? entryHash.slice(0, 16) + "…" : "Not confirmed in response"]
+    ];
+    for (const [label, value] of rows) {
+      const row = document.createElement("div");
+      row.className = "receipt-row";
+      const name = document.createElement("span");
+      name.textContent = label;
+      const detail = document.createElement("strong");
+      detail.textContent = value;
+      row.append(name, detail);
+      auditReceiptDetails.append(row);
+    }
+    setReceiptStatus(entryHash ? "Response allowed · audit hash returned" : "Response allowed · audit hash not confirmed", entryHash ? "" : "pending");
+  }
+
+  function renderUnconfirmedReceipt(message) {
+    setReceiptStatus("No successful response receipt", "error");
+    auditReceiptDetails.replaceChildren();
+    const detail = document.createElement("p");
+    detail.textContent = message;
+    auditReceiptDetails.append(detail);
   }
 
   function resetSession(message) {
@@ -143,6 +205,7 @@
       const data = await response.json().catch(() => ({}));
       if (requestGeneration !== sessionGeneration) return;
       if (!response.ok) {
+        renderUnconfirmedReceipt("The request returned HTTP " + response.status + ". The UI cannot classify this as a policy block without a successful structured receipt.");
         if (response.status === 401) {
           if (requestGeneration === sessionGeneration) {
             resetSession("Your beta session expired or could not be verified. Reconnect with your staging key.");
@@ -164,12 +227,14 @@
         safePolicyLabel(audit.policy_pack),
         safePolicyLabel(audit.policy_version)
       ].filter(Boolean).join(" · ");
-      const isMock = !audit.provider || /^(mock|stub)$/i.test(String(audit.provider));
+      const isMock = data.model === "lta-public-mock" || /^(mock|stub)$/i.test(String(audit.provider || ""));
       const label = (isMock ? "Simulated mock response" : "Live preview response") + " · LTA allowed" + (policy ? " · " + policy : "");
       addMessage(answer, "assistant", label);
+      renderAuditReceipt(data);
     } catch (error) {
       if (requestGeneration === sessionGeneration && error?.name !== "AbortError") {
         addMessage("The request could not be completed. Please try again.", "blocked", "Request error");
+        renderUnconfirmedReceipt("The browser did not receive a completed response with audit metadata.");
       }
     } finally {
       if (activeChatController === controller) {
