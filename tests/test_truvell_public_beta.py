@@ -686,7 +686,7 @@ def test_public_session_rejects_missing_csrf_token_in_store(
 
 
 
-def test_ephemeral_sessions_require_normalized_staging_environment(
+def test_ephemeral_sessions_are_rejected_in_every_environment(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     bootstrap_val = secrets.token_urlsafe(48)
@@ -708,22 +708,9 @@ def test_ephemeral_sessions_require_normalized_staging_environment(
         metadata={"capabilities": ["public_beta"]},
     )
 
-    # Whitespace and case normalization must not weaken the staging-only guard.
-    staging_settings = Settings(
-        policy_dir="policy_packs",
-        audit_db_url=f"sqlite:///{tmp_path / 'ephemeral-staging-audit.db'}",
-        redis_url="",
-        environment="  StAgInG  ",
-        default_provider="mock",
-        tenants={digest: tenant},
-        api_key_pepper=hmac_material,
-    )
-    staging_app = lta_app.create_app(staging_settings)
-    assert staging_app.state.public_beta_session_store is None
-    assert staging_app.state.public_beta_sessions == {}
-
-    for environment in ("production", "production ", "prod", ""):
-        rejected_settings = Settings(
+    # The retired process-local session mode must fail closed even in staging.
+    for environment in ("staging", "  StAgInG  ", "production", "local", ""):
+        settings = Settings(
             policy_dir="policy_packs",
             audit_db_url=f"sqlite:///{tmp_path / ('rejected-' + str(len(environment)) + '.db')}",
             redis_url="",
@@ -732,5 +719,5 @@ def test_ephemeral_sessions_require_normalized_staging_environment(
             tenants={digest: tenant},
             api_key_pepper=hmac_material,
         )
-        with pytest.raises(RuntimeError, match="permitted only"):
-            lta_app.create_app(rejected_settings)
+        with pytest.raises(RuntimeError, match="is unsupported"):
+            lta_app.create_app(settings)
