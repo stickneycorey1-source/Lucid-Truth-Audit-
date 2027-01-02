@@ -112,6 +112,12 @@ def test_public_page_exposes_governed_mock_workspace_without_internal_identifier
     assert "audit.pre_execution_unavailable" in script.text
     assert "upstream.provider_error" in script.text
     assert "Governance control blocked" in script.text
+    assert "governanceBlocks.has(vector)" in script.text
+    assert "resilienceFailures.has(vector)" in script.text
+    assert 'vector.startsWith("security.")' not in script.text
+    assert 'vector.startsWith("domain.")' not in script.text
+    assert "Live Gemini preview (gateway-reported)" in script.text
+    assert "Provider mode not confirmed" in script.text
     assert "The available error details do not establish that a policy blocked the request." in script.text
     assert "textContent" in script.text
     assert "innerHTML" not in script.text
