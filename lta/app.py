@@ -70,6 +70,15 @@ _configure_lta_logging()
 MAX_BODY_BYTES = int(os.getenv("LTA_MAX_BODY_BYTES", str(256 * 1024)))
 _REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 
+def _is_supported_gemini_model(model_name: str) -> bool:
+    """Return whether a configured Gemini model matches the supported identifier grammar."""
+    return re.fullmatch(
+        r"gemini-(?:flash(?:-lite)?-latest|pro-latest|"
+        r"[0-9]+(?:\\.[0-9]+)?-(?:flash(?:-lite)?|pro)"
+        r"(?:-(?:preview(?:-[0-9]{2}-[0-9]{2})?|exp|latest))?)",
+        model_name,
+    ) is not None
+
 
 def _validate_metadata_finite(value: Dict[str, Any]) -> Dict[str, Any]:
     for k, v in value.items():
@@ -1890,11 +1899,11 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             candidate_model = (getattr(tenant, "upstream_model", "") or "").strip()
             if not candidate_model or candidate_model.lower() == "lta-public-mock":
                 candidate_model = os.getenv("LTA_GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
-            if re.fullmatch(r"gemini-[0-9]+(?:\.[0-9]+)?-[a-z0-9-]+", candidate_model) is None:
+            if not _is_supported_gemini_model(candidate_model):
                 logger.warning("Public beta rejected invalid Gemini model configuration")
-                raise HTTPException(status_code=503, detail="Public beta model configuration is invalid")
+                raise HTTPException(status_code=503, detail="Public beta is temporarily unavailable")
             resolved_model = candidate_model
-            logger.warning("Public beta dispatching opt-in live Gemini request: model=%s", resolved_model)
+            logger.info("Public beta live Gemini dispatch approved by server configuration")
         return await _run_pipeline(
             request=request,
             response=response,
