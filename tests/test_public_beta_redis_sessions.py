@@ -11,9 +11,9 @@ from lta.public_beta_sessions import RedisPublicBetaSessionStore
 
 @pytest.fixture
 def redis_session_store():
-    redis_url = os.getenv("LTA_TEST_REDIS_URL", "").strip()
+    redis_url = os.getenv("LTA_PUBLIC_BETA_TEST_REDIS_URL", "").strip()
     if not redis_url:
-        pytest.skip("LTA_TEST_REDIS_URL is not configured; no Redis integration target")
+        pytest.skip("LTA_PUBLIC_BETA_TEST_REDIS_URL is not configured; no Redis integration target")
     namespace = f"ci-{uuid.uuid4().hex}"
     store = RedisPublicBetaSessionStore(
         redis_url, ttl_seconds=30, max_sessions=4, namespace=namespace
@@ -68,7 +68,7 @@ def test_redis_session_capacity_is_bounded_and_expired_slots_are_reclaimed(
 def test_redis_session_namespaces_are_isolated(redis_session_store):
     first = redis_session_store
     second = RedisPublicBetaSessionStore(
-        os.environ["LTA_TEST_REDIS_URL"],
+        os.environ["LTA_PUBLIC_BETA_TEST_REDIS_URL"],
         ttl_seconds=30,
         max_sessions=4,
         namespace=f"ci-isolated-{uuid.uuid4().hex}",
