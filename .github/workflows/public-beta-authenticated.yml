@@ -1,6 +1,9 @@
 name: Truvell Public Beta Authenticated E2E
 
 on:
+  push:
+    branches:
+      - test/public-beta-redis-e2e-hardening
   pull_request:
     branches:
       - main
