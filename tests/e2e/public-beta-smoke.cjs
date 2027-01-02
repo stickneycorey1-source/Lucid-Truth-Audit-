@@ -1,5 +1,7 @@
 "use strict";
 
+// Public-page smoke coverage only; no beta credentials are used by this check.
+
 const { chromium } = require("playwright");
 
 (async () => {
