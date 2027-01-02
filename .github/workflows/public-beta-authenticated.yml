@@ -73,6 +73,7 @@ jobs:
 
       - name: Start isolated staging-mode HTTPS test server
         env:
+          PYTHONPATH: .
           LTA_REDIS_URL: rediss://127.0.0.1:6380/15?ssl_cert_reqs=none
           LTA_PUBLIC_BETA_ALLOWED_ORIGINS: https://127.0.0.1:8443
           TRUVELL_TLS_CERT: /tmp/truvell-test.crt
