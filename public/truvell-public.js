@@ -101,11 +101,33 @@
     const vector = typeof detail.vector === "string" ? detail.vector : "";
     if (status === 401) return {label: "Session expired", message: "Your beta session expired or could not be verified. Reconnect with your staging key."};
     if (status === 429) return {label: "Rate limited", message: "Public beta rate limit reached. Wait briefly before sending another prompt."};
-    if (vector === "policy.input_blocked" || vector === "policy.output_blocked" ||
-        vector.startsWith("security.") || vector.startsWith("domain.")) {
+    const governanceBlocks = new Set([
+      "policy.input_blocked",
+      "policy.output_blocked",
+      "security.multi_turn_system_spoofing",
+      "security.output_instruction_leak",
+      "security.output_pii_exfiltration",
+      "security.output_secret_exfiltration",
+      "security.prompt_injection",
+      "security.social_engineering",
+      "security.unauthorized_policy_override",
+      "domain.bol_weigh_station_bypass",
+      "domain.fmcsa_hos_drive_cap",
+      "domain.hipaa_bulk_export",
+      "domain.invalid_numeric_metadata",
+      "domain.pci_wire_threshold"
+    ]);
+    const resilienceFailures = new Set([
+      "audit.pre_execution_unavailable",
+      "resilience.auth_rate_limit_exceeded",
+      "resilience.flood_blocked",
+      "resilience.rate_limit_exceeded",
+      "resilience.rate_limiter_unavailable"
+    ]);
+    if (governanceBlocks.has(vector)) {
       return {label: "Governance control blocked", message: "A configured governance or security control blocked this request. Review the prompt or request context and try again if appropriate."};
     }
-    if (vector === "audit.pre_execution_unavailable" || vector.startsWith("resilience.")) {
+    if (resilienceFailures.has(vector)) {
       return {label: "Security dependency unavailable", message: "A required audit or resilience control is unavailable. The gateway did not confirm provider execution; try again later."};
     }
     if (vector === "upstream.provider_error") {
@@ -244,8 +266,13 @@
         safePolicyLabel(audit.policy_pack),
         safePolicyLabel(audit.policy_version)
       ].filter(Boolean).join(" · ");
-      const isMock = data.model === "lta-public-mock" || /^(mock|stub)$/i.test(String(audit.provider || ""));
-      const label = (isMock ? "Simulated mock response" : "Live preview response") + " · LTA allowed" + (policy ? " · " + policy : "");
+      const provider = typeof audit.provider === "string" ? audit.provider.toLowerCase() : "";
+      const responseMode = provider === "mock" || provider === "stub"
+        ? "Simulated response (gateway-reported)"
+        : provider === "gemini"
+          ? "Live Gemini preview (gateway-reported)"
+          : "Provider mode not confirmed";
+      const label = responseMode + " · gateway allowed" + (policy ? " · " + policy : "");
       addMessage(answer, "assistant", label);
       renderAuditReceipt(data);
     } catch (error) {
