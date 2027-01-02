@@ -61,7 +61,7 @@ jobs:
 
       - name: Test Redis-backed session store
         env:
-          LTA_TEST_REDIS_URL: rediss://127.0.0.1:6380/15?ssl_cert_reqs=none
+          LTA_PUBLIC_BETA_TEST_REDIS_URL: rediss://127.0.0.1:6380/15?ssl_cert_reqs=none
         run: pytest -q tests/test_public_beta_redis_sessions.py
 
       - name: Install pinned Playwright
