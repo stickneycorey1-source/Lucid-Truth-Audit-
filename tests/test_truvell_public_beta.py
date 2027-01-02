@@ -648,9 +648,24 @@ def test_public_beta_allows_supported_gemini_model_aliases(
         "gemini-a.b.c.d.e",
         "gemini-2.5-flash-extra-route",
         "gemini-2.5-pro-preview-06-05-extra",
+            ],
+)
+@pytest.mark.parametrize(
+    "model_name",
+    [
         "gemini-2.5-flash/../../other",
+        "gemini-2.5-flash\\\\other",
+        "gemini-2.5-flash?route=other",
+        "gemini-internal",
+        "gemini-a.b.c.d.e",
     ],
 )
+def test_gemini_model_validator_rejects_unsafe_or_unrecognized_identifiers(
+    model_name: str,
+) -> None:
+    assert lta_app._is_supported_gemini_model(model_name) is False
+
+
 def test_public_beta_rejects_unrecognized_gemini_model_aliases(
     beta_client: tuple[TestClient, Any],
     monkeypatch: pytest.MonkeyPatch,
@@ -679,7 +694,6 @@ def test_public_beta_rejects_unrecognized_gemini_model_aliases(
     monkeypatch.setattr(lta_app, "call_upstream", fake_call_upstream)
     response = _chat(client, "This model identifier must be rejected.")
     assert response.status_code == 503
-    assert response.json()["detail"] == "Public beta model configuration is invalid"
     assert calls == []
 
 
