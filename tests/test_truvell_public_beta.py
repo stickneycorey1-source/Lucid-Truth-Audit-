@@ -94,6 +94,8 @@ def test_public_page_exposes_governed_mock_workspace_without_internal_identifier
     assert 'type="button"' in response.text
     assert "localStorage" not in response.text
     assert "sessionStorage" not in response.text
+    assert 'id="auditReceiptStatus"' in response.text
+    assert 'id="auditReceiptDetails"' in response.text
     csp = response.headers.get("content-security-policy", "")
     assert "script-src 'self'" in csp
     assert "object-src 'none'" in csp
@@ -104,6 +106,23 @@ def test_public_page_exposes_governed_mock_workspace_without_internal_identifier
     assert "/api/public/chat" in script.text
     assert "chatPending" in script.text
     assert "sessionGeneration" in script.text
+    assert "renderAuditReceipt" in script.text
+    assert "renderUnconfirmedReceipt" in script.text
+    assert "classifyPublicError" in script.text
+    assert "audit.pre_execution_unavailable" in script.text
+    assert "upstream.provider_error" in script.text
+    assert "Governance control blocked" in script.text
+    assert "governanceBlocks.has(vector)" in script.text
+    assert "resilienceFailures.has(vector)" in script.text
+    assert 'vector.startsWith("security.")' not in script.text
+    assert 'vector.startsWith("domain.")' not in script.text
+    assert "Live Gemini preview (gateway-reported)" in script.text
+    assert 'id="executionMode"' in response.text
+    assert "LIVE GEMINI OPT-IN · PROVIDER CONFIRMED PER RESPONSE" in script.text
+    assert "Provider mode not confirmed" in script.text
+    assert "The available error details do not establish that a policy blocked the request." in script.text
+    assert "textContent" in script.text
+    assert "innerHTML" not in script.text
 
 
 def test_policy_discovery_does_not_disclose_tenant_or_provider_configuration(
@@ -128,6 +147,7 @@ def test_session_exchange_sets_http_only_scoped_cookie_and_returns_csrf(
     response = _create_session(client)
     assert response.status_code == 200
     assert response.json()["expires_in"] == 1800
+    assert response.json()["execution_mode"] == "mock"
     assert len(response.json()["csrf_token"]) >= 32
     cookie = response.headers["set-cookie"].lower()
     assert "httponly" in cookie
@@ -247,6 +267,7 @@ def test_allowed_prompt_uses_lta_pipeline_and_mock_provider(
     response = _chat(client, "Explain what a policy gateway does.")
     assert response.status_code == 200, response.text
     assert response.json()["choices"][0]["message"]["content"] == "Deterministic mock answer."
+    assert response.json()["lta_audit"]["provider"] == "mock"
     assert len(calls) == 1
     assert calls[0]["provider"] == "mock"
 
@@ -593,6 +614,149 @@ def test_public_request_rejects_non_user_role_wrong_model_and_oversized_payload(
     assert oversized_content.status_code == 422
     assert oversized_body.status_code == 413
     assert calls == []
+
+
+
+
+@pytest.mark.parametrize(
+    "model_name",
+    [
+        "gemini-flash-latest",
+        "gemini-2.5-flash",
+        "gemini-2.5-pro-preview-06-05",
+        "gemini-3-flash-preview",
+    ],
+)
+def test_public_beta_allows_supported_gemini_model_aliases(
+    beta_client: tuple[TestClient, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    model_name: str,
+) -> None:
+    client, app = beta_client
+    monkeypatch.setenv("LTA_PUBLIC_BETA_ALLOW_LIVE_GEMINI", "true")
+    monkeypatch.setenv("LTA_PUBLIC_BETA_LIVE_GEMINI_APPROVAL_ID", "SEC-APPROVED-2027-01")
+    digest, old_tenant = next(iter(app.state.lta_runtime.settings.tenants.items()))
+    app.state.lta_runtime.settings.tenants[digest] = TenantConfig(
+        tenant_id=old_tenant.tenant_id,
+        key_hash=old_tenant.key_hash,
+        key_hash_version=HASH_VERSION,
+        role="client",
+        policy_pack="general_enterprise",
+        provider="gemini",
+        upstream_model=model_name,
+        rate_limit_rpm=10,
+        metadata={"capabilities": ["public_beta"]},
+    )
+    calls: list[dict[str, Any]] = []
+
+    async def fake_call_upstream(**kwargs: Any) -> ProviderResponse:
+        calls.append(kwargs)
+        return ProviderResponse(
+            content="Gemini preview response.",
+            provider="gemini",
+            model=model_name,
+        )
+
+    monkeypatch.setattr(lta_app, "call_upstream", fake_call_upstream)
+    response = _chat(client, "Test the governed Gemini preview.")
+    assert response.status_code == 200, response.text
+    assert response.json()["lta_audit"]["provider"] == "gemini"
+    assert len(calls) == 1
+    assert calls[0]["provider"] == "gemini"
+    assert calls[0]["model"] == model_name
+
+
+@pytest.mark.parametrize(
+    "model_name",
+    [
+        "gemini-2.5-flash/../../other",
+        r"gemini-2.5-flash\\other",
+        "gemini-2.5-flash?route=other",
+        "gemini-internal",
+        "gemini-a.b.c.d.e",
+    ],
+)
+def test_gemini_model_validator_rejects_unsafe_or_unrecognized_identifiers(
+    model_name: str,
+) -> None:
+    assert lta_app._is_supported_gemini_model(model_name) is False
+
+
+@pytest.mark.parametrize(
+    "model_name",
+    [
+        "gemini-2.5-flash/../../other",
+        "gemini-2.5-flash\\\\other",
+        "gemini-2.5-flash?route=other",
+        "gemini-internal",
+        "gemini-a.b.c.d.e",
+        "gemini-2.5-flash-extra-route",
+        "gemini-2.5-pro-preview-06-05-extra",
+    ],
+)
+def test_public_beta_rejects_unrecognized_gemini_model_aliases(
+    beta_client: tuple[TestClient, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    model_name: str,
+) -> None:
+    client, app = beta_client
+    monkeypatch.setenv("LTA_PUBLIC_BETA_ALLOW_LIVE_GEMINI", "true")
+    monkeypatch.setenv("LTA_PUBLIC_BETA_LIVE_GEMINI_APPROVAL_ID", "SEC-APPROVED-2027-01")
+    digest, old_tenant = next(iter(app.state.lta_runtime.settings.tenants.items()))
+    app.state.lta_runtime.settings.tenants[digest] = TenantConfig(
+        tenant_id=old_tenant.tenant_id,
+        key_hash=old_tenant.key_hash,
+        key_hash_version=HASH_VERSION,
+        role="client",
+        policy_pack="general_enterprise",
+        provider="gemini",
+        upstream_model=model_name,
+        rate_limit_rpm=10,
+        metadata={"capabilities": ["public_beta"]},
+    )
+    calls: list[dict[str, Any]] = []
+
+    async def fake_call_upstream(**kwargs: Any) -> ProviderResponse:
+        calls.append(kwargs)
+        return ProviderResponse(content="must not execute", provider="gemini", model=model_name)
+
+    monkeypatch.setattr(lta_app, "call_upstream", fake_call_upstream)
+    response = _chat(client, "This model identifier must be rejected.")
+    assert response.status_code == 503
+    assert "model" not in response.json()["detail"].lower()
+    assert calls == []
+
+
+def test_public_beta_rejects_non_gemini_model_configuration(
+    beta_client: tuple[TestClient, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, app = beta_client
+    monkeypatch.setenv("LTA_PUBLIC_BETA_ALLOW_LIVE_GEMINI", "true")
+    monkeypatch.setenv("LTA_PUBLIC_BETA_LIVE_GEMINI_APPROVAL_ID", "SEC-APPROVED-2027-01")
+    digest, old_tenant = next(iter(app.state.lta_runtime.settings.tenants.items()))
+    app.state.lta_runtime.settings.tenants[digest] = TenantConfig(
+        tenant_id=old_tenant.tenant_id,
+        key_hash=old_tenant.key_hash,
+        key_hash_version=HASH_VERSION,
+        role="client",
+        policy_pack="general_enterprise",
+        provider="gemini",
+        upstream_model="openai-gpt-4o",
+        rate_limit_rpm=10,
+        metadata={"capabilities": ["public_beta"]},
+    )
+    calls: list[dict[str, Any]] = []
+
+    async def fake_call_upstream(**kwargs: Any) -> ProviderResponse:
+        calls.append(kwargs)
+        return ProviderResponse(content="must not execute", provider="gemini", model="openai-gpt-4o")
+
+    monkeypatch.setattr(lta_app, "call_upstream", fake_call_upstream)
+    response = _chat(client, "This must fail closed.")
+    assert response.status_code == 503
+    assert calls == []
+
 
 
 def test_public_beta_rejects_invalid_key(

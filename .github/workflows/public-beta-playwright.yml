@@ -1,0 +1,53 @@
+name: Truvell Public Beta Playwright
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "public/**"
+      - "tests/e2e/**"
+      - ".github/workflows/public-beta-playwright.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: truvell-public-playwright-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  public-beta-browser-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Verify Node.js runtime
+        run: |
+          node --version
+          npm --version
+
+      - name: Install pinned Playwright
+        run: |
+          npm install --no-save --ignore-scripts playwright@1.56.1
+          ./node_modules/.bin/playwright install --with-deps chromium
+
+      - name: Serve local public interface
+        run: |
+          python -m http.server 4173 --bind 127.0.0.1 --directory public > /tmp/truvell-public-http.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:4173/truvell-public.html >/dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/truvell-public-http.log
+          exit 1
+
+      - name: Verify local public beta interface
+        env:
+          TRUVELL_PUBLIC_URL: http://127.0.0.1:4173/truvell-public.html
+        run: node tests/e2e/public-beta-smoke.cjs

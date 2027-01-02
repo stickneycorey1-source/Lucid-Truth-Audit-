@@ -70,6 +70,15 @@ _configure_lta_logging()
 MAX_BODY_BYTES = int(os.getenv("LTA_MAX_BODY_BYTES", str(256 * 1024)))
 _REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 
+def _is_supported_gemini_model(model_name: str) -> bool:
+    """Return whether a configured Gemini model matches the supported identifier grammar."""
+    return re.fullmatch(
+        r"gemini-(?:flash(?:-lite)?-latest|pro-latest|"
+        r"[0-9]+(?:\.[0-9]+)?-(?:flash(?:-lite)?|pro)"
+        r"(?:-(?:preview(?:-[0-9]{2}-[0-9]{2})?|exp|latest))?)",
+        model_name,
+    ) is not None
+
 
 def _validate_metadata_finite(value: Dict[str, Any]) -> Dict[str, Any]:
     for k, v in value.items():
@@ -743,6 +752,24 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 "Public beta shared Redis session store is unavailable; startup refused."
             ) from exc
 
+    def _public_beta_provider_allowed(provider: str) -> bool:
+        norm = str(provider or "").strip().lower()
+        if norm in {"mock", "stub"}:
+            return True
+        allow_live_gemini = os.getenv(
+            "LTA_PUBLIC_BETA_ALLOW_LIVE_GEMINI", ""
+        ).strip().lower() in {"1", "true", "yes"}
+        approval_ref = os.getenv(
+            "LTA_PUBLIC_BETA_LIVE_GEMINI_APPROVAL_ID", ""
+        ).strip()
+        approval_ref_valid = re.fullmatch(r"[A-Z0-9][A-Z0-9._-]{5,63}", approval_ref) is not None
+        if norm == "gemini" and allow_live_gemini and approval_ref_valid:
+            logger.info("Public beta live Gemini opt-in approved by deployment configuration")
+            return True
+        if norm == "gemini" and allow_live_gemini and not approval_ref_valid:
+            logger.error("Public beta live Gemini opt-in rejected: approval reference missing or invalid")
+        return False
+
     def _public_beta_capable(tenant: TenantConfig) -> bool:
         metadata = tenant.metadata if isinstance(tenant.metadata, dict) else {}
         capabilities = metadata.get("capabilities", [])
@@ -855,11 +882,11 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         else:
             tenant = session.get("tenant")
         tenant_has_scope = tenant is not None and _public_beta_capable(tenant)
-        mock_only = tenant_has_scope and str(getattr(tenant, "provider", "")).strip().lower() in {"mock", "stub"}
-        if not tenant_has_scope or not mock_only:
+        provider_allowed = tenant_has_scope and _public_beta_provider_allowed(getattr(tenant, "provider", ""))
+        if not tenant_has_scope or not provider_allowed:
             logger.warning(
-                "Public beta session rejected: tenant_scope=%s mock_only=%s",
-                tenant_has_scope, mock_only,
+                "Public beta session rejected: tenant_scope=%s provider_allowed=%s",
+                tenant_has_scope, provider_allowed,
             )
             if store is not None:
                 await run_in_threadpool(store.delete, session_id)
@@ -1606,6 +1633,12 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             "entry_hash": entry_hash,
         }
 
+        # The Public beta UI must label the actual gateway-selected provider.
+        # Keep this field scoped to the public endpoint so other API responses
+        # do not disclose provider configuration as a side effect.
+        if endpoint == "/api/public/chat":
+            lta_audit_meta["provider"] = provider_name
+
         if endpoint == "/api/v1/guard":
             return {
                 "status": "success",
@@ -1718,8 +1751,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         if len(eligible) != 1:
             raise HTTPException(status_code=503, detail="Public beta tenant configuration is ambiguous")
         tenant = eligible[0]
-        if tenant.provider.strip().lower() not in {"mock", "stub"}:
-            raise HTTPException(status_code=403, detail="Public beta is restricted to the mock provider")
+        if not _public_beta_provider_allowed(tenant.provider):
+            raise HTTPException(status_code=403, detail="Public beta provider is not permitted")
         try:
             allowed, remaining = await run_in_threadpool(
                 rate_limiter.check,
@@ -1782,7 +1815,16 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             path="/api/public",
         )
         response.headers["Cache-Control"] = "no-store"
-        return {"csrf_token": csrf_token, "expires_in": public_beta_session_ttl}
+        execution_mode = (
+            "live_gemini_opt_in"
+            if str(getattr(tenant, "provider", "")).strip().lower() == "gemini"
+            else "mock"
+        )
+        return {
+            "csrf_token": csrf_token,
+            "expires_in": public_beta_session_ttl,
+            "execution_mode": execution_mode,
+        }
 
     @fastapi_app.delete("/api/public/session")
     async def delete_public_beta_session(
@@ -1867,13 +1909,23 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         ):
             raise HTTPException(status_code=422, detail="Public beta accepts one user message up to 4,000 characters")
         msgs = [{"role": "user", "content": body.messages[0].content}]
+        resolved_model = body.model
+        if tenant.provider.strip().lower() == "gemini":
+            candidate_model = (getattr(tenant, "upstream_model", "") or "").strip()
+            if not candidate_model or candidate_model.lower() == "lta-public-mock":
+                candidate_model = os.getenv("LTA_GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+            if not _is_supported_gemini_model(candidate_model):
+                logger.warning("Public beta rejected invalid Gemini model configuration")
+                raise HTTPException(status_code=503, detail="Public beta is temporarily unavailable")
+            resolved_model = candidate_model
+            logger.info("Public beta live Gemini dispatch approved by server configuration")
         return await _run_pipeline(
             request=request,
             response=response,
             tenant=tenant,
             endpoint="/api/public/chat",
             messages=msgs,
-            model=body.model,
+            model=resolved_model,
             temperature=body.temperature,
             max_tokens=body.max_tokens,
             metadata=body.metadata,
