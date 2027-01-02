@@ -1633,6 +1633,12 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             "entry_hash": entry_hash,
         }
 
+        # The Public beta UI must label the actual gateway-selected provider.
+        # Keep this field scoped to the public endpoint so other API responses
+        # do not disclose provider configuration as a side effect.
+        if endpoint == "/api/public/chat":
+            lta_audit_meta["provider"] = provider_name
+
         if endpoint == "/api/v1/guard":
             return {
                 "status": "success",
