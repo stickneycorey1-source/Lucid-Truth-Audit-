@@ -4,6 +4,7 @@ on:
   pull_request:
     branches:
       - main
+      - feat/public-beta-live-gemini-optin
     paths:
       - "lta/**"
       - "public/**"
