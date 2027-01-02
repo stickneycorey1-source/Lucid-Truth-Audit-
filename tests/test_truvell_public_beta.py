@@ -660,6 +660,9 @@ def test_gemini_model_validator_rejects_unsafe_or_unrecognized_identifiers(
 @pytest.mark.parametrize(
     "model_name",
     [
+        "gemini-2.5-flash/../../other",
+        "gemini-2.5-flash\\\\other",
+        "gemini-2.5-flash?route=other",
         "gemini-internal",
         "gemini-a.b.c.d.e",
         "gemini-2.5-flash-extra-route",
@@ -694,6 +697,7 @@ def test_public_beta_rejects_unrecognized_gemini_model_aliases(
     monkeypatch.setattr(lta_app, "call_upstream", fake_call_upstream)
     response = _chat(client, "This model identifier must be rejected.")
     assert response.status_code == 503
+    assert "model" not in response.json()["detail"].lower()
     assert calls == []
 
 
