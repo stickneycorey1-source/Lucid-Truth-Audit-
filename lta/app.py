@@ -1894,9 +1894,9 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 candidate_model = os.getenv("LTA_GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
             if not _is_supported_gemini_model(candidate_model):
                 logger.warning("Public beta rejected invalid Gemini model configuration")
-                raise HTTPException(status_code=503, detail="Public beta model configuration is invalid")
+                raise HTTPException(status_code=503, detail="Public beta is temporarily unavailable")
             resolved_model = candidate_model
-            logger.warning("Public beta dispatching opt-in live Gemini request: model=%s", resolved_model)
+            logger.info("Public beta live Gemini dispatch approved by server configuration")
         return await _run_pipeline(
             request=request,
             response=response,
